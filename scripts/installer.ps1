@@ -1,4 +1,4 @@
-﻿# Xuất bản rồi đóng gói thành artifacts\installer\PDF-Tricc-<phiên bản>.msi
+﻿# Xuất bản rồi đóng gói thành artifacts\installer\PDF-<phiên bản>.msi
 # Cần một lần: dotnet tool install --global wix --version 5.0.2; wix extension add -g WixToolset.UI.wixext/5.0.2
 param(
     [switch]$SkipPublish
@@ -15,7 +15,7 @@ if (-not $SkipPublish) {
 
 [xml]$props = Get-Content (Join-Path $root 'Directory.Build.props') -Raw
 $version = "$($props.Project.PropertyGroup.Version)".Trim()
-$msi = Join-Path $folder "PDF-Tricc-$version.msi"
+$msi = Join-Path $folder "PDF-$version.msi"
 
 wix build (Join-Path $root 'installer\PdfTricc.wxs') -loc (Join-Path $root 'installer\vi-VN.wxl') `
     -culture vi-VN -culture en-US -arch x64 -ext WixToolset.UI.wixext -d "Version=$version" `

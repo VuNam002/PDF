@@ -1,4 +1,4 @@
-﻿PDF Tricc dùng các thành phần của bên thứ ba sau đây.
+﻿Phần mềm PDF dùng các thành phần của bên thứ ba sau đây.
 
 PDFium và các thư viện đi kèm nó          xem thư mục PDFium
 .NET                                      MIT, xem dotnet-LICENSE.txt và dotnet-THIRD-PARTY-NOTICES.txt

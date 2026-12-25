@@ -294,8 +294,7 @@ public sealed partial class EditorPageViewModel
         {
             if (int.TryParse(input.Text, out var page) && page >= 1 && page <= document.Pages.Count)
             {
-                SelectedPages = [page - 1];
-                CurrentPage = page - 1;
+                await JumpToAsync(page - 1);
             }
             else
             {

@@ -57,6 +57,12 @@ public sealed partial class EditorPageViewModel
         _loadingStyle = false;
     }
 
+    /// <summary>Cần đưa con trỏ về chỗ đang gõ trên trang.</summary>
+    public event EventHandler? TextFocusRequested;
+
+    /// <summary>Vừa rời một ô nhập trên thanh công cụ: gõ tiếp được ngay, không phải bấm lại vào trang.</summary>
+    public void ReturnToText() => TextFocusRequested?.Invoke(this, EventArgs.Empty);
+
     /// <summary>Vừa đổi kiểu của chữ đang gõ.</summary>
     public event EventHandler? TextFormatted;
 

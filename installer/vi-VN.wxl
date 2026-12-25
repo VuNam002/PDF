@@ -1,6 +1,6 @@
 <WixLocalization Culture="vi-VN" Codepage="65001" xmlns="http://wixtoolset.org/schemas/v4/wxl">
-  <String Id="DowngradeError" Overridable="yes" Value="Máy đang có bản PDF Tricc mới hơn. Hãy gỡ bản đó trước nếu muốn cài bản này." />
-  <String Id="LaunchApp" Overridable="yes" Value="Mở PDF Tricc ngay" />
+  <String Id="DowngradeError" Overridable="yes" Value="Máy đang có phần mềm PDF bản mới hơn. Hãy gỡ bản đó trước nếu muốn cài bản này." />
+  <String Id="LaunchApp" Overridable="yes" Value="Mở phần mềm PDF ngay" />
   <String Id="ShortcutText" Overridable="yes" Value="Xem và chỉnh sửa file PDF" />
   <String Id="WixUIBack" Overridable="yes" Value="&amp;Quay lại" />
   <String Id="WixUINext" Overridable="yes" Value="&amp;Tiếp tục" />
@@ -68,7 +68,7 @@
   <String Id="UserExitDescription2" Overridable="yes" Value="Bấm Xong để đóng cửa sổ này." />
   <String Id="WaitForCostingDlgReturn" Overridable="yes" Value="&amp;Quay lại" />
   <String Id="WaitForCostingDlgText" Overridable="yes" Value="Đang tính dung lượng cần có, xin chờ một chút." />
-  <String Id="WelcomeDlgDescription" Overridable="yes" Value="[ProductName] sẽ được cài cho tài khoản Windows của bạn. Bấm Tiếp tục để cài, bấm Huỷ để thoát." />
+  <String Id="WelcomeDlgDescription" Overridable="yes" Value="Tác giả: Vũ Hà Nam. [ProductName] sẽ được cài cho tài khoản Windows của bạn. Bấm Tiếp tục để cài, bấm Huỷ để thoát." />
   <String Id="WelcomeUpdateDlgDescriptionUpdate" Overridable="yes" Value="[ProductName] sẽ được cập nhật. Bấm Tiếp tục để làm, bấm Huỷ để thoát." />
   <String Id="WelcomeDlgTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}Cài đặt [ProductName]" />
   <String Id="UITextNewFolder" Overridable="yes" Value="ThuMuc|Thư mục mới" />

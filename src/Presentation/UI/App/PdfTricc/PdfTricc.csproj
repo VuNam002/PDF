@@ -3,7 +3,9 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>PdfTricc</RootNamespace>
-    <ApplicationTitle>PDF Tricc</ApplicationTitle>
+    <AssemblyName>PDF</AssemblyName>
+    <ApplicationTitle>PDF</ApplicationTitle>
+    <!-- Giữ nguyên: thư mục chứa file gần đây và bản sao lưu đặt theo tên này. -->
     <ApplicationId>com.tricc.pdf</ApplicationId>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>

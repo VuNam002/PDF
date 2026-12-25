@@ -18,6 +18,8 @@ public enum EditorTool
     Table,
     Note,
     Painter,
+    Hand,
+    Capture,
 }
 
 /// <summary>Một lần gõ: sửa một dòng, một đoạn, hoặc thêm chữ mới. Toạ độ tính như <see cref="PdfTextLine"/>.</summary>
@@ -80,6 +82,7 @@ public sealed partial class EditorPageViewModel
         EditorTool.Line or EditorTool.Arrow => "Kéo từ điểm đầu tới điểm cuối. Esc để thôi.",
         EditorTool.Pen => "Giữ chuột và vẽ. Vẽ xong bấm Esc.",
         EditorTool.Note => "Bấm vào chỗ cần đặt ghi chú.",
+        EditorTool.Capture => "Kéo khung quanh phần cần chụp. Ảnh được chép sẵn, dán được vào Word, email…",
         EditorTool.Painter => "Bấm vào dòng chữ cần áp dụng định dạng vừa sao chép.",
         _ => string.Empty,
     };
@@ -132,7 +135,7 @@ public sealed partial class EditorPageViewModel
         Snippet = null;
 
         // Bấm lại công cụ đang dùng thì tắt nó.
-        Tool = CanEdit && Tool != tool ? tool : EditorTool.Select;
+        Tool = (CanEdit || tool is EditorTool.Hand or EditorTool.Capture) && Tool != tool ? tool : EditorTool.Select;
         if (Tool != EditorTool.Select)
         {
             Selection = null;
@@ -322,6 +325,12 @@ public sealed partial class EditorPageViewModel
     /// <summary>Phím Esc: bỏ chữ đang gõ; không gõ gì thì thôi dùng công cụ. false là không có gì để làm.</summary>
     public bool Escape()
     {
+        if (AutoScroll > 0)
+        {
+            AutoScroll = 0;
+            return true;
+        }
+
         if (CloseMenu is { } close)
         {
             _escapedAt = Environment.TickCount64;

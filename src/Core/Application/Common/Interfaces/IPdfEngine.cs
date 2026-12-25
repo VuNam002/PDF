@@ -149,6 +149,14 @@ public interface IPdfDocument : IAsyncDisposable
 
     Task<PdfInfo> ReadInfoAsync();
 
+    /// <summary>Mục lục của file, theo thứ tự hiện ra; rỗng nếu file không có.</summary>
+    Task<IReadOnlyList<PdfOutlineItem>> ReadOutlineAsync();
+
+    Task<IReadOnlyList<PdfAttachment>> ReadAttachmentsAsync();
+
+    /// <summary>Nội dung một file đính kèm, null nếu không đọc được.</summary>
+    Task<byte[]?> ReadAttachmentAsync(int index);
+
     /// <summary>Ghi mỗi nhóm trang ra một file riêng, dừng ở file đầu tiên không ghi được. Không tính là đã lưu.</summary>
     Task<PdfSaveStatus> ExportPagesAsync(IReadOnlyList<(string Path, IReadOnlyList<int> Pages)> parts, IProgress<int>? progress = null);
 

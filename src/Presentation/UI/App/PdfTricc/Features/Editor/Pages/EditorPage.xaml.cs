@@ -18,12 +18,17 @@ public partial class EditorPage : BaseView
 
     private const string Symbols = "✓✔✗✘☐☑☒•◦▪■□●○★☆→←↑↓↔⇒⇔±×÷≠≤≥≈∞√∑∆π°²³½¼¾‰µΩαβγδφ©®™§¶₫€£¥–—…«»“”";
 
+    private static readonly double[] ZoomChoices = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+
     private static readonly string[] DateFormats = ["dd/MM/yyyy", "'ngày' dd 'tháng' MM 'năm' yyyy", "dddd, dd/MM/yyyy", "dd/MM/yyyy HH:mm"];
 
     private static readonly System.Globalization.CultureInfo Vietnamese = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
 
     private readonly TextEditOverlay _textOverlay;
     private readonly SelectionOverlay _selectionOverlay;
+    private readonly DocumentPanel _panel;
+
+    private void OnFontListClosed(object? sender, EventArgs e) => ViewModel.ReturnToText();
 
     /// <summary>Hàng thẻ ở mép trên cửa sổ; phần bên phải nó dùng để kéo cửa sổ.</summary>
     public View TitleRow => TitleBarRow;
@@ -37,6 +42,8 @@ public partial class EditorPage : BaseView
         Thumbnails.MoveRequested += (_, position) => viewModel.MovePagesAsync(position).FireAndForget();
         _textOverlay = new TextEditOverlay(Viewer, viewModel);
         _selectionOverlay = new SelectionOverlay(Viewer, viewModel);
+        _panel = new DocumentPanel(viewModel);
+        SideHost.Children.Add(_panel);
         Finder.Attach(Viewer, viewModel);
         ColorPopover.PopoverContent = BuildColors(TextColors, null, value =>
         {
@@ -53,6 +60,14 @@ public partial class EditorPage : BaseView
             {
                 Motion.Enter(Finder, fromY: -10);
             }
+            else if (e.PropertyName == nameof(EditorPageViewModel.Side))
+            {
+                ShowSide();
+            }
+            else if (e.PropertyName == nameof(EditorPageViewModel.PageText) && !PageBox.IsFocused)
+            {
+                ShowPageNumber();
+            }
         };
         Tabs.AddTab("Tệp", FileTab);
         Tabs.AddTab("Trang chủ", HomeTab);
@@ -62,7 +77,47 @@ public partial class EditorPage : BaseView
         Tabs.AddTab("Xem", ViewTab);
         Tabs.Select(HomeTab);
         HighlightTool();
+        ShowSide();
+        ShowPageNumber();
     }
+
+    private void ShowSide()
+    {
+        var side = ViewModel.Side;
+        (PagesSide.IsActive, OutlineSide.IsActive, NotesSide.IsActive, FilesSide.IsActive) = (side == SidePanel.Pages, side == SidePanel.Outline, side == SidePanel.Notes, side == SidePanel.Files);
+        Thumbnails.IsVisible = side == SidePanel.Pages;
+        _panel.IsVisible = side is SidePanel.Outline or SidePanel.Notes or SidePanel.Files;
+        if (Thumbnails.IsVisible)
+        {
+            Dispatcher.Dispatch(Thumbnails.ShowCurrent);
+        }
+    }
+
+    private void ShowPageNumber() => PageBox.Text = $"{ViewModel.CurrentPage + 1}";
+
+    private void OnPageTyped(object? sender, EventArgs e) => GoToTypedAsync().FireAndForget();
+
+    private async Task GoToTypedAsync()
+    {
+        await ViewModel.GoToTypedAsync(PageBox.Text);
+        ShowPageNumber();
+        PageBox.Unfocus();
+    }
+
+    private void OnPageBoxLeft(object? sender, FocusEventArgs e) => ShowPageNumber();
+
+    private void OnZoomMenu(object? sender, EventArgs e) => OpenMenu(sender,
+    [
+        ("Vừa bề ngang", () => ViewModel.FitWidthCommand.Execute(null)),
+        ("Vừa cả trang", () => ViewModel.FitPageCommand.Execute(null)),
+        .. ZoomChoices.Select(z => ($"{z * 100:0}%", (Action)(() => ViewModel.Zoom = z))),
+    ]);
+
+    private void OnAutoScroll(object? sender, EventArgs e) => OpenMenu(sender,
+        ("Chậm", () => ViewModel.ScrollByItselfAsync(30).FireAndForget()),
+        ("Vừa", () => ViewModel.ScrollByItselfAsync(70).FireAndForget()),
+        ("Nhanh", () => ViewModel.ScrollByItselfAsync(160).FireAndForget()),
+        ("Dừng", () => ViewModel.ScrollByItselfAsync(0).FireAndForget()));
 
     private void HighlightTool()
     {
@@ -78,6 +133,8 @@ public partial class EditorPage : BaseView
         ArrowTool.IsActive = ViewModel.Tool == EditorTool.Arrow;
         TableTool.IsActive = ViewModel.Tool == EditorTool.Table;
         NoteTool.IsActive = ViewModel.Tool == EditorTool.Note;
+        HandTool.IsActive = Viewer.IsPanning = ViewModel.Tool == EditorTool.Hand;
+        CaptureTool.IsActive = ViewModel.Tool == EditorTool.Capture;
         QuickSelect.IsActive = SelectTool.IsActive;
         QuickNote.IsActive = NoteTool.IsActive;
         QuickPen.IsActive = PenTool.IsActive;

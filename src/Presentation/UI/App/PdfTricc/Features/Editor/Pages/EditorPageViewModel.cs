@@ -19,6 +19,7 @@ public sealed partial class EditorPageViewModel(
     [NotifyPropertyChangedFor(nameof(HasDocument))]
     [NotifyPropertyChangedFor(nameof(HasNoDocument))]
     [NotifyPropertyChangedFor(nameof(PageText))]
+    [NotifyPropertyChangedFor(nameof(PageCountText))]
     [NotifyPropertyChangedFor(nameof(FileName))]
     [NotifyPropertyChangedFor(nameof(CanSelect))]
     private IPdfDocument? _document;
@@ -72,6 +73,8 @@ public sealed partial class EditorPageViewModel(
     public string FileName => Document is null ? string.Empty : Path.GetFileName(_savedPath ?? Document.Path);
 
     public string PageText => Document is null ? string.Empty : $"Trang {CurrentPage + 1} / {Document.Pages.Count}";
+
+    public string PageCountText => Document is null ? string.Empty : $"/ {Document.Pages.Count}";
 
     public string ZoomText => $"{Zoom * 100:0}%";
 
@@ -628,6 +631,7 @@ public sealed partial class EditorPageViewModel(
         OnPropertyChanged(nameof(CanRedo));
         OnPropertyChanged(nameof(HasUnsavedChanges));
         OnPropertyChanged(nameof(PageText));
+        OnPropertyChanged(nameof(PageCountText));
     }
 
     [RelayCommand]

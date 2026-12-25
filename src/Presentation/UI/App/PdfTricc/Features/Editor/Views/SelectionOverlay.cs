@@ -72,7 +72,7 @@ internal sealed class SelectionOverlay
 
     private double Scale => _viewer.PixelsPerPoint;
 
-    private bool DrawsArea => _viewModel.Tool is EditorTool.Signature or EditorTool.Cover || DrawsShape;
+    private bool DrawsArea => _viewModel.Tool is EditorTool.Signature or EditorTool.Cover or EditorTool.Capture || DrawsShape;
 
     private bool DrawsShape => _viewModel.Tool is EditorTool.Rectangle or EditorTool.Ellipse or EditorTool.Table or EditorTool.Line or EditorTool.Arrow or EditorTool.Pen;
 
@@ -404,6 +404,7 @@ internal sealed class SelectionOverlay
             {
                 EditorTool.Signature => _viewModel.PickSignatureAsync(page, area),
                 EditorTool.Cover => _viewModel.BeginCoverAsync(page, area),
+                EditorTool.Capture => _viewModel.CopyAreaAsync(page, area),
                 _ => _viewModel.SelectAreaAsync(page, area),
             }).FireAndForget();
         }

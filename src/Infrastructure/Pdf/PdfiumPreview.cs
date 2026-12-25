@@ -147,10 +147,7 @@ internal sealed class PdfiumPreview : IDisposable
         var pixels = new byte[width * rows * 4];
         fixed (byte* data = pixels)
         {
-            var bitmap = FPDFBitmap_CreateEx(width, rows, BitmapBgrx, (IntPtr)data, width * 4);
-            FPDFBitmap_FillRect(bitmap, 0, 0, width, rows, 0xFFFFFFFF);
-            FPDF_RenderPageBitmap(bitmap, _page, 0, -top, width, height, 0, RenderAnnotations);
-            FPDFBitmap_Destroy(bitmap);
+            PdfiumRaster.Draw(_page, width, height, top, rows, data);
         }
 
         return pixels;

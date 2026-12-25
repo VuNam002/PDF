@@ -526,7 +526,7 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         return (width, Math.Clamp((int)Math.Round(width * ratio), 1, MaxPixels / width + 1));
     }
 
-    private byte[]? Render(int pageIndex, int pixelWidth)
+    private unsafe byte[]? Render(int pageIndex, int pixelWidth)
     {
         var (width, height) = PixelSize(Pages[pageIndex], pixelWidth);
 
@@ -547,23 +547,12 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
             // PDFium vẽ thẳng vào phần điểm ảnh của tệp BMP (32 bit, từ trên xuống): không phải nén hay chép lại.
             var bmp = new byte[BmpHeader + width * height * 4];
             WriteHeader(bmp, width, height);
-            var pin = GCHandle.Alloc(bmp, GCHandleType.Pinned);
-            try
+            fixed (byte* pixels = &bmp[BmpHeader])
             {
-                var bitmap = FPDFBitmap_CreateEx(width, height, BitmapBgrx, pin.AddrOfPinnedObject() + BmpHeader, width * 4);
-                if (bitmap == IntPtr.Zero)
+                if (!PdfiumRaster.Draw(page, width, height, 0, height, pixels, (bitmap, w, h) => _form?.Draw(bitmap, page, w, h)))
                 {
                     return null;
                 }
-
-                FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
-                FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, RenderAnnotations);
-                _form?.Draw(bitmap, page, width, height);
-                FPDFBitmap_Destroy(bitmap);
-            }
-            finally
-            {
-                pin.Free();
             }
 
             return bmp;

@@ -36,7 +36,14 @@ public static class MauiProgram
     private static void ConfigureInputBorders()
     {
 #if WINDOWS
-        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("ShadInputBorder", (handler, _) => ApplyInputColors(handler.PlatformView));
+        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("ShadInputBorder", (handler, view) =>
+        {
+            // BareEntry nằm trong khung có sẵn nền và viền; tô thêm ở đây thì màu viền tràn ra cả nền ô.
+            if (view is not PdfTricc.UI.Controls.BareEntry)
+            {
+                ApplyInputColors(handler.PlatformView);
+            }
+        });
         Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("ShadInputBorder", (handler, _) => ApplyInputColors(handler.PlatformView));
 #endif
     }

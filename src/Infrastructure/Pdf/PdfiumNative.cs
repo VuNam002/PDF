@@ -193,6 +193,22 @@ internal static class PdfiumNative
     [DllImport(Dll)] public static extern int FPDFAnnot_SetAP(IntPtr annotation, int mode, [MarshalAs(UnmanagedType.LPWStr)] string content);
     [DllImport(Dll)] public static extern uint FPDF_GetMetaText(IntPtr document, [MarshalAs(UnmanagedType.LPStr)] string tag, [Out] byte[]? buffer, uint length);
 
+    // Mục lục (fpdf_doc.h) và file đính kèm (fpdf_attachment.h)
+    public const uint ActionGoTo = 1;
+
+    [DllImport(Dll)] public static extern IntPtr FPDFBookmark_GetFirstChild(IntPtr document, IntPtr bookmark);
+    [DllImport(Dll)] public static extern IntPtr FPDFBookmark_GetNextSibling(IntPtr document, IntPtr bookmark);
+    [DllImport(Dll)] public static extern uint FPDFBookmark_GetTitle(IntPtr bookmark, [Out] byte[]? buffer, uint length);
+    [DllImport(Dll)] public static extern IntPtr FPDFBookmark_GetDest(IntPtr document, IntPtr bookmark);
+    [DllImport(Dll)] public static extern IntPtr FPDFBookmark_GetAction(IntPtr bookmark);
+    [DllImport(Dll)] public static extern uint FPDFAction_GetType(IntPtr action);
+    [DllImport(Dll)] public static extern IntPtr FPDFAction_GetDest(IntPtr document, IntPtr action);
+    [DllImport(Dll)] public static extern int FPDFDest_GetDestPageIndex(IntPtr document, IntPtr dest);
+    [DllImport(Dll)] public static extern int FPDFDoc_GetAttachmentCount(IntPtr document);
+    [DllImport(Dll)] public static extern IntPtr FPDFDoc_GetAttachment(IntPtr document, int index);
+    [DllImport(Dll)] public static extern uint FPDFAttachment_GetName(IntPtr attachment, [Out] byte[]? buffer, uint length);
+    [DllImport(Dll)] public static extern int FPDFAttachment_GetFile(IntPtr attachment, [Out] byte[]? buffer, uint length, out uint size);
+
     // Lưu file (fpdf_save.h)
     public const uint SaveNoIncremental = 2;
 

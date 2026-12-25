@@ -125,7 +125,7 @@ public sealed partial class HomePageViewModel(
     private Task OpenSettingsAsync() => AppNavigator.NavigateAsync(RouteNames.Settings);
 
     [RelayCommand]
-    private Task AboutAsync() => AppNavigator.ShowAlertAsync(AppConstants.AppName, $"Phiên bản {appInfo.Version}. Phần mềm chỉnh sửa PDF của Tricc JSC.", "Đóng");
+    private Task AboutAsync() => AppNavigator.ShowAlertAsync(AppConstants.AppName, $"Tác giả: {AppConstants.Author}\nPhần mềm chỉnh sửa PDF, phiên bản {appInfo.Version}", "Đóng");
 
     // ---- Lấy nội dung ra khỏi PDF ----
 

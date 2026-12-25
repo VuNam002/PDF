@@ -22,6 +22,8 @@ internal static class OfficeToPdf
     private const int DisableMacros = 3;
     private const string WrongPassword = "x"; // file có mật khẩu thì báo lỗi ngay, không hiện hộp hỏi ở cửa sổ ẩn; file thường thì bỏ qua
 
+    public static bool IsInstalled(OfficeApp app) => Type.GetTypeFromProgID($"{app}.Application") is not null;
+
     public static async Task ConvertAsync(OfficeApp app, string source, string target)
     {
         if (Type.GetTypeFromProgID($"{app}.Application") is not { } type)

@@ -92,4 +92,12 @@ public sealed record PdfTextMatch(int Page, int LineId, int Start, int Length, P
 /// <param name="CanChange">Do phần mềm này tạo nên sửa, xoá và hoàn tác được.</param>
 public sealed record PdfNote(string Id, PdfRect Bounds, string Text, bool CanChange);
 
+/// <summary>Một mục trong mục lục của file.</summary>
+/// <param name="Level">Cấp thụt vào, từ 0.</param>
+/// <param name="Page">Trang mục này dẫn tới (chỉ số từ 0); null nếu trang đã bị xoá hoặc mục không dẫn tới trang nào.</param>
+public sealed record PdfOutlineItem(string Title, int Level, int? Page);
+
+/// <summary>Một file đính kèm trong PDF.</summary>
+public sealed record PdfAttachment(int Index, string Name, long Size);
+
 public sealed record PdfInfo(string Title, string Author, string Subject, string Creator);

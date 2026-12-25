@@ -23,23 +23,20 @@ public sealed class HomePage : BaseView
     private readonly HomePageViewModel _viewModel;
     private readonly TileGrid _tools = new(TileWidth, 12);
     private readonly VerticalStackLayout _list = new() { Spacing = 0 };
+    private readonly VerticalStackLayout _recent = new() { Spacing = 8, Padding = new Thickness(24, 0) };
     private readonly TileGrid _cards = new(168, 12) { IsVisible = false };
-    private readonly Label _empty = new() { FontSize = 14, Margin = new Thickness(0, 28), HorizontalOptions = LayoutOptions.Center };
-    private readonly ShadCheckbox _selectAll = new();
-    private readonly Dictionary<string, ShadCheckbox> _checks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Label _empty = new() { Text = "Không có file nào tên như vậy.", FontSize = 14, Margin = new Thickness(0, 28), HorizontalOptions = LayoutOptions.Center };
     private readonly Grid _header;
-    private readonly ShadButton _clear = new() { Text = "Xoá khỏi danh sách", Variant = ButtonVariant.Outline, Size = ButtonSize.Sm, IsEnabled = false, VerticalOptions = LayoutOptions.Center };
     private readonly ShadButton _asList = IconButton(LucideIcons.List, "Dạng danh sách");
     private readonly ShadButton _asCards = IconButton(LucideIcons.LayoutGrid, "Dạng ô");
     private bool _showAll;
-    private bool _syncing;
 
     public HomePageViewModel ViewModel => _viewModel;
 
     public HomePage(HomePageViewModel viewModel)
     {
         BindingContext = _viewModel = viewModel;
-        _header = Row(_selectAll, HeaderText("Tên file"), HeaderText("Mở lúc"), HeaderText("Dung lượng"), HeaderText(string.Empty));
+        _header = Row(HeaderText("Tên file"), HeaderText("Mở lúc"), HeaderText("Dung lượng"), HeaderText(string.Empty));
         _header.Padding = new Thickness(0, 6);
 
         var page = new Grid { ColumnDefinitions = [new(new GridLength(240)), new(GridLength.Star)], BackgroundColor = Colors.Transparent };
@@ -50,7 +47,7 @@ public sealed class HomePage : BaseView
             {
                 Padding = new Thickness(40, 48, 40, 32),
                 Spacing = 28,
-                Children = { new Label { Text = $"Chào mừng đến {AppConstants.AppName}", FontFamily = ShadTheme.FontSemibold, FontSize = 28 }, BuildTools(), BuildRecent() },
+                Children = { new Label { Text = $"Chào mừng đến với {AppConstants.AppName}", FontFamily = ShadTheme.FontSemibold, FontSize = 28 }, BuildTools(), BuildRecent() },
             },
         }, 1);
 
@@ -64,21 +61,6 @@ public sealed class HomePage : BaseView
         page.Add(busy);
         Content = page;
 
-        _selectAll.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(ShadCheckbox.IsChecked) && !_syncing)
-            {
-                _syncing = true;
-                foreach (var check in _checks.Values)
-                {
-                    check.IsChecked = _selectAll.IsChecked;
-                }
-
-                _syncing = false;
-                UpdateSelection();
-            }
-        };
-        _clear.Clicked += (_, _) => viewModel.RemoveRecent(Selected());
         _asList.Clicked += (_, _) => ShowAs(cards: false);
         _asCards.Clicked += (_, _) => ShowAs(cards: true);
         viewModel.PropertyChanged += (_, e) =>
@@ -97,13 +79,24 @@ public sealed class HomePage : BaseView
 
     private View BuildLeft()
     {
-        var logo = new Image { WidthRequest = 40, HeightRequest = 32, Aspect = Aspect.AspectFit };
-        logo.SetAppTheme<ImageSource>(Image.SourceProperty, ImageSource.FromFile("tricc_logo.png"), ImageSource.FromFile("tricc_logo_dark.png"));
+        var logo = new Image { Source = "pdf_logo.png", WidthRequest = 40, HeightRequest = 40, Aspect = Aspect.AspectFit };
+        var by = Muted("Tác giả", 12);
+        var author = new Label { Text = AppConstants.Author, FontFamily = ShadTheme.FontSemibold, FontSize = 13 };
+        var names = new VerticalStackLayout
+        {
+            Spacing = 2,
+            VerticalOptions = LayoutOptions.Center,
+            Children =
+            {
+                new Label { Text = AppConstants.AppName, FontFamily = ShadTheme.FontSemibold, FontSize = 16 },
+                new HorizontalStackLayout { Spacing = 4, Children = { by, author } },
+            },
+        };
         var brand = new HorizontalStackLayout
         {
             Spacing = 10,
             Margin = new Thickness(4, 0, 0, 28),
-            Children = { logo, new Label { Text = AppConstants.AppName, FontFamily = ShadTheme.FontSemibold, FontSize = 16, VerticalOptions = LayoutOptions.Center } },
+            Children = { logo, names },
         };
         var top = new VerticalStackLayout
         {
@@ -173,11 +166,11 @@ public sealed class HomePage : BaseView
             Tool("PDF sang Excel", Badge(Letter("X"), ExcelGreen), vm.PdfToTextCommand, "xlsx", "Lấy chữ và số ra file .xlsx, mỗi trang một sheet"),
             Tool("PDF sang ảnh", Badge(Icon(LucideIcons.Image), PictureOrange), vm.PdfToImagesCommand, tip: "Mỗi trang thành một ảnh PNG hoặc JPG"),
             Tool("Ghép PDF", Badge(Icon(LucideIcons.Combine), Slate), vm.MergeCommand, tip: "Nối nhiều file PDF thành một"),
-            Tool("Word sang PDF", Badge(Letter("W"), WordBlue), vm.OfficeToPdfCommand, OfficeApp.Word, "Cần Microsoft Word trên máy"),
-            Tool("Excel sang PDF", Badge(Letter("X"), ExcelGreen), vm.OfficeToPdfCommand, OfficeApp.Excel, "Cần Microsoft Excel trên máy"),
-            Tool("PPT sang PDF", Badge(Letter("P"), SlideOrange), vm.OfficeToPdfCommand, OfficeApp.PowerPoint, "Cần Microsoft PowerPoint trên máy"),
             Tool("Tách PDF", Badge(Icon(LucideIcons.SquareSplitHorizontal), Slate), vm.SplitCommand, tip: "Chia một file thành nhiều file"),
         ];
+        AddOffice("Word sang PDF", "W", WordBlue, OfficeApp.Word);
+        AddOffice("Excel sang PDF", "X", ExcelGreen, OfficeApp.Excel);
+        AddOffice("PPT sang PDF", "P", SlideOrange, OfficeApp.PowerPoint);
         if (_showAll)
         {
             tiles.AddRange(
@@ -199,6 +192,15 @@ public sealed class HomePage : BaseView
         });
         tiles.Add(toggle);
         _tools.SetTiles(tiles);
+
+        // Máy không có phần mềm Office đó thì không chuyển được, nên không bày ra.
+        void AddOffice(string text, string letter, Color color, OfficeApp app)
+        {
+            if (OfficeToPdf.IsInstalled(app))
+            {
+                tiles.Add(Tool(text, Badge(Letter(letter), color), vm.OfficeToPdfCommand, app, $"Chuyển bằng Microsoft {app} trên máy"));
+            }
+        }
     }
 
     private static View Tool(string text, View icon, System.Windows.Input.ICommand command, object? parameter = null, string? tip = null)
@@ -254,13 +256,18 @@ public sealed class HomePage : BaseView
     {
         var search = new InputGroup { Placeholder = "Tìm theo tên", WidthRequest = 220, Leading = new ShadIcon { Glyph = LucideIcons.Search, Size = 15 }, VerticalOptions = LayoutOptions.Center };
         search.SetBinding(InputGroup.TextProperty, new Binding(nameof(HomePageViewModel.Search), BindingMode.TwoWay, source: _viewModel));
-        var bar = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto)], ColumnSpacing = 12 };
+        var bar = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)], ColumnSpacing = 12 };
         bar.Add(new Label { Text = "File gần đây", FontFamily = ShadTheme.FontSemibold, FontSize = 18, VerticalOptions = LayoutOptions.Center }, 0);
+        search.SetAppThemeColor(BackgroundColorProperty, ShadcnColors.Card, ShadcnColors.DarkBackground); // nền trắng như các ô nhập khác
         bar.Add(search, 1);
-        bar.Add(_clear, 2);
-        bar.Add(new HorizontalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { _asCards, _asList } }, 3);
+        bar.Add(new HorizontalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { _asCards, _asList } }, 2);
         _empty.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
-        return new VerticalStackLayout { Spacing = 8, Padding = new Thickness(24, 0), Children = { bar, _header, _list, _cards, _empty } };
+        foreach (var part in new View[] { bar, _header, _list, _cards, _empty })
+        {
+            _recent.Children.Add(part);
+        }
+
+        return _recent;
     }
 
     private void ShowAs(bool cards)
@@ -270,13 +277,11 @@ public sealed class HomePage : BaseView
         _asCards.Variant = cards ? ButtonVariant.Secondary : ButtonVariant.Ghost;
         _asList.Variant = cards ? ButtonVariant.Ghost : ButtonVariant.Secondary;
         _header.IsVisible = !cards && _viewModel.Files.Count > 0;
-        _clear.IsVisible = !cards; // dạng ô không có ô chọn, dùng menu của từng file
     }
 
     private void ShowFiles()
     {
         var files = _viewModel.Files;
-        _checks.Clear();
         _list.Children.Clear();
         foreach (var file in files)
         {
@@ -286,22 +291,11 @@ public sealed class HomePage : BaseView
         _cards.SetTiles([.. files.Select(FileCard)]);
         _header.IsVisible = _list.IsVisible && files.Count > 0;
         _empty.IsVisible = files.Count == 0;
-        _empty.Text = _viewModel.HasRecent && _viewModel.Search.Length > 0 ? "Không có file nào tên như vậy." : "Chưa mở file nào. Bấm “Mở file”, hoặc kéo file PDF vào đây.";
-        UpdateSelection();
+        _recent.IsVisible = _viewModel.HasRecent; // chưa mở file nào thì không bày ô tìm và các nút chưa dùng được
     }
 
     private View FileRow(RecentRow file)
     {
-        var check = new ShadCheckbox();
-        _checks[file.Path] = check;
-        check.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(ShadCheckbox.IsChecked) && !_syncing)
-            {
-                UpdateSelection();
-            }
-        };
-
         var path = Muted(file.Path, 12);
         path.LineBreakMode = LineBreakMode.MiddleTruncation;
         var texts = new VerticalStackLayout
@@ -315,16 +309,16 @@ public sealed class HomePage : BaseView
         name.Add(texts, 1);
 
         var (opened, size) = (Muted(file.OpenedText, 13), Muted(file.SizeText, 13));
-        foreach (var cell in new View[] { name, opened, size }) // không gắn vào cả hàng: bấm ô chọn hay menu không được làm mở file
+        foreach (var cell in new View[] { name, opened, size }) // không gắn vào cả hàng: bấm menu không được làm mở file
         {
             OnTap(cell, () => _viewModel.OpenRecentCommand.Execute(file));
         }
 
-        var row = Row(check, name, opened, size, MoreButton(file));
+        var row = Row(name, opened, size, MoreButton(file));
         row.HeightRequest = 56;
         var line = new BoxView { HeightRequest = 1, VerticalOptions = LayoutOptions.End, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
-        Grid.SetColumnSpan(line, 5);
+        Grid.SetColumnSpan(line, 4);
         row.Add(line);
         OnHover(row, null);
         return row;
@@ -367,17 +361,6 @@ public sealed class HomePage : BaseView
         }
     }
 
-    private List<string> Selected() => [.. _checks.Where(c => c.Value.IsChecked).Select(c => c.Key)];
-
-    private void UpdateSelection()
-    {
-        var count = Selected().Count;
-        _clear.IsEnabled = count > 0;
-        _syncing = true;
-        _selectAll.IsChecked = count > 0 && count == _checks.Count;
-        _syncing = false;
-    }
-
     // ---- Dùng chung ----
 
     private static View BuildBusy()
@@ -394,19 +377,17 @@ public sealed class HomePage : BaseView
         return cover;
     }
 
-    private static Grid Row(View check, View name, View opened, View size, View more)
+    private static Grid Row(View name, View opened, View size, View more)
     {
         var row = new Grid
         {
-            ColumnDefinitions = [new(new GridLength(40)), new(GridLength.Star), new(new GridLength(150)), new(new GridLength(110)), new(new GridLength(56))],
+            ColumnDefinitions = [new(GridLength.Star), new(new GridLength(150)), new(new GridLength(110)), new(new GridLength(56))],
             ColumnSpacing = 8,
         };
-        row.Add(check, 0);
-        row.Add(name, 1);
-        row.Add(opened, 2);
-        row.Add(size, 3);
-        row.Add(more, 4);
-        check.VerticalOptions = LayoutOptions.Center;
+        row.Add(name, 0);
+        row.Add(opened, 1);
+        row.Add(size, 2);
+        row.Add(more, 3);
         return row;
     }
 

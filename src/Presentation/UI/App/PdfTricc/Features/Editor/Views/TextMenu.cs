@@ -31,9 +31,10 @@ internal static class TextMenu
 
     private static VerticalStackLayout Bar(EditorPageViewModel viewModel, Action<OverlayHandle?> opened)
     {
-        var family = new Select { WidthRequest = 146, HeightRequest = 32 };
-        family.SetBinding(Picker.ItemsSourceProperty, nameof(EditorPageViewModel.FontChoices));
-        family.SetBinding(Picker.SelectedItemProperty, nameof(EditorPageViewModel.TextFamily));
+        var family = new SearchSelect { WidthRequest = 146, HeightRequest = 32, SearchPlaceholder = "Gõ tên phông…" };
+        family.SetBinding(SearchSelect.ItemsSourceProperty, nameof(EditorPageViewModel.FontChoices));
+        family.SetBinding(SearchSelect.SelectedItemProperty, nameof(EditorPageViewModel.TextFamily));
+        family.Closed += (_, _) => viewModel.ReturnToText();
         var size = new Select { WidthRequest = 72, HeightRequest = 32 };
         size.SetBinding(Picker.ItemsSourceProperty, nameof(EditorPageViewModel.SizeChoices));
         size.SetBinding(Picker.SelectedItemProperty, nameof(EditorPageViewModel.TextSize));

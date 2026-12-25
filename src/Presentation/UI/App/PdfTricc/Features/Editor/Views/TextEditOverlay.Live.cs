@@ -56,6 +56,7 @@ internal sealed partial class TextEditOverlay
             }
         };
         _viewer.MenuRequested += (_, e) => OpenMenuAsync(e.At, e.Position).FireAndForget();
+        _viewModel.TextFocusRequested += (_, _) => FocusLine();
         _viewModel.TextFormatted += (_, _) =>
         {
             if (_viewModel.Editing is { } editing)

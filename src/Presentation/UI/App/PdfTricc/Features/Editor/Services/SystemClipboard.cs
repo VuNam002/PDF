@@ -1,5 +1,6 @@
 #if WINDOWS
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Clipboard = global::Windows.ApplicationModel.DataTransfer.Clipboard;
 using DataPackage = global::Windows.ApplicationModel.DataTransfer.DataPackage;
 using StandardDataFormats = global::Windows.ApplicationModel.DataTransfer.StandardDataFormats;
@@ -26,6 +27,27 @@ internal static class SystemClipboard
         catch (COMException ex)
         {
             Log.Warning(ex, "Bộ nhớ tạm đang bị chương trình khác giữ"); // vẫn dán được trong phần mềm này
+        }
+    }
+
+    /// <summary>Chép một ảnh PNG vào bộ nhớ tạm. false là bộ nhớ tạm đang bị chương trình khác giữ.</summary>
+    public static async Task<bool> SetPictureAsync(byte[] png)
+    {
+        try
+        {
+            var stream = new global::Windows.Storage.Streams.InMemoryRandomAccessStream();
+            await stream.WriteAsync(png.AsBuffer());
+            stream.Seek(0);
+            var data = new DataPackage();
+            data.SetBitmap(global::Windows.Storage.Streams.RandomAccessStreamReference.CreateFromStream(stream));
+            Clipboard.SetContent(data);
+            Clipboard.Flush();
+            return true;
+        }
+        catch (COMException ex)
+        {
+            Log.Warning(ex, "Không chép được ảnh vào bộ nhớ tạm");
+            return false;
         }
     }
 

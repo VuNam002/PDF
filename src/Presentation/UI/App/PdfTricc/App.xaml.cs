@@ -1,4 +1,6 @@
+using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Editor.Views;
+
 namespace PdfTricc;
 
 public partial class App : Microsoft.Maui.Controls.Application
@@ -203,7 +205,24 @@ public partial class App : Microsoft.Maui.Controls.Application
                 return true;
             }
 
-            return page.Editor?.Escape() == true;
+            if (SlideShow.Current is { } show)
+            {
+                show.Close();
+                return true;
+            }
+
+            if (page.Editor?.Escape() == true)
+            {
+                return true;
+            }
+
+            if (FullScreen.IsOn)
+            {
+                FullScreen.Toggle();
+                return true;
+            }
+
+            return false;
         });
 
         // Thêm phím thì thêm một dòng ở ShortcutsDialog và README.
@@ -212,7 +231,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         {
             // Đang có hộp thoại thì để phím cho ô nhập trong hộp thoại.
             // Đang gõ (trên trang, ở ô tìm…) thì hoàn tác, sao chép, Delete… là của ô gõ.
-            if (page.Editor is not { IsBusy: false } editor || FormDialog.IsOpen || (typing && (editor.IsEditingText || IsTyping())))
+            if (page.Editor is not { IsBusy: false } editor || FormDialog.IsOpen || SlideShow.Current is not null || (typing && (editor.IsEditingText || IsTyping())))
             {
                 return false;
             }
@@ -225,7 +244,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         const global::Windows.System.VirtualKey minus = (global::Windows.System.VirtualKey)189;
         Add(global::Windows.System.VirtualKey.O, ctrl, () =>
         {
-            if (FormDialog.IsOpen || (page.Home?.IsBusy ?? page.Editor?.IsBusy) is not false)
+            if (FormDialog.IsOpen || SlideShow.Current is not null || (page.Home?.IsBusy ?? page.Editor?.IsBusy) is not false)
             {
                 return false;
             }
@@ -268,6 +287,16 @@ public partial class App : Microsoft.Maui.Controls.Application
         const global::Windows.System.VirtualKey closeBracket = (global::Windows.System.VirtualKey)221;
         var ctrlShift = ctrl | global::Windows.System.VirtualKeyModifiers.Shift;
         AddEditor(global::Windows.System.VirtualKey.F1, e => e.ShowShortcutsCommand.Execute(null), none);
+        AddEditor(global::Windows.System.VirtualKey.F5, e => e.StartSlideShowCommand.Execute(null), none);
+        Add(global::Windows.System.VirtualKey.F11, none, () =>
+        {
+            if (SlideShow.Current is null)
+            {
+                FullScreen.Toggle();
+            }
+
+            return true;
+        });
         AddEditor(global::Windows.System.VirtualKey.F12, e => e.SaveAsCommand.Execute(null), none);
         AddEditor(global::Windows.System.VirtualKey.W, e => e.CloseFileCommand.Execute(null));
         AddEditor(global::Windows.System.VirtualKey.G, e => e.ShowInfoCommand.Execute(null), ctrlShift);
@@ -289,6 +318,14 @@ public partial class App : Microsoft.Maui.Controls.Application
         // Ctrl+[ và Ctrl+]: KeyboardAccelerator không nhận hai phím này.
         root.PreviewKeyDown += (_, e) =>
         {
+            // Đang trình chiếu thì không phím nào được tới màn chỉnh sửa bên dưới.
+            if (SlideShow.Current is { } show)
+            {
+                show.Press(e.Key);
+                e.Handled = true;
+                return;
+            }
+
             if (page.Editor is not { HasDocument: true } editor || FormDialog.IsOpen || (IsTyping() && !editor.IsEditingText))
             {
                 return;
@@ -336,7 +373,7 @@ public partial class App : Microsoft.Maui.Controls.Application
 
             if (key is global::Windows.System.VirtualKey.PageDown or global::Windows.System.VirtualKey.PageUp)
             {
-                editor.TurnTo(editor.CurrentPage + (key == global::Windows.System.VirtualKey.PageDown ? 1 : -1));
+                editor.TurnTo(editor.CurrentPage + (key == global::Windows.System.VirtualKey.PageDown ? editor.PageStep : -editor.PageStep));
                 return true;
             }
 

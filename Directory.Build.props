@@ -4,8 +4,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>12.0</LangVersion>
-    <Company>Tricc</Company>
-    <Product>PDF Tricc</Product>
+    <Authors>Vũ Hà Nam</Authors>
+    <Company>Vũ Hà Nam</Company>
+    <Copyright>Tác giả: Vũ Hà Nam</Copyright>
+    <Product>PDF</Product>
     <Version>1.1.0</Version>
   </PropertyGroup>
 

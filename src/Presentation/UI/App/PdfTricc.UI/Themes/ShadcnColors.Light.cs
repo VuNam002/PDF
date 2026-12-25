@@ -57,7 +57,7 @@ public static partial class ShadcnColors
     public static readonly Color AccentIndigo = Color.FromArgb("#6366F1");
     public static readonly Color AccentRed = Color.FromArgb("#EF4444");
 
-    /// <summary>Đỏ cam của logo TRICC-JSC (giao diện sáng) và bản sáng hơn cho giao diện tối.</summary>
+    /// <summary>Đỏ cam (giao diện sáng) và bản sáng hơn cho giao diện tối.</summary>
     public static readonly Color Brand = Color.FromArgb("#EA4024");
     public static readonly Color DarkBrand = Color.FromArgb("#FF6B52");
 }
