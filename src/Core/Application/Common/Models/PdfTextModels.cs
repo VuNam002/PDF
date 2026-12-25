@@ -1,0 +1,87 @@
+namespace PdfTricc.Application.Common.Models;
+
+/// <param name="Size">Cỡ chữ thật trên trang (điểm).</param>
+/// <param name="Color">Màu 0xRRGGBB.</param>
+public sealed record PdfTextStyle(string Family, double Size, bool Bold, bool Italic, int Color);
+
+/// <summary>Phần kiểu chữ người dùng đổi; null là giữ nguyên, nên dòng có nhiều kiểu chữ không bị gộp thành một.</summary>
+public sealed record PdfTextChange(string? Family = null, double? Size = null, bool? Bold = null, bool? Italic = null, int? Color = null)
+{
+    public static readonly PdfTextChange None = new();
+
+    /// <summary>Đổi thêm <paramref name="next"/> sau thay đổi này.</summary>
+    public PdfTextChange Then(PdfTextChange next) =>
+        new(next.Family ?? Family, next.Size ?? Size, next.Bold ?? Bold, next.Italic ?? Italic, next.Color ?? Color);
+}
+
+/// <summary>Kiểu riêng của một phần chữ đang gõ.</summary>
+public sealed record PdfTextSpan(int Start, int Length, PdfTextChange Change);
+
+/// <summary>Chỗ đang gõ: các dòng của một đoạn (xem <see cref="PdfParagraph"/>), hoặc chỗ trống nếu <paramref name="Lines"/> rỗng.</summary>
+/// <param name="Style">Kiểu của chữ mới; không dùng khi sửa chữ có sẵn.</param>
+/// <param name="Cover">Vùng cần che dưới chữ mới (F14).</param>
+public sealed record PdfTextPlace(IReadOnlyList<PdfTextLine> Lines, double X, double Baseline, PdfTextStyle Style, PdfRect? Cover = null);
+
+/// <summary>Một dòng chữ sửa được. Toạ độ tính bằng điểm từ góc trên trái của trang như đang hiện.</summary>
+/// <param name="Id">Thứ tự của dòng ở lần đọc này; chỉ dùng được tới lần sửa kế tiếp.</param>
+/// <param name="Style">Kiểu của phần đầu dòng.</param>
+public sealed record PdfTextLine(int Id, string Text, double X, double Y, double Width, double Height, PdfTextStyle Style)
+{
+    public bool Contains(double x, double y) => x >= X && x <= X + Width && y >= Y && y <= Y + Height;
+}
+
+public enum PdfPageTextKind
+{
+    /// <summary>Có dòng sửa được.</summary>
+    Editable,
+
+    /// <summary>Trang trống hoặc chỉ có hình vẽ.</summary>
+    Empty,
+
+    /// <summary>Trang là ảnh scan, kể cả khi có lớp chữ ẩn do OCR (BR06).</summary>
+    Scan,
+
+    /// <summary>Có chữ nhưng nằm trong khối lồng, chưa sửa được.</summary>
+    Locked,
+}
+
+public sealed record PdfPageText(PdfPageTextKind Kind, IReadOnlyList<PdfTextLine> Lines);
+
+/// <summary>Cách xử lý khi dòng mới dài quá lề phải (BR04).</summary>
+public enum PdfTextFit
+{
+    /// <summary>Không sửa, trả về <see cref="PdfTextStatus.Overflow"/> để hỏi người dùng.</summary>
+    Ask,
+    Shrink,
+    Wrap,
+}
+
+/// <summary>Một dải ngang hết bề rộng trang, đè lên trang là thấy dòng chữ mới. Điểm ảnh BGRA; chỗ không đổi thì trong suốt.</summary>
+/// <param name="Top">Mép trên của dải, theo phần của chiều cao trang (0 tới 1).</param>
+/// <param name="Height">Chiều cao của dải, theo phần của chiều cao trang.</param>
+/// <param name="Carets">Chỗ con trỏ trước từng ký tự, thêm một chỗ sau ký tự cuối.</param>
+/// <param name="Styles">Kiểu của từng ký tự.</param>
+public sealed record PdfTextPreview(int PixelWidth, int PixelHeight, byte[] Pixels, double Top, double Height, IReadOnlyList<PdfCaret> Carets, IReadOnlyList<PdfTextStyle> Styles);
+
+/// <summary>Một chỗ đứng của con trỏ (điểm, gốc trên trái trang).</summary>
+/// <param name="Line">Dòng thứ mấy của đoạn đang gõ.</param>
+public sealed record PdfCaret(double X, double Top, double Bottom, int Line);
+
+public enum PdfTextStatus
+{
+    Success,
+    Unchanged,
+    Overflow,
+
+    /// <summary>Không font nào có ký tự này; xem <see cref="PdfTextResult.Detail"/>.</summary>
+    MissingGlyph,
+
+    /// <summary>Dòng dùng font mã cũ TCVN3/VNI.</summary>
+    LegacyFont,
+
+    /// <summary>Chạy thử thấy phần khác của trang bị ảnh hưởng nên không sửa.</summary>
+    Unsafe,
+}
+
+/// <param name="Detail">Success: tên font thay thế nếu font gốc thiếu ký tự (BR05). MissingGlyph: ký tự thiếu.</param>
+public sealed record PdfTextResult(PdfTextStatus Status, string? Detail = null);

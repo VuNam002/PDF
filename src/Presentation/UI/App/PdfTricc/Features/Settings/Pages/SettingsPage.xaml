@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<core:BaseView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+               xmlns:core="clr-namespace:PdfTricc.CoreMVVM;assembly=PdfTricc.CoreMVVM"
+               xmlns:controls="clr-namespace:PdfTricc.UI.Controls;assembly=PdfTricc.UI"
+               xmlns:themes="clr-namespace:PdfTricc.UI.Themes;assembly=PdfTricc.UI"
+               xmlns:vm="clr-namespace:PdfTricc.Features.Settings.Pages"
+               x:Class="PdfTricc.Features.Settings.Pages.SettingsPage"
+               x:DataType="vm:SettingsPageViewModel">
+    <ScrollView>
+        <VerticalStackLayout Padding="24,10" Spacing="15">
+
+            <VerticalStackLayout Spacing="4">
+                <Label Text="Cài đặt" FontFamily="OpenSansSemibold" FontSize="24" />
+                <Label Text="Giao diện và thông tin ứng dụng." Style="{StaticResource Muted}" FontSize="14" />
+            </VerticalStackLayout>
+            <controls:Separator />
+
+            <VerticalStackLayout Spacing="32" WidthRequest="720" HorizontalOptions="Start">
+                <VerticalStackLayout Spacing="16">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="Giao diện" FontFamily="OpenSansSemibold" FontSize="18" />
+                        </VerticalStackLayout>
+                        <HorizontalStackLayout x:Name="ThemeBar" Grid.Column="1" Spacing="8" VerticalOptions="Start" />
+                    </Grid>
+                    <controls:Separator />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Spacing="16">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Về ứng dụng" FontFamily="OpenSansSemibold" FontSize="18" />
+                        <Label Text="Phiên bản và nhật ký hoạt động." Style="{StaticResource Muted}" FontSize="14" />
+                    </VerticalStackLayout>
+                    <controls:Separator />
+                    <controls:Card Padding="0">
+                        <VerticalStackLayout>
+                            <controls:SettingRow Title="Phiên bản">
+                                <Label Text="{Binding Version}" FontSize="14" />
+                            </controls:SettingRow>
+                            <controls:Separator />
+                            <controls:SettingRow Title="Thư mục nhật ký (log)">
+                                <controls:ShadButton x:Name="LogFolderButton" Variant="Outline" WidthRequest="40" HeightRequest="36" Padding="0"
+                                                     Command="{Binding OpenLogFolderCommand}" />
+                            </controls:SettingRow>
+                        </VerticalStackLayout>
+                    </controls:Card>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</core:BaseView>

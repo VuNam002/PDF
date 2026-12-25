@@ -1,0 +1,159 @@
+<WixLocalization Culture="vi-VN" Codepage="65001" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="DowngradeError" Overridable="yes" Value="Máy đang có bản PDF Tricc mới hơn. Hãy gỡ bản đó trước nếu muốn cài bản này." />
+  <String Id="LaunchApp" Overridable="yes" Value="Mở PDF Tricc ngay" />
+  <String Id="ShortcutText" Overridable="yes" Value="Xem và chỉnh sửa file PDF" />
+  <String Id="WixUIBack" Overridable="yes" Value="&amp;Quay lại" />
+  <String Id="WixUINext" Overridable="yes" Value="&amp;Tiếp tục" />
+  <String Id="WixUICancel" Overridable="yes" Value="Huỷ" />
+  <String Id="WixUIFinish" Overridable="yes" Value="&amp;Xong" />
+  <String Id="WixUIRetry" Overridable="yes" Value="&amp;Thử lại" />
+  <String Id="WixUIIgnore" Overridable="yes" Value="&amp;Bỏ qua" />
+  <String Id="WixUIYes" Overridable="yes" Value="&amp;Có" />
+  <String Id="WixUINo" Overridable="yes" Value="&amp;Không" />
+  <String Id="WixUIOK" Overridable="yes" Value="OK" />
+  <String Id="BrowseDlgComboLabel" Overridable="yes" Value="&amp;Tìm trong:" />
+  <String Id="BrowseDlgWixUI_Bmp_UpTooltip" Overridable="yes" Value="Lên một cấp" />
+  <String Id="BrowseDlgNewFolderTooltip" Overridable="yes" Value="Tạo thư mục mới" />
+  <String Id="BrowseDlgPathLabel" Overridable="yes" Value="Tên &amp;thư mục:" />
+  <String Id="BrowseDlgDescription" Overridable="yes" Value="Chọn thư mục để cài phần mềm" />
+  <String Id="BrowseDlgTitle" Overridable="yes" Value="{\WixUI_Font_Title}Đổi thư mục cài đặt" />
+  <String Id="CancelDlgText" Overridable="yes" Value="Bạn có chắc muốn dừng việc cài [ProductName] không?" />
+  <String Id="DiskCostDlgText" Overridable="yes" Value="Ổ đĩa được tô đậm không đủ chỗ trống. Hãy dọn bớt file hoặc chọn ổ đĩa khác." />
+  <String Id="DiskCostDlgDescription" Overridable="yes" Value="Dung lượng cần để cài phần mềm." />
+  <String Id="DiskCostDlgTitle" Overridable="yes" Value="{\WixUI_Font_Title}Dung lượng cần có" />
+  <String Id="ExitDialogDescription" Overridable="yes" Value="Bấm Xong để đóng cửa sổ này." />
+  <String Id="ExitDialogTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}Đã hoàn tất" />
+  <String Id="FatalErrorTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}Chưa thực hiện được" />
+  <String Id="FatalErrorDescription1" Overridable="yes" Value="Có lỗi nên việc cài đặt đã dừng lại. Máy của bạn không bị thay đổi. Bạn có thể chạy lại bộ cài này sau." />
+  <String Id="FatalErrorDescription2" Overridable="yes" Value="Bấm Xong để đóng cửa sổ này." />
+  <String Id="FilesInUseExit" Overridable="yes" Value="T&amp;hoát" />
+  <String Id="FilesInUseText" Overridable="yes" Value="Các chương trình dưới đây đang dùng những file cần cập nhật. Hãy lưu công việc, đóng chúng rồi bấm Thử lại." />
+  <String Id="FilesInUseDescription" Overridable="yes" Value="Một số file cần cập nhật đang được dùng." />
+  <String Id="FilesInUseTitle" Overridable="yes" Value="{\WixUI_Font_Title}File đang được dùng" />
+  <String Id="InstallDirDlgChange" Overridable="yes" Value="Đổ&amp;i..." />
+  <String Id="InstallDirDlgTitle" Overridable="yes" Value="{\WixUI_Font_Title}Thư mục cài đặt" />
+  <String Id="InstallDirDlgDescription" Overridable="yes" Value="Bấm Tiếp tục để cài vào thư mục này, hoặc bấm Đổi để chọn nơi khác." />
+  <String Id="InstallDirDlgFolderLabel" Overridable="yes" Value="Cài [ProductName] vào:" />
+  <String Id="InvalidDirDlgText" Overridable="yes" Value="Thư mục cài đặt phải nằm trên ổ cứng của máy này." />
+  <String Id="MaintenanceTypeDlgChangeButton" Overridable="yes" Value="Th&amp;ay đổi" />
+  <String Id="MaintenanceTypeDlgChangeButtonTooltip" Overridable="yes" Value="Thay đổi" />
+  <String Id="MaintenanceTypeDlgRepairButton" Overridable="yes" Value="&amp;Sửa lại" />
+  <String Id="MaintenanceTypeDlgRepairButtonTooltip" Overridable="yes" Value="Sửa lại bản đã cài" />
+  <String Id="MaintenanceTypeDlgRemoveButton" Overridable="yes" Value="&amp;Gỡ bỏ" />
+  <String Id="MaintenanceTypeDlgRemoveButtonTooltip" Overridable="yes" Value="Gỡ phần mềm" />
+  <String Id="MaintenanceTypeDlgDescription" Overridable="yes" Value="Chọn việc bạn muốn làm." />
+  <String Id="MaintenanceTypeDlgTitle" Overridable="yes" Value="{\WixUI_Font_Title}Sửa lại hoặc gỡ phần mềm" />
+  <String Id="MaintenanceTypeDlgChangeText" Overridable="yes" Value="" />
+  <String Id="MaintenanceTypeDlgChangeDisabledText" Overridable="yes" Value="[ProductName] không có phần nào để thay đổi riêng." />
+  <String Id="MaintenanceTypeDlgRemoveText" Overridable="yes" Value="Gỡ [ProductName] khỏi máy này. File PDF của bạn được giữ nguyên." />
+  <String Id="MaintenanceTypeDlgRemoveDisabledText" Overridable="yes" Value="Không gỡ được [ProductName]." />
+  <String Id="MaintenanceTypeDlgRepairText" Overridable="yes" Value="Cài lại các file và lối tắt bị thiếu hoặc bị hỏng." />
+  <String Id="MaintenanceTypeDlgRepairDisabledText" Overridable="yes" Value="Không sửa lại được [ProductName]." />
+  <String Id="MaintenanceWelcomeDlgDescription" Overridable="yes" Value="[ProductName] đã được cài trên máy này. Bấm Tiếp tục để sửa lại hoặc gỡ phần mềm, bấm Huỷ để thoát." />
+  <String Id="MaintenanceWelcomeDlgTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}[ProductName]" />
+  <String Id="MsiRMFilesInUseText" Overridable="yes" Value="Các chương trình dưới đây đang dùng những file cần cập nhật. Hãy lưu công việc trước khi tiếp tục." />
+  <String Id="MsiRMFilesInUseDescription" Overridable="yes" Value="Một số file cần cập nhật đang được dùng." />
+  <String Id="MsiRMFilesInUseTitle" Overridable="yes" Value="{\WixUI_Font_Title}File đang được dùng" />
+  <String Id="MsiRMFilesInUseUseRM" Overridable="yes" Value="Đó&amp;ng các chương trình này rồi mở lại sau." />
+  <String Id="MsiRMFilesInUseDontUseRM" Overridable="yes" Value="&amp;Không đóng. Sẽ phải khởi động lại máy." />
+  <String Id="PrepareDlgDescription" Overridable="yes" Value="Đang chuẩn bị, xin chờ một chút." />
+  <String Id="PrepareDlgTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}Cài đặt [ProductName]" />
+  <String Id="ProgressDlgProgressBar" Overridable="yes" Value="Tiến độ" />
+  <String Id="ProgressDlgStatusLabel" Overridable="yes" Value="Đang làm:" />
+  <String Id="ResumeDlgInstall" Overridable="yes" Value="&amp;Cài đặt" />
+  <String Id="ResumeDlgDescription" Overridable="yes" Value="Bấm Cài đặt để làm tiếp việc cài [ProductName], bấm Huỷ để thoát." />
+  <String Id="ResumeDlgTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}Tiếp tục cài [ProductName]" />
+  <String Id="UserExitTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}Đã dừng cài đặt" />
+  <String Id="UserExitDescription1" Overridable="yes" Value="Bạn đã dừng việc cài đặt. Máy của bạn không bị thay đổi. Bạn có thể chạy lại bộ cài này sau." />
+  <String Id="UserExitDescription2" Overridable="yes" Value="Bấm Xong để đóng cửa sổ này." />
+  <String Id="WaitForCostingDlgReturn" Overridable="yes" Value="&amp;Quay lại" />
+  <String Id="WaitForCostingDlgText" Overridable="yes" Value="Đang tính dung lượng cần có, xin chờ một chút." />
+  <String Id="WelcomeDlgDescription" Overridable="yes" Value="[ProductName] sẽ được cài cho tài khoản Windows của bạn. Bấm Tiếp tục để cài, bấm Huỷ để thoát." />
+  <String Id="WelcomeUpdateDlgDescriptionUpdate" Overridable="yes" Value="[ProductName] sẽ được cập nhật. Bấm Tiếp tục để làm, bấm Huỷ để thoát." />
+  <String Id="WelcomeDlgTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}Cài đặt [ProductName]" />
+  <String Id="UITextNewFolder" Overridable="yes" Value="ThuMuc|Thư mục mới" />
+  <String Id="UITextScriptInProgress" Overridable="yes" Value="Đang thu thập thông tin..." />
+  <String Id="UITextTimeRemaining" Overridable="yes" Value="Còn khoảng:{ [1] phút}{ [2] giây}" />
+  <String Id="UITextVolumeCostAvailable" Overridable="yes" Value="Còn trống" />
+  <String Id="UITextVolumeCostDifference" Overridable="yes" Value="Chênh lệch" />
+  <String Id="UITextVolumeCostRequired" Overridable="yes" Value="Cần" />
+  <String Id="UITextVolumeCostSize" Overridable="yes" Value="Dung lượng ổ" />
+  <String Id="UITextVolumeCostVolume" Overridable="yes" Value="Ổ đĩa" />
+  <String Id="OutOfDiskDlgText" Overridable="yes" Value="Ổ đĩa được tô đậm không đủ chỗ trống. Hãy dọn bớt file hoặc chọn ổ đĩa khác." />
+  <String Id="OutOfDiskDlgDescription" Overridable="yes" Value="Không đủ dung lượng để cài." />
+  <String Id="OutOfDiskDlgTitle" Overridable="yes" Value="{\WixUI_Font_Title}Hết chỗ trống trên ổ đĩa" />
+  <String Id="OutOfRbDiskDlgText" Overridable="yes" Value="Ổ đĩa được tô đậm không đủ chỗ trống. Hãy dọn bớt file hoặc chọn ổ đĩa khác." />
+  <String Id="OutOfRbDiskDlgDescription" Overridable="yes" Value="Không đủ dung lượng để cài." />
+  <String Id="OutOfRbDiskDlgTitle" Overridable="yes" Value="{\WixUI_Font_Title}Hết chỗ trống trên ổ đĩa" />
+  <String Id="OutOfRbDiskDlgText2" Overridable="yes" Value="Bạn cũng có thể tắt khả năng khôi phục của bộ cài. Khi đó nếu việc cài bị ngắt giữa chừng thì máy không được trả về như cũ. Bấm Có nếu chấp nhận." />
+  <String Id="ProgressDlgTextInstalling" Overridable="yes" Value="Đang cài [ProductName], xin chờ một chút." />
+  <String Id="ProgressDlgTitleInstalling" Overridable="yes" Value="{\WixUI_Font_Title}Đang cài [ProductName]" />
+  <String Id="ProgressDlgTextChanging" Overridable="yes" Value="Đang thay đổi [ProductName], xin chờ một chút." />
+  <String Id="ProgressDlgTitleChanging" Overridable="yes" Value="{\WixUI_Font_Title}Đang thay đổi [ProductName]" />
+  <String Id="ProgressDlgTextRepairing" Overridable="yes" Value="Đang sửa lại [ProductName], xin chờ một chút." />
+  <String Id="ProgressDlgTitleRepairing" Overridable="yes" Value="{\WixUI_Font_Title}Đang sửa lại [ProductName]" />
+  <String Id="ProgressDlgTextRemoving" Overridable="yes" Value="Đang gỡ [ProductName], xin chờ một chút." />
+  <String Id="ProgressDlgTitleRemoving" Overridable="yes" Value="{\WixUI_Font_Title}Đang gỡ [ProductName]" />
+  <String Id="ProgressDlgTextUpdating" Overridable="yes" Value="Đang cập nhật [ProductName], xin chờ một chút." />
+  <String Id="ProgressDlgTitleUpdating" Overridable="yes" Value="{\WixUI_Font_Title}Đang cập nhật [ProductName]" />
+  <String Id="VerifyReadyDlgInstall" Overridable="yes" Value="&amp;Cài đặt" />
+  <String Id="VerifyReadyDlgInstallText" Overridable="yes" Value="Bấm Cài đặt để cài [ProductName]. Bấm Quay lại để xem lại, bấm Huỷ để thoát." />
+  <String Id="VerifyReadyDlgInstallTitle" Overridable="yes" Value="{\WixUI_Font_Title}Sẵn sàng cài [ProductName]" />
+  <String Id="VerifyReadyDlgChange" Overridable="yes" Value="Th&amp;ay đổi" />
+  <String Id="VerifyReadyDlgChangeText" Overridable="yes" Value="Bấm Thay đổi để thay đổi [ProductName]. Bấm Quay lại để xem lại, bấm Huỷ để thoát." />
+  <String Id="VerifyReadyDlgChangeTitle" Overridable="yes" Value="{\WixUI_Font_Title}Sẵn sàng thay đổi [ProductName]" />
+  <String Id="VerifyReadyDlgRepair" Overridable="yes" Value="&amp;Sửa lại" />
+  <String Id="VerifyReadyDlgRepairText" Overridable="yes" Value="Bấm Sửa lại để sửa lại [ProductName]. Bấm Quay lại để xem lại, bấm Huỷ để thoát." />
+  <String Id="VerifyReadyDlgRepairTitle" Overridable="yes" Value="{\WixUI_Font_Title}Sẵn sàng sửa lại [ProductName]" />
+  <String Id="VerifyReadyDlgRemove" Overridable="yes" Value="&amp;Gỡ bỏ" />
+  <String Id="VerifyReadyDlgRemoveText" Overridable="yes" Value="Bấm Gỡ bỏ để gỡ [ProductName]. Bấm Quay lại để xem lại, bấm Huỷ để thoát." />
+  <String Id="VerifyReadyDlgRemoveTitle" Overridable="yes" Value="{\WixUI_Font_Title}Sẵn sàng gỡ [ProductName]" />
+  <String Id="VerifyReadyDlgUpdate" Overridable="yes" Value="&amp;Cập nhật" />
+  <String Id="VerifyReadyDlgUpdateText" Overridable="yes" Value="Bấm Cập nhật để cập nhật [ProductName]. Bấm Quay lại để xem lại, bấm Huỷ để thoát." />
+  <String Id="VerifyReadyDlgUpdateTitle" Overridable="yes" Value="{\WixUI_Font_Title}Sẵn sàng cập nhật [ProductName]" />
+  <String Id="BrowseDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="CancelDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="DiskCostDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="ExitDialog_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="FatalError_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="FilesInUse_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="InstallDirDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="InvalidDirDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="MaintenanceTypeDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="MaintenanceWelcomeDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="MsiRMFilesInUse_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="OutOfDiskDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="OutOfRbDiskDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="PrepareDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="ProgressDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="ResumeDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="UserExit_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="VerifyReadyDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="WaitForCostingDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="WelcomeDlg_Title" Overridable="yes" Value="[ProductName] - Cài đặt" />
+  <String Id="ProgressTextInstallValidate" Overridable="yes" Value="Đang kiểm tra" />
+  <String Id="ProgressTextInstallFiles" Overridable="yes" Value="Đang chép file" />
+  <String Id="ProgressTextFileCost" Overridable="yes" Value="Đang tính dung lượng" />
+  <String Id="ProgressTextCostInitialize" Overridable="yes" Value="Đang tính dung lượng" />
+  <String Id="ProgressTextCostFinalize" Overridable="yes" Value="Đang tính dung lượng" />
+  <String Id="ProgressTextCreateShortcuts" Overridable="yes" Value="Đang tạo lối tắt" />
+  <String Id="ProgressTextPublishProduct" Overridable="yes" Value="Đang ghi thông tin phần mềm" />
+  <String Id="ProgressTextAppSearch" Overridable="yes" Value="Đang tìm bản đã cài" />
+  <String Id="ProgressTextCreateFolders" Overridable="yes" Value="Đang tạo thư mục" />
+  <String Id="ProgressTextFindRelatedProducts" Overridable="yes" Value="Đang tìm bản đã cài" />
+  <String Id="ProgressTextLaunchConditions" Overridable="yes" Value="Đang kiểm tra" />
+  <String Id="ProgressTextMigrateFeatureStates" Overridable="yes" Value="Đang đọc bản cũ" />
+  <String Id="ProgressTextProcessComponents" Overridable="yes" Value="Đang cập nhật thông tin phần mềm" />
+  <String Id="ProgressTextRegisterProduct" Overridable="yes" Value="Đang ghi thông tin phần mềm" />
+  <String Id="ProgressTextRegisterUser" Overridable="yes" Value="Đang ghi thông tin phần mềm" />
+  <String Id="ProgressTextRemoveExistingProducts" Overridable="yes" Value="Đang gỡ bản cũ" />
+  <String Id="ProgressTextRemoveFiles" Overridable="yes" Value="Đang xoá file" />
+  <String Id="ProgressTextRemoveFolders" Overridable="yes" Value="Đang xoá thư mục" />
+  <String Id="ProgressTextRemoveRegistryValues" Overridable="yes" Value="Đang xoá thông tin phần mềm" />
+  <String Id="ProgressTextRemoveShortcuts" Overridable="yes" Value="Đang xoá lối tắt" />
+  <String Id="ProgressTextWriteRegistryValues" Overridable="yes" Value="Đang ghi thông tin phần mềm" />
+  <String Id="ProgressTextGenerateScript" Overridable="yes" Value="Đang chuẩn bị:" />
+  <String Id="ProgressTextRollback" Overridable="yes" Value="Đang trả lại như cũ:" />
+  <String Id="ProgressTextRollbackCleanup" Overridable="yes" Value="Đang dọn file tạm" />
+  <String Id="ProgressTextUnpublishProduct" Overridable="yes" Value="Đang xoá thông tin phần mềm" />
+</WixLocalization>

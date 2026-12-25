@@ -1,0 +1,177 @@
+using PdfTricc.UI.Themes;
+
+namespace PdfTricc.UI.Controls;
+
+/// <summary>Nút trên dải công cụ kiểu Word: nút lớn có biểu tượng ở trên và chữ ở dưới, nút nhỏ có biểu tượng bên trái.</summary>
+public class RibbonButton : ShadButton
+{
+    public static readonly BindableProperty IconProperty =
+        BindableProperty.Create(nameof(Icon), typeof(string), typeof(RibbonButton), string.Empty, propertyChanged: (b, _, _) => ((RibbonButton)b).Apply());
+
+    public static readonly BindableProperty IsLargeProperty =
+        BindableProperty.Create(nameof(IsLarge), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).Apply());
+
+    public static readonly BindableProperty IsActiveProperty =
+        BindableProperty.Create(nameof(IsActive), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).ApplyColors());
+
+    public static readonly BindableProperty IconSizeProperty =
+        BindableProperty.Create(nameof(IconSize), typeof(double), typeof(RibbonButton), 0d, propertyChanged: (b, _, _) => ((RibbonButton)b).Apply());
+
+    private readonly FontImageSource _image = new() { FontFamily = ShadTheme.FontIcon };
+
+    public RibbonButton()
+    {
+        FontFamily = ShadTheme.FontRegular;
+        FontSize = 12;
+        CornerRadius = 6;
+        MinimumWidthRequest = 28;
+        MinimumHeightRequest = 24;
+        VerticalOptions = LayoutOptions.Center;
+        Variant = ButtonVariant.Ghost;
+        Apply();
+    }
+
+    public string Icon
+    {
+        get => (string)GetValue(IconProperty);
+        set => SetValue(IconProperty, value);
+    }
+
+    /// <summary>Cỡ biểu tượng; 0 là theo loại nút.</summary>
+    public double IconSize
+    {
+        get => (double)GetValue(IconSizeProperty);
+        set => SetValue(IconSizeProperty, value);
+    }
+
+    public bool IsLarge
+    {
+        get => (bool)GetValue(IsLargeProperty);
+        set => SetValue(IsLargeProperty, value);
+    }
+
+    /// <summary>Công cụ đang dùng: nền xanh nhạt, biểu tượng xanh.</summary>
+    public bool IsActive
+    {
+        get => (bool)GetValue(IsActiveProperty);
+        set => SetValue(IsActiveProperty, value);
+    }
+
+    private void Apply()
+    {
+        _image.Glyph = Icon;
+        _image.Size = IconSize > 0 ? IconSize : IsLarge ? 26 : 16;
+        ApplyColors();
+        ImageSource = _image;
+        ContentLayout = IsLarge ? new ButtonContentLayout(ButtonContentLayout.ImagePosition.Top, 6) : new ButtonContentLayout(ButtonContentLayout.ImagePosition.Left, 6);
+        Padding = IsLarge ? new Thickness(8, 4) : new Thickness(6, 0);
+        HeightRequest = IsLarge ? 74 : 24;
+        HorizontalOptions = IsLarge ? LayoutOptions.Center : LayoutOptions.Start;
+    }
+
+    protected override void ApplyColors()
+    {
+        base.ApplyColors();
+        if (IsActive)
+        {
+            this.SetToken(BackgroundColorProperty, ShadToken.Accent);
+            _image.SetToken(FontImageSource.ColorProperty, ShadToken.Primary);
+        }
+        else
+        {
+            ToolTints.Apply(_image, FontImageSource.ColorProperty, Icon);
+        }
+    }
+}
+
+/// <summary>Một nhóm lệnh trên dải công cụ: tên nhóm ở dưới, vạch ngăn bên phải.</summary>
+[ContentProperty(nameof(Body))]
+public class RibbonGroup : Grid
+{
+    private readonly Label _title = new() { FontSize = 11, HorizontalOptions = LayoutOptions.Center };
+    private View? _body;
+
+    public RibbonGroup()
+    {
+        RowDefinitions = [new(new GridLength(76)), new(new GridLength(18))];
+        ColumnDefinitions = [new(GridLength.Auto), new(new GridLength(1))];
+        ColumnSpacing = 8;
+        Margin = new Thickness(8, 0, 0, 0);
+        _title.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
+        var line = new BoxView { WidthRequest = 1, Margin = new Thickness(0, 2, 0, 4) };
+        line.SetToken(BoxView.ColorProperty, ShadToken.Border);
+        this.Add(_title, 0, 1);
+        this.Add(line, 1, 0);
+        this.SetRowSpan(line, 2);
+    }
+
+    public string Title
+    {
+        get => _title.Text;
+        set => _title.Text = value;
+    }
+
+    public View? Body
+    {
+        get => _body;
+        set
+        {
+            if (_body is not null)
+            {
+                Children.Remove(_body);
+            }
+
+            _body = value;
+            if (value is not null)
+            {
+                value.VerticalOptions = LayoutOptions.Center;
+                this.Add(value, 0, 0);
+            }
+        }
+    }
+}
+
+/// <summary>Các thẻ của dải công cụ: bấm tên thẻ nào thì hiện các nhóm của thẻ đó.</summary>
+public class RibbonTabs : HorizontalStackLayout
+{
+    private readonly List<(ShadButton Button, BoxView Line, View Panel)> _tabs = [];
+
+    public void AddTab(string title, View panel)
+    {
+        var button = new ShadButton
+        {
+            Text = title,
+            Variant = ButtonVariant.Ghost,
+            FontFamily = ShadTheme.FontRegular,
+            FontSize = 13,
+            Padding = new Thickness(12, 0),
+            HeightRequest = 28,
+            MinimumHeightRequest = 28,
+        };
+        var line = new BoxView { HeightRequest = 3, CornerRadius = 1.5, Margin = new Thickness(12, 0), ScaleX = 0 };
+        line.SetToken(BoxView.ColorProperty, ShadToken.Primary);
+        _tabs.Add((button, line, panel));
+        button.Clicked += (_, _) => Select(panel);
+        Children.Add(new VerticalStackLayout { Children = { button, line } });
+    }
+
+    public void Select(View panel)
+    {
+        foreach (var (button, line, view) in _tabs)
+        {
+            var on = view == panel;
+            if (on && !view.IsVisible)
+            {
+                view.IsVisible = true;
+                Motion.Enter(view, fromX: 10);
+            }
+            else
+            {
+                view.IsVisible = on;
+            }
+
+            Motion.Stretch(line, on);
+            button.FontFamily = on ? ShadTheme.FontSemibold : ShadTheme.FontRegular;
+        }
+    }
+}

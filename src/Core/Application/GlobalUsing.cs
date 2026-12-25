@@ -1,0 +1,11 @@
+global using System.Diagnostics;
+global using System.Reflection;
+global using FluentValidation;
+global using FluentValidation.Results;
+global using PdfTricc.Application.Common.Behaviours;
+global using PdfTricc.Application.Common.Exceptions;
+global using PdfTricc.Application.Common.Interfaces;
+global using PdfTricc.Application.Common.Models;
+global using MediatR;
+global using Microsoft.Extensions.Logging;
+global using ValidationException = PdfTricc.Application.Common.Exceptions.ValidationException;

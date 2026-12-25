@@ -1,0 +1,169 @@
+# PDF Tricc
+
+Ứng dụng desktop (Windows) viết bằng .NET MAUI trên .NET 8. Cấu trúc thư mục và giao diện lấy theo dự án `Forecasting_Tricc` (Clean Architecture + MVVM, theme kiểu shadcn). Phần mềm chỉnh sửa PDF cho nhân viên văn phòng, làm theo từng bước.
+
+## Build và chạy
+
+Cần .NET SDK 8.0.100 trở lên và workload `maui-windows` (`dotnet workload install maui-windows`).
+
+```powershell
+.\scripts\build.ps1
+dotnet run --project src\Presentation\UI\App\PdfTricc
+.\scripts\installer.ps1
+```
+
+`installer.ps1` xuất bản rồi đóng gói thành `artifacts\installer\PDF-Tricc-<phiên bản>.msi`. Máy dựng cần WiX 5 (cài một lần):
+
+```powershell
+dotnet tool install --global wix --version 5.0.2
+wix extension add -g WixToolset.UI.wixext/5.0.2
+```
+
+Bộ cài dành cho từng tài khoản Windows, không cần quyền quản trị, máy khách không cần cài thêm gì. Ra bản mới thì tăng `Version` trong `Directory.Build.props`; bản mới tự thay bản cũ. Không đổi `UpgradeCode` trong `installer/PdfTricc.wxs`. Bộ cài chưa ký số nên Windows có thể cảnh báo khi mở file tải từ mạng.
+
+## Cấu trúc
+
+```
+PDF/
+├─ PdfTricc.sln
+├─ Directory.Build.props, Directory.Packages.props, global.json
+├─ scripts/                      build.ps1, publish.ps1, installer.ps1
+├─ installer/                    Bộ cài WiX: PdfTricc.wxs, chữ tiếng Việt, hình
+├─ licenses/                     Giấy phép các thành phần bên thứ ba, đi kèm bộ cài
+├─ tests/Infrastructure.Tests/
+└─ src/
+   ├─ Common/Shared/             DTO dùng chung (trống)
+   ├─ Core/Domain/               Lớp nền Entity, Event, ValueObject
+   ├─ Core/Application/          MediatR, Behaviours, Exceptions, Interfaces (IPdfEngine)
+   ├─ Infrastructure/            Cài đặt interface của Application (PDFium trong Pdf/)
+   └─ Presentation/UI/App/
+      ├─ PdfTricc/               App chính: Shell/, Navigation/, Configuration/, Features/, Platforms/, Resources/
+      ├─ PdfTricc.CoreMVVM/      BaseView, BaseViewModel, IAppNavigator, IToastService
+      ├─ PdfTricc.UI/            Theme và toàn bộ control dùng lại
+      ├─ PdfTricc.Common/        Hằng số, route, thông điệp
+      └─ PdfTricc.Utils/         Extension
+```
+
+## Tiến độ
+
+| Bước | Nội dung | Trạng thái |
+|---|---|---|
+| 0 | Thử sửa chữ bằng PDFium (`tools/PdfSpike`) | Xong với file mẫu, chưa thử file thật của khách |
+| 1 | Mở và xem file (UC01) | Xong |
+| 2 | Lưu thành file mới, hoàn tác (UC07) | Xong |
+| 3 | Ghép, xoá, xoay, đổi thứ tự trang (UC05, UC06) | Xong |
+| 4 | Sửa chữ, đổi font, thêm chữ (UC02) | Xong, chưa thử file thật của khách |
+| 5 | Chọn, cắt, sao chép, dán, kéo, đổi cỡ (UC03) | Xong, chưa thử file thật của khách |
+| 6 | Chữ ký, dấu (UC04) | Xong, chưa thử bản scan thật và chưa in ra giấy |
+| 7 | Che và gõ đè, khôi phục, in | Xong, chưa in thử bằng máy in thật |
+| 8 | Giao diện kiểu Word, bộ cài đặt | Xong, chưa thử cài trên máy khác, chưa ký số |
+| 9 | Các chức năng quen thuộc của Word (bảng dưới) | Xong, chưa thử file thật của khách |
+| 10 | Trang chủ, chuyển đổi qua lại Word, Excel, PowerPoint, ghép và tách nhanh | Đã viết, chưa biên dịch và chưa chạy thử |
+
+## Chức năng theo thẻ
+
+| Thẻ | Có gì |
+|---|---|
+| Tệp | Mở, lưu, lưu thành, in, xuất ra ảnh PNG/JPG, Word, Excel và .txt (chỉ phần chữ), thông tin file và đếm từ |
+| Trang chủ | Cắt, sao chép, dán (cả ảnh chụp màn hình), font, cỡ, đậm, nghiêng, gạch chân, gạch ngang, tô sáng, đổi hoa/thường, màu chữ, chổi định dạng, sửa chữ, thêm chữ, chữ ký/dấu, che và gõ đè, tìm, thay thế, chọn tất cả |
+| Chèn | Trang trắng, hình ảnh, bảng, khung, elip, đường thẳng, mũi tên, bút vẽ, ghi chú, liên kết, ngày tháng, ký hiệu |
+| Bố trí | Số trang, đầu/chân trang, hình mờ, viền trang, căn chỉnh, dàn đều, xoay mục |
+| Trang | Ghép, trang trắng, xoay, xoá, nhân đôi, lưu trang ra file riêng, tách file |
+| Xem | Thu phóng, vừa bề ngang, vừa cả trang, tới trang, tìm |
+
+## Phím tắt
+
+| Phím | Việc |
+|---|---|
+| Ctrl+O, Ctrl+S, Ctrl+P, Ctrl+W | Mở, lưu, in, đóng file |
+| Ctrl+Shift+S hoặc F12 | Lưu thành file mới |
+| Ctrl+Z, Ctrl+Y hoặc Ctrl+Shift+Z | Hoàn tác, làm lại; lúc đang gõ thì lùi từng từ trong ô gõ |
+| Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | Cắt, sao chép, dán, chọn tất cả trên trang |
+| Ctrl+D, Delete | Nhân đôi, xoá mục đang chọn; không chọn mục nào thì nhân đôi, xoá trang |
+| Mũi tên, Shift+mũi tên | Nhích mục đang chọn 1 điểm, 10 điểm |
+| Tab, Shift+Tab, F2 | Chọn mục kế tiếp, mục trước; sửa dòng chữ đang chọn |
+| Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K | Đậm, nghiêng, gạch chân, gắn liên kết |
+| Ctrl+], Ctrl+[ | Tăng, giảm cỡ chữ |
+| Ctrl+Shift+A, Ctrl+Shift+H | Đổi hoa/thường, tô sáng |
+| Ctrl+Shift+C, Ctrl+Shift+V | Sao chép, áp dụng định dạng |
+| Ctrl+L, Ctrl+E, Ctrl+R | Căn trái, giữa, phải |
+| Ctrl+T, Ctrl+Enter | Thêm chữ, thêm trang trắng |
+| Ctrl+F, Ctrl+H, F3, Shift+F3 | Tìm, thay thế, chỗ kế tiếp, chỗ trước |
+| Page Up/Down, Ctrl+Home/End, Ctrl+G | Trang trước/sau, trang đầu/cuối, tới trang |
+| Ctrl + / − / 0 / 1 / 2 | Phóng to, thu nhỏ, 100%, vừa cả trang, vừa bề ngang |
+| Ctrl+Shift+G, F1 | Thông tin file, bảng phím tắt |
+| Esc | Đóng hộp thoại, thôi công cụ, bỏ chọn, đóng thanh tìm |
+
+Phím khai báo ở `App.xaml.cs` (`RegisterShortcuts`). Thêm phím thì thêm một dòng ở `ShortcutsDialog.cs` và ở bảng này.
+
+## Ghi chú kỹ thuật
+
+Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa chỉ hiện khi bấm Sửa PDF hoặc mở một file (`EditorPageViewModel.ShowAsync` tự chuyển sang). Đóng file thì về trang chủ.
+
+- Mở file có hỏi mật khẩu (`PdfOpener`) và xuất, tách (`PdfExporter`) dùng chung cho cả hai màn.
+- PDF sang Excel (`ExcelExport`): cột đoán từ các ô thẳng nhau, mỗi trang một sheet. Số không chắc cách đọc, như "1.234", để nguyên thành chữ.
+- Word, Excel, PowerPoint sang PDF (`OfficeToPdf`) gọi Office đã cài trên máy qua COM, máy không có Office thì không chuyển được. Không dùng Word để mở PDF: nó đứng chờ ở cửa sổ ẩn.
+- File gần đây lưu ở `gan-day.json` trong dữ liệu của app, chỉ có đường dẫn và giờ mở.
+
+Phần đọc PDF: interface `IPdfEngine` ở Application, cài đặt bằng PDFium ở `Infrastructure/Pdf`. Màn hình ở `Features/Editor`. PDFium không an toàn đa luồng nên mọi lời gọi phải giữ `PdfiumEngine.Gate`.
+
+Thứ tự trang: `PdfiumDocument` giữ danh sách `_order` (trang trên màn hình là trang nào trong PDFium). Xoá, ghép, đổi chỗ chỉ đổi danh sách này nên hoàn tác được nguyên vẹn; khi lưu mới sắp xếp và xoá thật trên một bản sao. Thao tác sửa nội dung trang phải đổi chỉ số qua `_order` trước khi gọi PDFium.
+
+Thêm một chức năng sửa: viết lớp kế thừa `PdfiumEdit` (có `Apply` và `Revert`), chạy qua `PdfiumDocument.ExecuteAsync`, và ở màn hình gọi qua `EditorPageViewModel.EditAsync`. Làm đúng như vậy thì hoàn tác, làm lại, cờ "Có thay đổi chưa lưu" và vẽ lại trang tự chạy.
+
+Sửa chữ (`PdfiumTextEditor`): PDF không có khái niệm dòng, `PdfiumPageText` gộp các cụm chữ cùng đường chân thành dòng. Khi sửa chỉ thay cụm có chữ đổi, các dòng khác giữ nguyên. Những điều cần nhớ:
+
+- PDFium lặng lẽ bỏ ký tự mà font nhúng không có. Vì vậy chỉ dùng font gốc cho ký tự đã thấy hiện bằng chính font đó; thiếu thì nhúng font Windows tương tự (`SystemFont`), mỗi font làm file lưu nặng thêm khoảng 0,5–1 MB. Danh sách phông là mọi font TrueType đã cài trong Windows, font đủ dấu tiếng Việt xếp trước; bỏ font ký hiệu, font cấm nhúng, font mã cũ và font nặng hơn 8 MB (chữ Hán).
+- PDFium ghi lại cả trang khi sửa, và làm mất khoảng cách chữ căn đều (đã xử lý ở `PdfiumSpacing`), hình tô chuyển màu, ảnh nhúng thẳng trong nội dung. Mỗi lần sửa đều chạy thử trên bản sao và so ảnh; có gì khác ngoài vùng dòng đang sửa thì từ chối (`PdfTextStatus.Unsafe`).
+- Dòng đang gõ do `PdfiumPreview` vẽ trên một bản sao của trang bằng đúng font của file, nên nhìn thấy sao thì ghi ra vậy; `TextEditOverlay.Live.cs` vẽ con trỏ và vùng bôi chọn. TextBox của Windows vẫn nhận phím nhưng ẩn đi. Dòng không vẽ trước được (chữ xoay) thì hiện ô gõ thường.
+- Phím ↑ ↓ lúc đang gõ: nhận dòng này rồi sang dòng kế. Trong một đoạn văn thì ↑ ↓ đi qua các dòng của đoạn trước.
+- Dồn chữ (`PdfParagraph`, `PdfiumTextEditor.Flow.cs`): các dòng liền nhau cùng font, cỡ, lề trái, khoảng cách và dòng trên đầy tới lề phải là một đoạn; có chữ khác nằm ngang hàng (mục lục, bảng, nhiều cột) thì vẫn sửa từng dòng. Dòng nào trước và sau chỗ sửa không đổi thì để yên. Nội dung dưới đoạn không bị đẩy xuống: hết chỗ thì hỏi thu nhỏ chữ hay vẫn xuống dòng.
+- Kiểu riêng từng phần chữ: `PdfTextDraft` giữ kiểu của từng ký tự đang gõ. Bôi đen rồi bấm chuột phải hiện `TextMenu` xếp như Excel: thanh định dạng hai hàng ở trên (phông, cỡ, đậm, nghiêng, màu theo `ColorPalette`), menu cắt, sao chép, dán ở dưới. Không bôi đen thì đổi kiểu cho cả dòng hoặc cả đoạn đang sửa.
+- Trang đã sửa chữ được giữ mở tới khi đóng file để hoàn tác trên đúng các đối tượng cũ. Mở và đóng trang phải qua `OpenPage`, `ClosePage` của `PdfiumDocument`.
+- Chưa sửa được: font mã cũ TCVN3/VNI, chữ trong khối lồng (form XObject).
+- Ở màn hình, mọi thao tác mới phải gọi `CommitTextAsync` trước (đi qua `EditAsync` thì đã có sẵn).
+
+Chọn, cắt, dán (`PdfiumItems`):
+
+- Một mục là một dòng chữ hoặc một hình. Hình phủ gần hết trang (trang scan) không chọn được, để khỏi bấm nhầm nền. Nét vẽ (đường kẻ, khung, vệt tô sáng) chọn được bằng cách bấm đúng vào nét; trang bản vẽ có quá nhiều nét thì chỉ chọn được 2000 nét trên cùng.
+- Dán chữ là dựng lại chữ thật, sửa tiếp được. Hình, và chữ không dựng lại được, dán ra thành khối (form XObject) nên giữ nguyên chất lượng, dán nhiều trang chỉ tốn chỗ một lần. Hình dán ra kéo được, xoá được.
+- Nội dung đã sao chép chỉ dán được trong cùng file. Riêng chữ ký, dấu dán được sang file mở sau; chữ thì sang file khác thành chữ thường.
+- `PdfPageItem.Objects` là số thứ tự trên trang, chỉ đúng tới lần sửa kế tiếp. Mọi thao tác đều chạy thử trên bản sao trước (`PdfiumTrial`).
+
+Các chức năng kiểu Word:
+
+- Tìm và thay thế (`PdfFind`) chỉ xét trong từng dòng, vì PDF không lưu đoạn văn. Chữ thay dài hơn thì được thu lại cho vừa, không tự xuống dòng.
+- Gạch chân, gạch ngang, tô sáng là hình vẽ đặt cạnh chữ, sửa chữ sau đó thì chúng không tự dài ra.
+- Số trang, đầu/chân trang, hình mờ, viền (`PdfiumMarks`) được đánh dấu riêng để lần sau thay hoặc bỏ được; chỉ bỏ được thứ do phần mềm này đặt.
+- PDFium không mã hoá được nên chưa có chức năng đặt mật khẩu.
+
+Che và gõ đè: chỉ phủ một hình chữ nhật màu giấy lên nội dung cũ, nội dung cũ vẫn còn trong file (BR06).
+
+Khôi phục (`RecoveryStore`): sau khi ngừng sửa 10 giây thì ghi một bản sao lưu vào thư mục `khoi-phuc` trong dữ liệu của app trên máy; xoá khi đã lưu hoặc đóng file. File `.json` đi kèm được giữ mở suốt phiên, mở được nó nghĩa là phiên đó đã chết.
+
+In (`PdfPrinter`): vẽ từng trang thành ảnh 300 dpi rồi gửi máy in. Trang vừa khổ giấy thì in đúng cỡ thật, to hơn thì thu nhỏ.
+
+File mẫu cho test tạo bằng `python tools/make_test_pdfs.py` (cần `pymupdf`, chỉ dùng khi phát triển, không đi kèm phần mềm).
+
+Thanh công cụ (`EditorPage.xaml`) theo kiểu Word: `RibbonTabs`, `RibbonGroup`, `RibbonButton` trong `PdfTricc.UI`. Thêm một nút thì đặt vào nhóm đúng việc; việc hay dùng nhất để ở thẻ Trang chủ. Nhóm Phông chữ chỉ sáng khi đang gõ, đang chọn chữ hoặc sắp gõ chữ mới (`CanFormat`).
+
+Giao diện lấy cảm hứng từ Adobe Acrobat, không dùng biểu tượng hay hình ảnh của Adobe (biểu tượng là bộ Lucide):
+
+- Bảng màu ở `ShadcnColors.Light.cs`, `ShadcnColors.Dark.cs`. `Hover` là nền khi rê chuột, `Accent` là nền của thứ đang chọn.
+- Màu riêng của từng biểu tượng công cụ ở `ToolTints.cs`; biểu tượng không khai báo thì dùng màu chữ.
+- Hiệu ứng dùng chung ở `Motion.cs`, tự tắt khi người dùng tắt hiệu ứng trong Windows.
+- Thanh công cụ nhanh nổi bên trái trang là `QuickBar` trong `EditorPage.xaml`.
+
+Nhật ký nằm ở `%LOCALAPPDATA%\Tricc\PDF Tricc\Logs`. Gỡ phần mềm không xoá nhật ký và bản sao lưu.
+
+## Sửa cho dự án của bạn
+
+- Tên ứng dụng: `PdfTricc.Common/Const/AppConstants.cs` (`AppName`, `AppInitials`); tên gói và phiên bản: `PdfTricc.csproj`.
+- Logo: `PdfTricc/Resources/Images/tricc_logo.svg` (nền sáng) và `tricc_logo_dark.svg` (nền tối).
+
+Thêm một màn hình:
+
+1. Tạo `Features/<Tên>/Pages/<Tên>Page.xaml` kế thừa `core:BaseView`, kèm ViewModel kế thừa `BaseViewModel`.
+2. Khai báo route trong `PdfTricc.Common/Const/RouteNames.cs`.
+3. Đăng ký bằng `builder.AddView<...>(...)` trong `Configuration/ServiceRegistration.cs`.
+4. Thêm `SidebarItem` vào `Shell/MainPage.xaml`.

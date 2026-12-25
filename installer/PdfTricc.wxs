@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bộ cài cho một người dùng: không cần quyền quản trị. Dựng bằng scripts/installer.ps1. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <!-- UpgradeCode phải giữ nguyên mãi: nhờ nó mà bản mới thay được bản cũ. -->
+  <Package Name="PDF Tricc" Manufacturer="Tricc" Version="$(Version)" UpgradeCode="{2BFDD1E1-5CD6-4F33-9BB2-3B772D026FCD}" Scope="perUser" Language="1066" Codepage="65001">
+    <SummaryInformation Codepage="1252" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="!(loc.DowngradeError)" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="!(bindpath.icon)appicon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+
+    <!-- Bản mới cài đè đúng thư mục người dùng đã chọn lần trước. -->
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="FindInstallFolder" Root="HKCU" Key="Software\Tricc\PDF Tricc" Name="InstallFolder" Type="raw" />
+    </Property>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="PDF Tricc">
+          <Directory Id="LicensesFolder" Name="licenses" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="PDF Tricc">
+      <Component Directory="INSTALLFOLDER">
+        <File Id="AppExe" Name="PdfTricc.exe" Source="!(bindpath.app)PdfTricc.exe" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Tricc\PDF Tricc" Name="InstallFolder" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+      <Component Id="Shortcuts" Directory="INSTALLFOLDER" Guid="{C1D69809-1FA1-48C4-9FC8-1A59A4B334CC}">
+        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PDF Tricc" Description="!(loc.ShortcutText)" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" />
+        <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="PDF Tricc" Description="!(loc.ShortcutText)" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Tricc\PDF Tricc" Name="Shortcuts" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <Files Directory="INSTALLFOLDER" Include="!(bindpath.app)**">
+        <Exclude Files="!(bindpath.app)PdfTricc.exe" />
+        <Exclude Files="!(bindpath.app)**.pdb" />
+      </Files>
+      <Files Directory="LicensesFolder" Include="!(bindpath.licenses)**" />
+    </Feature>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+    <WixVariable Id="WixUIBannerBmp" Value="!(bindpath.art)banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="!(bindpath.art)dialog.bmp" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.LaunchApp)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="LaunchApp" FileRef="AppExe" ExeCommand="" Return="asyncNoWait" />
+    <UI>
+      <!-- Bỏ màn hình giấy phép: phần mềm chưa có văn bản điều khoản riêng. -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="10" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="10" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApp" Order="1" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

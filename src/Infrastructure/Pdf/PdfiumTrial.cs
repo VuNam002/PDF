@@ -1,0 +1,121 @@
+using PdfTricc.Application.Common.Models;
+using static PdfTricc.Infrastructure.Pdf.PdfiumNative;
+
+namespace PdfTricc.Infrastructure.Pdf;
+
+/// <summary>
+/// PDFium ghi lại nội dung cả trang khi sửa và có thể làm mất thứ nó không hiểu. Chạy thử trên một bản sao rồi so ảnh:
+/// ngoài vùng đang sửa mà có gì khác, hoặc chữ đọc lại không đúng, thì không sửa.
+/// </summary>
+internal static class PdfiumTrial
+{
+    /// <param name="create">Tạo thao tác sửa cho bản sao; null là không làm được.</param>
+    /// <param name="removed">Chữ sẽ mất đi.</param>
+    /// <param name="added">Chữ sẽ có thêm.</param>
+    public static bool Run(IntPtr document, int physicalPage, PdfPageSize size, HashSet<int> lossySpacing, Func<IntPtr, IntPtr, EmbeddedFonts, ChangeObjects?> create, IEnumerable<char> removed, IEnumerable<char> added)
+    {
+        var copy = FPDF_CreateNewDocument();
+        var copyFonts = new EmbeddedFonts(copy);
+        var target = IntPtr.Zero;
+        ChangeObjects? edit = null;
+        try
+        {
+            if (FPDF_ImportPagesByIndex(copy, document, [physicalPage], 1, 0) == 0 || (target = FPDF_LoadPage(copy, 0)) == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            var before = PagePicture.Take(target, size);
+            var letters = Letters(target);
+            PdfiumSpacing.Split(copy, target, lossySpacing);
+            edit = create(copy, target, copyFonts);
+            if (edit is null)
+            {
+                return false;
+            }
+
+            before.Mask(target, edit.Touched);
+            edit.Apply(copy);
+            before.Mask(target, edit.Touched);
+            edit.Dispose();
+            edit = null;
+            FPDF_ClosePage(target);
+            target = FPDF_LoadPage(copy, 0); // đọc lại từ nội dung vừa ghi
+
+            foreach (var c in removed)
+            {
+                Count(letters, c, -1);
+            }
+
+            foreach (var c in added)
+            {
+                Count(letters, c, 1);
+            }
+
+            var after = Letters(target);
+            return letters.Where(p => p.Value != 0).OrderBy(p => p.Key).SequenceEqual(after.OrderBy(p => p.Key)) && before.SameAs(PagePicture.Take(target, size));
+        }
+        finally
+        {
+            edit?.Dispose();
+            if (target != IntPtr.Zero)
+            {
+                FPDF_ClosePage(target);
+            }
+
+            copyFonts.Close();
+            FPDF_CloseDocument(copy);
+        }
+    }
+
+    /// <summary>Tìm trên bản sao các đối tượng ứng với <paramref name="objects"/> của trang thật; null nếu có cái không tìm được.</summary>
+    public static List<IntPtr>? Match(IntPtr page, IntPtr copy, IEnumerable<IntPtr> objects)
+    {
+        var index = Enumerable.Range(0, FPDFPage_CountObjects(page)).ToDictionary(i => FPDFPage_GetObject(page, i));
+        var candidates = Enumerable.Range(0, FPDFPage_CountObjects(copy)).Select(i => (Index: i, Object: FPDFPage_GetObject(copy, i))).ToList();
+        var result = new List<IntPtr>();
+        foreach (var obj in objects)
+        {
+            var type = FPDFPageObj_GetType(obj);
+            FPDFPageObj_GetBounds(obj, out var left, out var bottom, out var right, out var top);
+            double Apart(IntPtr other) => FPDFPageObj_GetBounds(other, out var l, out var b, out var r, out var t) == 0
+                ? double.MaxValue : Math.Abs(l - left) + Math.Abs(b - bottom) + Math.Abs(r - right) + Math.Abs(t - top);
+
+            // Hình vừa vẽ và hình đọc lại từ file có khung lệch nhau cỡ một nét.
+            var reach = type == ObjectPath ? 4 : 0.2;
+            var found = candidates.Where(c => FPDFPageObj_GetType(c.Object) == type).Select(c => (c.Index, c.Object, Apart: Apart(c.Object)))
+                .Where(c => c.Apart < reach).OrderBy(c => c.Apart < 0.2 ? 0 : c.Apart).ThenBy(c => Math.Abs(c.Index - index[obj])).FirstOrDefault();
+            if (found.Object == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            candidates.Remove((found.Index, found.Object));
+            result.Add(found.Object);
+        }
+
+        return result;
+    }
+
+    public static Dictionary<char, int> Letters(IntPtr from, IReadOnlySet<IntPtr>? only = null)
+    {
+        var letters = new Dictionary<char, int>();
+        foreach (var (obj, c) in PdfiumPageText.Characters(from))
+        {
+            if (only is null || only.Contains(obj))
+            {
+                Count(letters, c, 1);
+            }
+        }
+
+        return letters;
+    }
+
+    private static void Count(Dictionary<char, int> letters, char c, int by)
+    {
+        if (!char.IsWhiteSpace(c))
+        {
+            letters[c] = letters.GetValueOrDefault(c) + by;
+        }
+    }
+}

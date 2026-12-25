@@ -1,0 +1,594 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using PdfTricc.Application.Common.Models;
+using static PdfTricc.Infrastructure.Pdf.PdfiumNative;
+
+namespace PdfTricc.Infrastructure.Pdf;
+
+internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, string path, IReadOnlyList<PdfPageSize> pages, string? password) : IPdfDocument
+{
+    // Tiêu đề BMP dài 54 byte, chừa thêm 2 vì PDFium sập nếu vùng điểm ảnh không căn theo 4 byte.
+    private const int BmpHeader = 56;
+    private const int MaxPixels = 24_000_000;
+
+    private GCHandle _data = data;
+    private readonly int _size = ((byte[])data.Target!).Length;
+    private readonly PdfiumForm? _form = PdfiumForm.Load(handle);
+    private readonly List<PdfiumEdit> _edits = []; // [0.._done) đang có hiệu lực, phần sau là các bước đã hoàn tác
+    private int[] _order = [.. Enumerable.Range(0, pages.Count)]; // trang thứ i trên màn hình là trang nào trong PDFium
+    private int _done;
+    private int _saved; // vị trí trong _edits lúc lưu gần nhất; -1 khi không quay lại được bản đã lưu nữa
+    private readonly Dictionary<int, IntPtr> _openPages = []; // trang đã sửa chữ: giữ mở để hoàn tác được trên đúng các đối tượng cũ
+    private readonly EmbeddedFonts _fonts = new(handle);
+    private readonly Dictionary<int, HashSet<int>> _lossySpacing = []; // các trang mở để sửa mà PDFium chưa ghi lại lần nào
+    private readonly List<PdfiumClip> _clips = [];
+    private PdfiumPreview? _preview; // dòng đang gõ
+    private bool _closed;
+
+    public string Path { get; } = path;
+
+    public IReadOnlyList<PdfPageSize> Pages { get; private set; } = pages;
+
+    public bool CanEdit { get; init; }
+
+    public bool CanCopy { get; init; }
+
+    public bool CanPrint { get; init; }
+
+    public bool IsSigned { get; init; }
+
+    public bool CanUndo => _done > 0;
+
+    public bool CanRedo => _done < _edits.Count;
+
+    public bool HasUnsavedChanges => _done != _saved;
+
+    public Task RotatePagesAsync(IReadOnlyList<int> pages, int quarterTurns) =>
+        ExecuteAsync(() => new RotatePages([.. Checked(pages).Select(i => _order[i])], quarterTurns, OpenPage, ClosePage));
+
+    public Task DeletePagesAsync(IReadOnlyList<int> pages) => ExecuteAsync(() =>
+    {
+        var removed = Checked(pages).ToHashSet();
+        return removed.Count < _order.Length
+            ? Reorder([.. _order.Where((_, i) => !removed.Contains(i))])
+            : throw new InvalidOperationException("File phải còn ít nhất một trang.");
+    });
+
+    public Task MovePagesAsync(IReadOnlyList<int> pages, int position) => ExecuteAsync(() =>
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)position, (uint)_order.Length);
+        var moved = Checked(pages).ToHashSet();
+        int[] Rest(int from, int to) => [.. Enumerable.Range(from, to - from).Where(i => !moved.Contains(i)).Select(i => _order[i])];
+        int[] after = [.. Rest(0, position), .. moved.Order().Select(i => _order[i]), .. Rest(position, _order.Length)];
+        return after.SequenceEqual(_order) ? null : Reorder(after);
+    });
+
+    public Task InsertPagesAsync(IPdfDocument source, IReadOnlyList<int> sourcePages, int position) => ExecuteAsync(() =>
+    {
+        var from = (PdfiumDocument)source;
+        ObjectDisposedException.ThrowIf(from._closed, from);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)position, (uint)_order.Length);
+        return from.CanCopy
+            ? new InsertPages(SetOrder, _order, position, from.Handle, [.. from.Checked(sourcePages).Select(i => from._order[i])])
+            : throw new InvalidOperationException("File nguồn cấm sao chép nội dung.");
+    });
+
+    public Task<PdfPageText> ReadTextAsync(int pageIndex) => Task.Run(async () =>
+    {
+        await PdfiumEngine.Gate.WaitAsync();
+        try
+        {
+            if (_closed || pageIndex >= _order.Length || OpenPage(_order[pageIndex]) is not (not 0 and var page))
+            {
+                return new PdfPageText(PdfPageTextKind.Empty, []);
+            }
+
+            try
+            {
+                return PdfiumPageText.Read(page, Pages[pageIndex]);
+            }
+            finally
+            {
+                ClosePage(_order[pageIndex], page);
+            }
+        }
+        finally
+        {
+            PdfiumEngine.Gate.Release();
+        }
+    });
+
+    public Task<PdfTextResult> EditTextAsync(int pageIndex, PdfTextLine line, string text, PdfTextChange change, PdfTextFit fit = PdfTextFit.Ask) =>
+        ChangeTextAsync(pageIndex, editor => (editor.Edit(line, text, change, fit, out var edit), edit));
+
+    public Task<PdfTextPreview?> PreviewTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, int pixelWidth) => ReadAsync<PdfTextPreview?>(() =>
+    {
+        if (!CanEdit || pageIndex >= _order.Length)
+        {
+            return null;
+        }
+
+        var context = KeepOpen(pageIndex);
+        if (_preview?.IsFor(context, place) != true)
+        {
+            ClosePreview();
+            _preview = PdfiumPreview.Open(context, place,
+                new PdfiumTextEditor(handle, context.PhysicalPage, context.Page, context.Size, _fonts, context.LossySpacing, () => NearbyPages(pageIndex)));
+        }
+
+        var (width, height) = PixelSize(context.Size, pixelWidth);
+        try
+        {
+            return _preview?.Draw(text, spans, width, height);
+        }
+        catch (Exception ex) when (ex is MissingGlyphException or InvalidOperationException or ArgumentException)
+        {
+            return null; // không vẽ trước được thì ô gõ hiện chữ theo cách thường
+        }
+    });
+
+    private void ClosePreview()
+    {
+        _preview?.Dispose();
+        _preview = null;
+    }
+
+    public Task<PdfTextResult> WriteTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit = PdfTextFit.Ask) =>
+        ChangeTextAsync(pageIndex, editor => (editor.Write(place, text, spans, fit, out var edit), edit));
+
+    public Task<PdfTextResult> AddTextAsync(int pageIndex, double x, double y, string text, PdfTextStyle style, PdfTextFit fit = PdfTextFit.Ask) =>
+        ChangeTextAsync(pageIndex, editor => (editor.Add(x, y, text, style, fit, null, out var edit), edit));
+
+    public Task<PdfTextResult> CoverAsync(int pageIndex, PdfRect area, double x, double y, string text, PdfTextStyle style, PdfTextFit fit = PdfTextFit.Ask) =>
+        ChangeTextAsync(pageIndex, editor => (editor.Add(x, y, text, style, fit, area, out var edit), edit));
+
+    private async Task<PdfTextResult> ChangeTextAsync(int pageIndex, Func<PdfiumTextEditor, (PdfTextResult, PdfiumEdit?)> change)
+    {
+        PdfTextResult? result = null;
+        await ExecuteAsync(() =>
+        {
+            var (_, physical, page, size, lossy) = KeepOpen(pageIndex);
+            (result, var edit) = change(new PdfiumTextEditor(handle, physical, page, size, _fonts, lossy, () => NearbyPages(pageIndex)));
+            if (edit is not null)
+            {
+                _lossySpacing.Remove(physical); // sửa xong là nội dung trong file đã ở dạng tách
+            }
+
+            return edit;
+        });
+        return result!;
+    }
+
+    /// <summary>Mở trang để sửa và giữ mở tới khi đóng file, để hoàn tác được trên đúng các đối tượng cũ.</summary>
+    private PageContext KeepOpen(int pageIndex)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)pageIndex, (uint)_order.Length);
+        var physical = _order[pageIndex];
+        var page = OpenPage(physical);
+        if (page == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("Trang bị hỏng, không sửa được.");
+        }
+
+        if (_openPages.TryAdd(physical, page))
+        {
+            _form?.PageLoaded(page);
+            _lossySpacing[physical] = PdfiumSpacing.FindLossy(handle, physical);
+            PdfiumSpacing.Split(handle, page, _lossySpacing[physical]);
+        }
+
+        return new PageContext(handle, physical, page, Pages[pageIndex], _lossySpacing.GetValueOrDefault(physical, []));
+    }
+
+    public Task<IReadOnlyList<PdfPageItem>> ReadItemsAsync(int pageIndex) => ReadAsync<IReadOnlyList<PdfPageItem>>(() =>
+        pageIndex < _order.Length && KeepOpen(pageIndex) is var context ? PdfiumItems.Read(context.Page, context.Size) : []);
+
+    public Task<bool> DeleteItemsAsync(int pageIndex, IReadOnlyList<PdfPageItem> items) =>
+        ChangeItemsAsync(pageIndex, context => PdfiumItems.Delete(context, items));
+
+    public Task<bool> TransformItemsAsync(int pageIndex, IReadOnlyList<PdfPageItem> items, PdfRect from, PdfRect to) =>
+        ChangeItemsAsync(pageIndex, context => PdfiumItems.Transform(context, items, from, to));
+
+    private async Task<bool> ChangeItemsAsync(int pageIndex, Func<PageContext, PdfiumEdit?> change)
+    {
+        var done = false;
+        await ExecuteAsync(() =>
+        {
+            var context = KeepOpen(pageIndex);
+            var edit = change(context);
+            if (edit is not null)
+            {
+                _lossySpacing.Remove(context.PhysicalPage);
+                done = true;
+            }
+
+            return edit;
+        });
+        return done;
+    }
+
+    public Task<PdfClip> CopyItemsAsync(int pageIndex, IReadOnlyList<PdfPageItem> items) => ReadAsync<PdfClip>(() =>
+        CanCopy ? Keep(PdfiumItems.Copy(KeepOpen(pageIndex), items)) : throw new InvalidOperationException("File cấm sao chép nội dung."));
+
+    public Task<PdfClip> CopyPictureAsync(int pageIndex, PdfPicture picture) => ReadAsync<PdfClip>(() =>
+        Keep(PdfiumItems.FromPicture(picture, _order[pageIndex])));
+
+    private PdfiumClip Keep(PdfiumClip clip)
+    {
+        _clips.Add(clip);
+        return clip;
+    }
+
+    public async Task<IReadOnlyList<PdfPageItem>?> PasteAsync(IReadOnlyList<int> pages, PdfClip clip, PdfRect? at = null, double nudge = 0)
+    {
+        IReadOnlyList<PdfPageItem>? first = null;
+        await ExecuteAsync(() =>
+        {
+            var source = (PdfiumClip)clip;
+            var edits = new List<PdfiumEdit>();
+            var done = new List<int>();
+            foreach (var index in Checked(pages))
+            {
+                var context = KeepOpen(index);
+                var place = at ?? (source.SourcePage == context.PhysicalPage ? clip.Bounds with { X = clip.Bounds.X + nudge, Y = clip.Bounds.Y + nudge } : clip.Bounds);
+                if (PdfiumItems.Paste(context, source, place.FitInside(context.Size), out var items) is not { } edit)
+                {
+                    edits.ForEach(e => e.Dispose());
+                    first = null;
+                    return null; // một trang không dán được thì không dán trang nào
+                }
+
+                edits.Add(edit);
+                done.Add(context.PhysicalPage);
+                first ??= items;
+            }
+
+            done.ForEach(p => _lossySpacing.Remove(p));
+            return edits.Count == 1 ? edits[0] : new EditGroup(edits);
+        });
+        return first;
+    }
+
+    public Task<PdfPicture> CaptureAsync(int pageIndex, PdfRect area, double dpi = 400) => ReadAsync(() => Capture(pageIndex, area, dpi));
+
+    private Task<T> ReadAsync<T>(Func<T> read) => Task.Run(async () =>
+    {
+        await PdfiumEngine.Gate.WaitAsync();
+        try
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            return read();
+        }
+        finally
+        {
+            PdfiumEngine.Gate.Release();
+        }
+    });
+
+    private unsafe PdfPicture Capture(int pageIndex, PdfRect area, double dpi)
+    {
+        var size = Pages[pageIndex];
+        var (x, y) = (Math.Clamp(area.X, 0, size.Width - 1), Math.Clamp(area.Y, 0, size.Height - 1));
+        area = new PdfRect(x, y, Math.Clamp(area.Right - x, 1, size.Width - x), Math.Clamp(area.Bottom - y, 1, size.Height - y));
+        var scale = Math.Min(dpi / 72, Math.Sqrt(MaxPixels / 2.0 / (area.Width * area.Height)));
+        var (width, height) = (Math.Max(1, (int)(area.Width * scale)), Math.Max(1, (int)(area.Height * scale)));
+        var (left, top) = (-(int)(area.X * scale), -(int)(area.Y * scale));
+        var (pageWidth, pageHeight) = ((int)(size.Width * scale), (int)(size.Height * scale));
+        var pixels = new byte[width * height * 4];
+        var physical = _order[pageIndex];
+        var page = OpenPage(physical);
+        if (page == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("Trang bị hỏng, không lấy được hình.");
+        }
+
+        var kept = _openPages.ContainsKey(physical);
+        if (!kept)
+        {
+            _form?.PageLoaded(page);
+        }
+
+        fixed (byte* data = pixels)
+        {
+            var bitmap = FPDFBitmap_CreateEx(width, height, BitmapBgrx, (IntPtr)data, width * 4);
+            FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
+            FPDF_RenderPageBitmap(bitmap, page, left, top, pageWidth, pageHeight, 0, RenderAnnotations);
+            _form?.Draw(bitmap, page, pageWidth, pageHeight, left, top);
+            FPDFBitmap_Destroy(bitmap);
+        }
+
+        if (!kept)
+        {
+            _form?.PageClosing(page);
+        }
+
+        ClosePage(physical, page);
+        for (var i = 3; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 255;
+        }
+
+        return new PdfPicture(width, height, pixels, area);
+    }
+
+    private IEnumerable<IntPtr> NearbyPages(int pageIndex)
+    {
+        foreach (var index in Enumerable.Range(0, _order.Length).Where(i => i != pageIndex).OrderBy(i => Math.Abs(i - pageIndex)).Take(10))
+        {
+            var page = OpenPage(_order[index]);
+            if (page != IntPtr.Zero)
+            {
+                try
+                {
+                    yield return page;
+                }
+                finally
+                {
+                    ClosePage(_order[index], page);
+                }
+            }
+        }
+    }
+
+    private IntPtr OpenPage(int physical) => _openPages.TryGetValue(physical, out var page) ? page : FPDF_LoadPage(handle, physical);
+
+    private void ClosePage(int physical, IntPtr page)
+    {
+        if (page != IntPtr.Zero && !_openPages.ContainsKey(physical))
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    private IntPtr Handle => handle;
+
+    private void SetOrder(int[] order) => _order = order;
+
+    private ReorderPages Reorder(int[] after) => new(SetOrder, _order, after);
+
+    private IReadOnlyList<int> Checked(IReadOnlyList<int> pages) =>
+        pages.Count > 0 && pages.All(i => i >= 0 && i < _order.Length) ? pages : throw new ArgumentOutOfRangeException(nameof(pages));
+
+    /// <summary>Thực hiện một thao tác sửa và ghi vào lịch sử. Mọi chức năng sửa đều phải đi qua đây để hoàn tác được.</summary>
+    internal Task ExecuteAsync(PdfiumEdit edit) => ExecuteAsync(() => edit);
+
+    // create chạy khi đã giữ khoá nên đọc được trạng thái mới nhất; trả về null nếu thao tác không làm đổi gì.
+    private Task ExecuteAsync(Func<PdfiumEdit?> create) => EditAsync(() =>
+    {
+        if (!CanEdit)
+        {
+            throw new InvalidOperationException("File không cho chỉnh sửa.");
+        }
+
+        if (create() is not { } edit)
+        {
+            return;
+        }
+
+        edit.Apply(handle);
+        if (_saved > _done)
+        {
+            _saved = -1;
+        }
+
+        _edits.Skip(_done).ToList().ForEach(e => e.Dispose());
+        _edits.RemoveRange(_done, _edits.Count - _done);
+        _edits.Add(edit);
+        _done++;
+    });
+
+    public Task UndoAsync() => EditAsync(() =>
+    {
+        if (CanUndo)
+        {
+            _edits[_done - 1].Revert(handle);
+            _done--;
+        }
+    });
+
+    public Task RedoAsync() => EditAsync(() =>
+    {
+        if (CanRedo)
+        {
+            _edits[_done].Apply(handle);
+            _done++;
+        }
+    });
+
+    public Task<PdfSaveStatus> SaveAsync(string path) => Task.Run(async () =>
+    {
+        await PdfiumEngine.Gate.WaitAsync();
+        try
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            var status = PdfiumWriter.Save(path, output =>
+            {
+                if (_done == 0)
+                {
+                    // Chưa sửa gì thì chép nguyên từng byte: chữ ký số vẫn còn hiệu lực.
+                    output.Write((byte[])_data.Target!);
+                }
+                else
+                {
+                    PdfiumWriter.WriteDocument(handle, _order, password, output);
+                }
+            });
+            if (status == PdfSaveStatus.Success)
+            {
+                _saved = _done;
+            }
+
+            return status;
+        }
+        finally
+        {
+            PdfiumEngine.Gate.Release();
+        }
+    });
+
+    // Chạy ngầm lúc người dùng đang xem: chỉ giữ PDFium trong lúc chép ra bộ nhớ, từng chặng ngắn, và ghi đĩa sau khi đã nhả.
+    public async Task<PdfSaveStatus> BackupAsync(string path)
+    {
+        var content = new MemoryStream(_size);
+        var order = await ReadAsync(() =>
+        {
+            PdfiumWriter.WriteDocument(handle, content);
+            return PdfiumWriter.IsNaturalOrder(handle, _order) ? null : _order.ToArray();
+        });
+        if (order is not null)
+        {
+            var physical = content;
+            content = new MemoryStream(_size);
+            await Task.Run(async () =>
+            {
+                await PdfiumEngine.Gate.WaitAsync();
+                try
+                {
+                    PdfiumWriter.WriteReordered(physical, order, password, content);
+                }
+                finally
+                {
+                    PdfiumEngine.Gate.Release();
+                }
+            });
+        }
+
+        return await Task.Run(() => PdfiumWriter.Save(path, content.WriteTo));
+    }
+
+    /// <summary>File này mở từ bản sao lưu: coi như đang có thay đổi chưa lưu.</summary>
+    internal void MarkUnsaved() => _saved = -1;
+
+    private Task EditAsync(Action action) => Task.Run(async () =>
+    {
+        await PdfiumEngine.Gate.WaitAsync();
+        try
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            ClosePreview(); // giữ các đối tượng trên trang, sắp đổi
+            action();
+            var sizes = PdfiumEngine.ReadPages(handle);
+            Pages = Array.ConvertAll(_order, i => sizes[i]);
+        }
+        finally
+        {
+            PdfiumEngine.Gate.Release();
+        }
+    });
+
+    public Task<byte[]?> RenderAsync(int pageIndex, int pixelWidth, CancellationToken cancellationToken = default) => Task.Run(async () =>
+    {
+        await PdfiumEngine.Gate.WaitAsync(cancellationToken);
+        try
+        {
+            return _closed || pageIndex >= Pages.Count ? null : Render(pageIndex, pixelWidth);
+        }
+        finally
+        {
+            PdfiumEngine.Gate.Release();
+        }
+    }, cancellationToken);
+
+    public async ValueTask DisposeAsync()
+    {
+        await PdfiumEngine.Gate.WaitAsync();
+        try
+        {
+            if (!_closed)
+            {
+                _closed = true;
+                ClosePreview();
+                _edits.ForEach(e => e.Dispose());
+                foreach (var page in _openPages.Values)
+                {
+                    _form?.PageClosing(page);
+                    FPDF_ClosePage(page);
+                }
+
+                _clips.ForEach(c => c.Close());
+                _fonts.Close();
+                _form?.Close();
+                FPDF_CloseDocument(handle);
+                _data.Free();
+            }
+        }
+        finally
+        {
+            PdfiumEngine.Gate.Release();
+        }
+    }
+
+    // Phóng rất to thì giới hạn độ nét để không hết bộ nhớ; giao diện tự kéo giãn ảnh.
+    private static (int Width, int Height) PixelSize(PdfPageSize size, int pixelWidth)
+    {
+        var ratio = size.Height / size.Width;
+        var width = Math.Max(1, (int)Math.Min(pixelWidth, Math.Sqrt(MaxPixels / ratio)));
+        return (width, Math.Clamp((int)Math.Round(width * ratio), 1, MaxPixels / width + 1));
+    }
+
+    private byte[]? Render(int pageIndex, int pixelWidth)
+    {
+        var (width, height) = PixelSize(Pages[pageIndex], pixelWidth);
+
+        var physical = _order[pageIndex];
+        var page = OpenPage(physical);
+        if (page == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (!_openPages.ContainsKey(physical))
+            {
+                _form?.PageLoaded(page);
+            }
+
+            // PDFium vẽ thẳng vào phần điểm ảnh của tệp BMP (32 bit, từ trên xuống): không phải nén hay chép lại.
+            var bmp = new byte[BmpHeader + width * height * 4];
+            WriteHeader(bmp, width, height);
+            var pin = GCHandle.Alloc(bmp, GCHandleType.Pinned);
+            try
+            {
+                var bitmap = FPDFBitmap_CreateEx(width, height, BitmapBgrx, pin.AddrOfPinnedObject() + BmpHeader, width * 4);
+                if (bitmap == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
+                FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, RenderAnnotations);
+                _form?.Draw(bitmap, page, width, height);
+                FPDFBitmap_Destroy(bitmap);
+            }
+            finally
+            {
+                pin.Free();
+            }
+
+            return bmp;
+        }
+        finally
+        {
+            if (!_openPages.ContainsKey(physical))
+            {
+                _form?.PageClosing(page);
+            }
+
+            ClosePage(physical, page);
+        }
+    }
+
+    private static void WriteHeader(Span<byte> bmp, int width, int height)
+    {
+        bmp[0] = (byte)'B';
+        bmp[1] = (byte)'M';
+        BinaryPrimitives.WriteInt32LittleEndian(bmp[2..], bmp.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp[10..], BmpHeader);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp[14..], 40);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp[18..], width);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp[22..], -height);
+        BinaryPrimitives.WriteInt16LittleEndian(bmp[26..], 1);
+        BinaryPrimitives.WriteInt16LittleEndian(bmp[28..], 32);
+    }
+}
