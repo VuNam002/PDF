@@ -4,10 +4,11 @@ using PdfTricc.UI.Themes;
 
 namespace PdfTricc.Features.Editor.Views;
 
-/// <summary>Bấm chuột phải thì hiện như Excel: thanh định dạng nhỏ hai hàng nằm trên chỗ bấm, menu lệnh dọc nằm dưới.</summary>
+/// <summary>Bấm chuột phải thì hiện một khung liền: hai hàng định dạng ở trên, các lệnh cắt, sao chép, dán ở dưới.</summary>
 internal static class TextMenu
 {
-    private const double BarHeight = 78;
+    private const double WideWidth = 304; // vừa hàng phông và cỡ chữ
+    private const double PlainWidth = 230;
     private const double ButtonSize = 28;
 
     // Bấm thẳng vào nút màu thì dùng lại màu chọn lần trước.
@@ -19,7 +20,7 @@ internal static class TextMenu
     public static OverlayHandle? Show(View viewer, Point at, EditorPageViewModel viewModel, bool format, IEnumerable<MenuEntry> commands)
     {
         OverlayHandle? palette = null;
-        var handle = ShadMenu.ShowContext(viewer, at, format ? Bar(viewModel, opened => palette = opened) : null, BarHeight, commands, 230);
+        var handle = ShadMenu.ShowContext(viewer, at, format ? Bar(viewModel, opened => palette = opened) : null, commands, format ? WideWidth : PlainWidth);
         if (handle is not null)
         {
             handle.Closed += (_, _) => palette?.Close();

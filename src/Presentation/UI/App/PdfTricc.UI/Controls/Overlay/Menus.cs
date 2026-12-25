@@ -160,12 +160,12 @@ public static class ShadMenu
         return handle;
     }
 
-    /// <summary>Menu chuột phải kiểu Excel: thanh công cụ nhỏ nằm trên chỗ bấm, menu nằm dưới, chừa dòng đang bấm ở giữa.</summary>
+    /// <summary>Menu chuột phải: một khung liền, thanh công cụ ở trên, các lệnh ở dưới, ngăn nhau bằng một vạch mảnh.</summary>
     /// <param name="at">Chỗ bấm, tính trong <paramref name="element"/>.</param>
-    /// <param name="bar">Nội dung thanh công cụ; null là chỉ có menu.</param>
-    public static OverlayHandle? ShowContext(VisualElement element, Point at, View? bar, double barHeight, IEnumerable<MenuEntry> entries, double width)
+    /// <param name="bar">Nội dung thanh công cụ; null là chỉ có các lệnh.</param>
+    /// <param name="width">Bề rộng khung, phải đủ chứa <paramref name="bar"/>.</param>
+    public static OverlayHandle? ShowContext(VisualElement element, Point at, View? bar, IEnumerable<MenuEntry> entries, double width)
     {
-        const double clear = 20;
         if (ShadOverlay.GetHost() is not { } host)
         {
             return null;
@@ -173,25 +173,23 @@ public static class ShadMenu
 
         OverlayHandle? handle = null;
         var stack = new VerticalStackLayout { Spacing = 0 };
+        if (bar is not null)
+        {
+            bar.Margin = new Thickness(4, 4, 4, 2);
+            stack.Children.Add(bar);
+            stack.Children.Add(BuildEntry(new MenuEntry { Kind = MenuEntryKind.Separator }, () => { }));
+        }
+
         foreach (var entry in entries)
         {
             stack.Children.Add(BuildEntry(entry, () => handle?.Close()));
         }
 
-        var menu = Shad.Surface(stack, ShadToken.Popover, 6, new Thickness(4));
-        (menu.WidthRequest, menu.HorizontalOptions) = (width, LayoutOptions.Start);
-        var content = new VerticalStackLayout { Spacing = bar is null ? 0 : 2 * clear };
-        if (bar is not null)
-        {
-            var strip = Shad.Surface(bar, ShadToken.Popover, 6, new Thickness(6));
-            (strip.HeightRequest, strip.HorizontalOptions) = (barHeight, LayoutOptions.Start);
-            content.Children.Add(strip);
-        }
-
-        content.Children.Add(menu);
+        var panel = Shad.Surface(stack, ShadToken.Popover, 8, new Thickness(4));
+        panel.WidthRequest = width;
         var origin = ShadOverlay.GetPosition(element, host);
-        var top = origin.Y + at.Y - (bar is null ? 0 : barHeight + clear);
-        return handle = ShadOverlay.Show(content, new OverlayOptions { Placement = OverlayPlacement.Point, Position = new Point(origin.X + at.X, top) });
+        var below = bar is null ? 0 : 14; // chừa dòng đang bấm để còn thấy chữ đổi kiểu
+        return handle = ShadOverlay.Show(panel, new OverlayOptions { Placement = OverlayPlacement.Point, Position = new Point(origin.X + at.X, origin.Y + at.Y + below) });
     }
 
     private static View BuildEntry(MenuEntry entry, Action close)
