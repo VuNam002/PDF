@@ -91,12 +91,26 @@ public partial class EditorPage : BaseView
         ShowPageNumber();
     }
 
+    private OrganizeView? _organize;
+    private WordView? _word;
+
+    private T AddOver<T>(T view) where T : View
+    {
+        OrganizeHost.Children.Add(view);
+        return view;
+    }
+
     private void ShowOrganize()
     {
         var open = ViewModel.Organize != OrganizeMode.None;
-        if (open)
+        if (ViewModel.IsConvertingWord)
         {
-            OrganizeHost.Content ??= new OrganizeView(ViewModel);
+            _word ??= AddOver(new WordView(ViewModel));
+            Tabs.Select(FileTab);
+        }
+        else if (open)
+        {
+            _organize ??= AddOver(new OrganizeView(ViewModel));
             Tabs.Select(PagesTab); // các nút xoay, xoá, nhân đôi trang nằm ở đây
         }
 

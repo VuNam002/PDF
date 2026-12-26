@@ -81,7 +81,7 @@ public sealed class PdfExporter(IAppNavigator navigator)
         Report(PdfSaveStatus.Success, $"Đã xuất {pages.Count} ảnh", first);
     }
 
-    /// <param name="format">"docx", "xlsx" hoặc "txt". Cả ba chỉ có chữ, không có hình và đường kẻ bảng.</param>
+    /// <param name="format">"xlsx" hoặc "txt". Chỉ có chữ, không có hình và đường kẻ bảng.</param>
     public async Task ExportTextAsync(IPdfDocument document, string name, string format, Action<string>? working = null)
     {
         working?.Invoke("Đang đọc chữ trong file…");
@@ -94,7 +94,6 @@ public sealed class PdfExporter(IAppNavigator navigator)
 
         var (filter, done) = format switch
         {
-            "docx" => ("Tài liệu Word (*.docx)\0*.docx\0", "Đã xuất chữ ra Word"),
             "xlsx" => ("Bảng tính Excel (*.xlsx)\0*.xlsx\0", "Đã xuất chữ ra Excel"),
             _ => ("File chữ (*.txt)\0*.txt\0", "Đã xuất chữ"),
         };
@@ -103,15 +102,11 @@ public sealed class PdfExporter(IAppNavigator navigator)
             return;
         }
 
-        var sizes = document.Pages;
         var content = await Task.Run(() =>
         {
             using var output = new MemoryStream();
             switch (format)
             {
-                case "docx":
-                    TextExport.WriteDocx(output, texts, sizes);
-                    break;
                 case "xlsx":
                     ExcelExport.WriteXlsx(output, texts);
                     break;

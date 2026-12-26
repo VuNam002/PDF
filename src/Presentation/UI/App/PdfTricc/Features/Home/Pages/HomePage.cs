@@ -12,10 +12,6 @@ public sealed class HomePage : BaseView
 {
     private const double TileWidth = 112;
 
-    // Loại file dùng hình trong AppIcons; ô công cụ khác dùng biểu tượng trắng trên nền màu.
-    private static readonly Color Edit = Color.FromArgb("#D7373F");
-    private static readonly Color Slate = Color.FromArgb("#5B6B82");
-
     private readonly HomePageViewModel _viewModel;
     private readonly TileGrid _tools = new(TileWidth, 12);
     private readonly VerticalStackLayout _list = new() { Spacing = 0 };
@@ -25,8 +21,6 @@ public sealed class HomePage : BaseView
     private readonly Grid _header;
     private readonly ShadButton _asList = IconButton(LucideIcons.List, "Dạng danh sách");
     private readonly ShadButton _asCards = IconButton(LucideIcons.LayoutGrid, "Dạng ô");
-    private bool _showAll;
-
     public HomePageViewModel ViewModel => _viewModel;
 
     public HomePage(HomePageViewModel viewModel)
@@ -157,34 +151,14 @@ public sealed class HomePage : BaseView
         var vm = _viewModel;
         List<View> tiles =
         [
-            Tool("Sửa PDF", Picture(AppIcons.Pdf, 34), vm.OpenCommand, tip: "Chọn file để sửa chữ, chèn hình, ký, ghép, tách, sắp xếp trang…"),
-            Tool("PDF sang Word", Picture(AppIcons.Word, 34), vm.PdfToTextCommand, "docx", "Lấy phần chữ ra file .docx, không có hình và khung bảng"),
+            Tool("Sửa PDF", Picture(AppIcons.Pdf, 34), vm.OpenCommand, tip: "Chọn file để sửa chữ, chèn hình, ký, ghép, tách, đánh số trang, hình mờ, in…"),
+            Tool("PDF sang Word", Picture(AppIcons.Word, 34), vm.PdfToWordCommand, tip: "Chuyển sang file Word sửa được: đoạn văn, hình, bảng"),
             Tool("PDF sang Excel", Picture(AppIcons.Excel, 34), vm.PdfToTextCommand, "xlsx", "Lấy chữ và số ra file .xlsx, mỗi trang một sheet"),
             Tool("PDF sang ảnh", Picture(AppIcons.Image, 34), vm.PdfToImagesCommand, tip: "Mỗi trang thành một ảnh PNG hoặc JPG"),
         ];
         AddOffice("Word sang PDF", AppIcons.Word, OfficeApp.Word);
         AddOffice("Excel sang PDF", AppIcons.Excel, OfficeApp.Excel);
         AddOffice("PPT sang PDF", AppIcons.PowerPoint, OfficeApp.PowerPoint);
-        if (_showAll)
-        {
-            tiles.AddRange(
-            [
-                Tool("PDF sang chữ", Picture(AppIcons.Text, 34), vm.PdfToTextCommand, "txt", "Lấy phần chữ ra file .txt"),
-                Tool("Chữ ký, con dấu", Badge(Icon(LucideIcons.Stamp), Slate), vm.SignCommand, tip: "Mở file rồi kéo khung quanh chữ ký hoặc con dấu để sao chép"),
-                Tool("Đánh số trang", Badge(Icon(LucideIcons.Hash), Slate), vm.PageNumbersCommand),
-                Tool("Hình mờ", Badge(Icon(LucideIcons.Droplets), Slate), vm.WatermarkCommand, tip: "Chữ mờ chéo trang, ví dụ BẢN NHÁP"),
-                Tool("Tìm, thay thế", Badge(Icon(LucideIcons.Search), Slate), vm.ReplaceTextCommand),
-                Tool("In PDF", Badge(Icon(LucideIcons.Printer), Slate), vm.PrintCommand),
-            ]);
-        }
-
-        var toggle = Tile(_showAll ? "Thu gọn" : "Tất cả công cụ", Badge(Icon(_showAll ? LucideIcons.ChevronUp : LucideIcons.LayoutGrid), Edit));
-        OnTap(toggle, () =>
-        {
-            _showAll = !_showAll;
-            ShowTools();
-        });
-        tiles.Add(toggle);
         _tools.SetTiles(tiles);
 
         // Máy không có phần mềm Office đó thì không chuyển được, nên không bày ra.
@@ -222,22 +196,6 @@ public sealed class HomePage : BaseView
         tile.Padding = new Thickness(4);
         return tile;
     }
-
-    private static Border Badge(View content, Color color) => new()
-    {
-        WidthRequest = 34,
-        HeightRequest = 34,
-        StrokeThickness = 0,
-        StrokeShape = new RoundRectangle { CornerRadius = 6 },
-        BackgroundColor = color,
-        HorizontalOptions = LayoutOptions.Center,
-        Content = content,
-    };
-
-    private static Label Icon(string glyph) => new()
-    {
-        Text = glyph, FontFamily = ShadTheme.FontIcon, FontSize = 18, TextColor = Colors.White, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
-    };
 
     private static Image Picture(string icon, double size) => new()
     {

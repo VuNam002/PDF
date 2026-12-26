@@ -152,6 +152,16 @@ public interface IPdfDocument : IAsyncDisposable
 
     Task<PdfInfo> ReadInfoAsync();
 
+    /// <summary>Chữ, nét kẻ, ảnh của một trang kèm vị trí.</summary>
+    Task<PdfPageLayout> ReadLayoutAsync(int pageIndex);
+
+    /// <summary>Lấy một ảnh trên trang ra, giữ chất lượng gốc; null nếu không đọc được.</summary>
+    Task<PdfImageFile?> ReadImageAsync(int pageIndex, int image);
+
+    /// <summary>Vẽ một vùng của trang thành ảnh.</summary>
+    /// <param name="withText">false là bỏ chữ, chỉ lấy hình và nền.</param>
+    Task<PdfImageFile?> DrawAreaAsync(int pageIndex, PdfRect area, bool withText, bool withImages, double dpi = 220);
+
     /// <summary>Mục lục của file, theo thứ tự hiện ra; rỗng nếu file không có.</summary>
     Task<IReadOnlyList<PdfOutlineItem>> ReadOutlineAsync();
 

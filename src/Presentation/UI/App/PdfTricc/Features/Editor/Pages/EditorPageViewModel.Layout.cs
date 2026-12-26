@@ -217,7 +217,7 @@ public sealed partial class EditorPageViewModel
     [RelayCommand]
     private Task ExportImagesAsync() => ExportAsync(d => exporter.ExportImagesAsync(d, FileName), "Không xuất được ảnh");
 
-    /// <summary>"docx", "xlsx" hoặc "txt".</summary>
+    /// <summary>"xlsx" hoặc "txt".</summary>
     [RelayCommand]
     private Task ExportTextAsync(string format) => ExportAsync(d => exporter.ExportTextAsync(d, FileName, format), "Không xuất được chữ");
 

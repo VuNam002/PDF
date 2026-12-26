@@ -4,12 +4,13 @@ using PdfTricc.Features.Editor.Views;
 
 namespace PdfTricc.Features.Editor.Pages;
 
-/// <summary>Màn xếp trang (<see cref="OrganizeView"/>): đang tắt, ghép thêm file, hay tách thành nhiều file.</summary>
+/// <summary>Màn phủ lên vùng xem: đang tắt, ghép thêm file, tách thành nhiều file (<see cref="OrganizeView"/>), hay chuyển sang Word (<see cref="WordView"/>).</summary>
 public enum OrganizeMode
 {
     None,
     Merge,
     Split,
+    Word,
 }
 
 /// <summary>Ghép và tách ngay trên lưới các trang của file đang mở (UC05).</summary>
@@ -18,6 +19,7 @@ public sealed partial class EditorPageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMerging))]
     [NotifyPropertyChangedFor(nameof(IsSplitting))]
+    [NotifyPropertyChangedFor(nameof(IsConvertingWord))]
     private OrganizeMode _organize;
 
     /// <summary>File ghép vào sẽ đứng trước trang ở vị trí này; null là cuối file.</summary>
@@ -31,6 +33,8 @@ public sealed partial class EditorPageViewModel
     public bool IsMerging => Organize == OrganizeMode.Merge;
 
     public bool IsSplitting => Organize == OrganizeMode.Split;
+
+    public bool IsConvertingWord => Organize == OrganizeMode.Word;
 
     /// <summary>Các phần sẽ tách ra, theo chỗ cắt.</summary>
     public IReadOnlyList<(int First, int Count)> Parts
@@ -52,7 +56,7 @@ public sealed partial class EditorPageViewModel
             return;
         }
 
-        if (Document is null || IsBusy || !await CommitTextAsync())
+        if (Document is null || IsBusy || !await CommitTextAsync() || (mode == OrganizeMode.Word && !await EnsureCanCopyAsync()))
         {
             return;
         }

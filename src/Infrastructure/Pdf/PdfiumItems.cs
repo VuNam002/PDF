@@ -306,7 +306,7 @@ internal static class PdfiumItems
         return new Matrix((float)sx, 0, 0, (float)sy, (float)(to.X - from.X * sx), (float)(to.Y - from.Y * sy));
     }
 
-    private static PdfRect? BoundsOf(IntPtr obj, Matrix toDisplay)
+    internal static PdfRect? BoundsOf(IntPtr obj, Matrix toDisplay)
     {
         if (FPDFPageObj_GetBounds(obj, out var left, out var bottom, out var right, out var top) == 0)
         {
@@ -353,8 +353,8 @@ internal static class PdfiumItems
         const float aside = 5000;
         for (var i = 0; i < pieces.Count; i++)
         {
-            Shift(pieces[i].Piece, aside); // PDFium bỏ qua chữ trùng khít lên chữ khác, nên phải để lệch ra
-            FPDFPage_InsertObjectAtIndex(page, pieces[i].Piece, (nuint)(before + i)); // đặt tạm lên trang để đọc lại, không ghi vào file
+            Shift(pieces[i].Piece, aside); 
+            FPDFPage_InsertObjectAtIndex(page, pieces[i].Piece, (nuint)(before + i)); 
         }
 
         var texts = PdfiumSpacing.Origins(page).ToDictionary(o => o.Object, o => string.Concat(o.Chars.Select(c => char.ConvertFromUtf32((int)c.Unicode))));

@@ -166,7 +166,9 @@ public static class ShadMenu
     /// <param name="width">Bề rộng khung, phải đủ chứa <paramref name="bar"/>.</param>
     public static OverlayHandle? ShowContext(VisualElement element, Point at, View? bar, IEnumerable<MenuEntry> entries, double width)
     {
-        if (ShadOverlay.GetHost() is not { } host)
+        // Tính trước GetHost: lần đầu tiên nó bọc lại cả trang, lúc đó chưa ai có chỗ và menu sẽ mở lệch.
+        var origin = ShadOverlay.CurrentPage() is { } page ? ShadOverlay.GetPosition(element, page) : Point.Zero;
+        if (ShadOverlay.GetHost() is null)
         {
             return null;
         }
@@ -187,7 +189,6 @@ public static class ShadMenu
 
         var panel = Shad.Surface(stack, ShadToken.Popover, 8, new Thickness(4));
         panel.WidthRequest = width;
-        var origin = ShadOverlay.GetPosition(element, host);
         var below = bar is null ? 0 : 14; // chừa dòng đang bấm để còn thấy chữ đổi kiểu
         return handle = ShadOverlay.Show(panel, new OverlayOptions { Placement = OverlayPlacement.Point, Position = new Point(origin.X + at.X, origin.Y + at.Y + below) });
     }

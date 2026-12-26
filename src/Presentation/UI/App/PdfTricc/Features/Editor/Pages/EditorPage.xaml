@@ -61,7 +61,7 @@
                         <controls:RibbonGroup Title="Xuất ra">
                             <HorizontalStackLayout Spacing="2">
                                 <controls:RibbonButton Text="Ảnh" Icon="{x:Static themes:AppIcons.Image}" IsLarge="True" Command="{Binding ExportImagesCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Mỗi trang thành một ảnh PNG hoặc JPG" />
-                                <controls:RibbonButton Text="Word" Icon="{x:Static themes:AppIcons.Word}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="docx" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Chỉ lấy phần chữ ra file .docx, không có hình và khung bảng" />
+                                <controls:RibbonButton Text="Word" Icon="{x:Static themes:AppIcons.Word}" IsLarge="True" IsActive="{Binding IsConvertingWord}" Command="{Binding StartOrganizeCommand}" CommandParameter="{x:Static vm:OrganizeMode.Word}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Chuyển sang file Word sửa được: đoạn văn, hình, bảng" />
                                 <controls:RibbonButton Text="Excel" Icon="{x:Static themes:AppIcons.Excel}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="xlsx" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Lấy chữ và số ra file .xlsx, mỗi trang một sheet" />
                                 <controls:RibbonButton Text="Chữ (.txt)" Icon="{x:Static themes:AppIcons.Text}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="txt" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Chỉ lấy phần chữ" />
                             </HorizontalStackLayout>
@@ -352,8 +352,8 @@
             <views:FindBar x:Name="Finder" Grid.Column="2" HorizontalOptions="End" VerticalOptions="Start" Margin="0,8,20,0" IsVisible="{Binding IsFinding}" />
         </Grid>
 
-        <!-- Màn xếp trang (ghép, tách) phủ lên, tạo khi mở lần đầu -->
-        <ContentView x:Name="OrganizeHost" Grid.Row="2" IsVisible="False" />
+        <!-- Màn xếp trang (ghép, tách), màn chuyển sang Word phủ lên, tạo khi mở lần đầu -->
+        <Grid x:Name="OrganizeHost" Grid.Row="2" IsVisible="False" />
 
         <VerticalStackLayout Grid.Row="2" Spacing="12" HorizontalOptions="Center" VerticalOptions="Center" IsVisible="{Binding HasNoDocument}">
             <Image Source="{x:Static themes:AppIcons.Pdf}" WidthRequest="72" HeightRequest="72" HorizontalOptions="Center" />

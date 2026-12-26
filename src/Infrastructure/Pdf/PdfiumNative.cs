@@ -171,6 +171,16 @@ internal static class PdfiumNative
         public IntPtr Param;
     }
 
+    [DllImport(Dll)] public static extern int FPDFImageObj_GetImagePixelSize(IntPtr image, out uint width, out uint height);
+    [DllImport(Dll)] public static extern IntPtr FPDFImageObj_GetRenderedBitmap(IntPtr document, IntPtr page, IntPtr image);
+    [DllImport(Dll)] public static extern uint FPDFImageObj_GetImageDataRaw(IntPtr image, [Out] byte[]? buffer, uint length);
+    [DllImport(Dll)] public static extern int FPDFImageObj_GetImageFilterCount(IntPtr image);
+    [DllImport(Dll)] public static extern uint FPDFImageObj_GetImageFilter(IntPtr image, int index, [Out] byte[] buffer, uint length);
+    [DllImport(Dll)] public static extern IntPtr FPDFBitmap_GetBuffer(IntPtr bitmap);
+    [DllImport(Dll)] public static extern int FPDFBitmap_GetWidth(IntPtr bitmap);
+    [DllImport(Dll)] public static extern int FPDFBitmap_GetHeight(IntPtr bitmap);
+    [DllImport(Dll)] public static extern int FPDFBitmap_GetStride(IntPtr bitmap);
+    [DllImport(Dll)] public static extern int FPDFBitmap_GetFormat(IntPtr bitmap);
     [DllImport(Dll)] public static extern int FPDFImageObj_LoadJpegFileInline(IntPtr pages, int count, IntPtr image, ref FileSource file);
 
     // Ghi chú, liên kết (fpdf_annot.h) và thông tin file (fpdf_doc.h)
