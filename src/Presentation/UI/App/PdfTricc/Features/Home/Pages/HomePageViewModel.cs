@@ -3,7 +3,6 @@ using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Home.Services;
-using PdfTricc.Features.Home.Views;
 using PdfTricc.UI.Controls;
 
 namespace PdfTricc.Features.Home.Pages;
@@ -27,9 +26,9 @@ public sealed record RecentRow(RecentFile File, long? Size)
     };
 }
 
-/// <summary>Trang chủ: các công cụ làm một lần rồi xong (chuyển đổi, ghép, tách), file gần đây, và lối vào màn chỉnh sửa.</summary>
+/// <summary>Trang chủ: các công cụ làm một lần rồi xong (chuyển đổi), file gần đây, và lối vào màn chỉnh sửa.</summary>
 public sealed partial class HomePageViewModel(
-    IAppNavigator appNavigator, EditorPageViewModel editor, IPdfEngine engine, PdfOpener opener, PdfExporter exporter, RecentFiles recent, IAppInfoService appInfo)
+    IAppNavigator appNavigator, AppTabs tabs, PdfOpener opener, PdfExporter exporter, RecentFiles recent, IAppInfoService appInfo, SettingsDialog settings)
     : BaseViewModel(appNavigator)
 {
     private IReadOnlyList<RecentRow> _all = [];
@@ -97,12 +96,12 @@ public sealed partial class HomePageViewModel(
     // ---- Mở ----
 
     [RelayCommand]
-    private Task OpenAsync() => IsBusy ? Task.CompletedTask : editor.PickAndOpenAsync();
+    private Task OpenAsync() => IsBusy ? Task.CompletedTask : tabs.PickAndOpenAsync();
 
     [RelayCommand]
-    private Task NewFileAsync() => IsBusy ? Task.CompletedTask : editor.NewFileAsync();
+    private Task NewFileAsync() => IsBusy ? Task.CompletedTask : tabs.NewFileAsync();
 
-    public Task OpenFileAsync(string path) => IsBusy ? Task.CompletedTask : editor.OpenFileAsync(path);
+    public Task OpenFilesAsync(IReadOnlyList<string> paths) => IsBusy ? Task.CompletedTask : tabs.OpenFilesAsync(paths);
 
     [RelayCommand]
     private async Task OpenRecentAsync(RecentRow row)
@@ -113,16 +112,13 @@ public sealed partial class HomePageViewModel(
             return;
         }
 
-        await OpenFileAsync(row.Path);
+        await OpenFilesAsync([row.Path]);
     }
 
     public void RemoveRecent(IReadOnlyCollection<string> paths) => recent.Remove(paths);
 
     [RelayCommand]
-    private Task EditPdfAsync() => AppNavigator.NavigateAsync(RouteNames.Editor);
-
-    [RelayCommand]
-    private Task OpenSettingsAsync() => AppNavigator.NavigateAsync(RouteNames.Settings);
+    private void OpenSettings() => settings.Show();
 
     [RelayCommand]
     private Task AboutAsync() => AppNavigator.ShowAlertAsync(AppConstants.AppName, $"Tác giả: {AppConstants.Author}\nPhần mềm chỉnh sửa PDF, phiên bản {appInfo.Version}", "Đóng");
@@ -135,9 +131,6 @@ public sealed partial class HomePageViewModel(
 
     [RelayCommand]
     private Task PdfToImagesAsync() => WithPdfAsync(d => exporter.ExportImagesAsync(d, Path.GetFileName(d.Path), Working), "Không xuất được ảnh");
-
-    [RelayCommand]
-    private Task SplitAsync() => WithPdfAsync(d => exporter.SplitAsync(d, Path.GetFileName(d.Path), Working), "Không tách được file");
 
     private Task WithPdfAsync(Func<IPdfDocument, Task> work, string errorMessage) => WorkAsync(async () =>
     {
@@ -168,46 +161,6 @@ public sealed partial class HomePageViewModel(
             }
         }, errorMessage);
     }
-
-    // ---- Ghép ----
-
-    [RelayCommand]
-    private Task MergeAsync() => WorkAsync(async () =>
-    {
-        var picked = await PdfOpener.PickManyAsync();
-        if (picked.Count == 0 || await MergeFilesDialog.ShowAsync(picked) is not { } paths)
-        {
-            return;
-        }
-
-        await using var merged = await engine.CreateAsync(paths[0]);
-        foreach (var path in paths)
-        {
-            BusyText = string.Empty; // file có mật khẩu thì hộp hỏi phải bấm được
-            if (await opener.OpenForCopyAsync(path) is not { } source)
-            {
-                return;
-            }
-
-            await using (source)
-            {
-                BusyText = $"Đang ghép “{Path.GetFileName(path)}”…";
-                await merged.InsertPagesAsync(source, [.. Enumerable.Range(0, source.Pages.Count)], merged.Pages.Count);
-            }
-        }
-
-        await merged.DeletePagesAsync([0]); // trang trắng của file mới tạo
-        BusyText = string.Empty;
-        var folder = Path.GetDirectoryName(paths[0])!;
-        var suggested = PdfExporter.FreePath(folder, Path.GetFileNameWithoutExtension(paths[0]) + "_da-ghep", ".pdf");
-        if (await SavePdfDialog.ShowAsync(folder, Path.GetFileName(suggested)) is not { } target)
-        {
-            return;
-        }
-
-        BusyText = "Đang lưu file đã ghép…";
-        Finish(await merged.SaveAsync(target), $"Đã ghép {paths.Count} file, {merged.Pages.Count} trang", target);
-    }, "Không ghép được file");
 
     // ---- Office sang PDF ----
 
@@ -269,25 +222,25 @@ public sealed partial class HomePageViewModel(
     // ---- Công cụ nằm trong màn chỉnh sửa: mở file rồi bật luôn ----
 
     [RelayCommand]
-    private Task SignAsync() => EditWithAsync(() => editor.ChooseToolCommand.Execute(EditorTool.Signature));
+    private Task SignAsync() => EditWithAsync(editor => editor.ChooseToolCommand.Execute(EditorTool.Signature));
 
     [RelayCommand]
-    private Task PageNumbersAsync() => EditWithAsync(() => editor.PageNumbersCommand.Execute(null));
+    private Task PageNumbersAsync() => EditWithAsync(editor => editor.PageNumbersCommand.Execute(null));
 
     [RelayCommand]
-    private Task WatermarkAsync() => EditWithAsync(() => editor.WatermarkCommand.Execute(null));
+    private Task WatermarkAsync() => EditWithAsync(editor => editor.WatermarkCommand.Execute(null));
 
     [RelayCommand]
-    private Task ReplaceTextAsync() => EditWithAsync(() => editor.OpenFindCommand.Execute("replace"));
+    private Task ReplaceTextAsync() => EditWithAsync(editor => editor.OpenFindCommand.Execute("replace"));
 
     [RelayCommand]
-    private Task PrintAsync() => EditWithAsync(() => editor.PrintCommand.Execute(null));
+    private Task PrintAsync() => EditWithAsync(editor => editor.PrintCommand.Execute(null));
 
-    private async Task EditWithAsync(Action start)
+    private async Task EditWithAsync(Action<EditorPageViewModel> start)
     {
-        if (!IsBusy && await editor.PickAndOpenAsync())
+        if (!IsBusy && await PdfOpener.PickAsync() is { } path && await tabs.OpenFilesAsync([path]) && tabs.Active?.Editor is { } editor)
         {
-            start();
+            start(editor);
         }
     }
 }

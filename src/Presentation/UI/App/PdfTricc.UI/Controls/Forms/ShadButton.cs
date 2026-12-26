@@ -21,7 +21,13 @@ public class ShadButton : Button
     public ShadButton()
     {
         FontFamily = ShadTheme.FontSemibold;
-        Pressed += (_, _) => Motion.Press(this, down: true);
+        Pressed += (_, _) =>
+        {
+            if (ShrinksOnPress)
+            {
+                Motion.Press(this, down: true);
+            }
+        };
         Released += (_, _) => Motion.Press(this, down: false);
         Shad.OnHover(this, hover =>
         {
@@ -36,6 +42,9 @@ public class ShadButton : Button
         ApplySize();
         ApplyColors();
     }
+
+    /// <summary>Lún xuống khi bấm. Nút to nằm ngang như tab thì đừng, nhìn như bị giật.</summary>
+    protected virtual bool ShrinksOnPress => true;
 
     public ButtonVariant Variant
     {

@@ -177,19 +177,19 @@ public sealed partial class EditorPageViewModel
     private Task InsertBlankPageAsync() => !CanEdit || Document is not { } document ? Task.CompletedTask
         : EditAsync(d => d.InsertBlankPageAsync(CurrentPage + 1, document.Pages[CurrentPage]), "Không thêm được trang", [CurrentPage + 1]);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectedPages))]
     private Task DuplicatePagesAsync()
     {
         var pages = SelectedPages;
-        return CanEdit ? EditAsync(d => d.DuplicatePagesAsync(pages, pages[^1] + 1), "Không nhân đôi được trang", [.. Enumerable.Range(pages[^1] + 1, pages.Count)]) : Task.CompletedTask;
+        return CanEdit && HasSelectedPages ? EditAsync(d => d.DuplicatePagesAsync(pages, pages[^1] + 1), "Không nhân đôi được trang", [.. Enumerable.Range(pages[^1] + 1, pages.Count)]) : Task.CompletedTask;
     }
 
     /// <summary>Lưu các trang đang chọn thành một file riêng, file đang mở giữ nguyên.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectedPages))]
     private async Task ExtractPagesAsync()
     {
         var pages = SelectedPages;
-        if (IsBusy || !await CommitTextAsync() || !await EnsureCanCopyAsync() || Document is not { } document)
+        if (pages.Count == 0 || IsBusy || !await CommitTextAsync() || !await EnsureCanCopyAsync() || Document is not { } document)
         {
             return;
         }
@@ -211,9 +211,6 @@ public sealed partial class EditorPageViewModel
             exporter.Report(await document.ExportPagesAsync([(path, pages)]), $"Đã lưu {pages.Count} trang ra file riêng", path);
         }, "Không tách được trang");
     }
-
-    [RelayCommand]
-    private Task SplitAsync() => ExportAsync(d => exporter.SplitAsync(d, FileName), "Không tách được file");
 
     // ---- Xuất ----
 

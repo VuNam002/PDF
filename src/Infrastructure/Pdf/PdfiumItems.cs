@@ -388,7 +388,8 @@ internal static class PdfiumItems
     }
 
     /// <summary>Thêm vào file phụ một trang chỉ còn các đối tượng được chọn; trả về số thứ tự trang.</summary>
-    private static int AddExtraPage(PageContext context, IntPtr extra, List<IntPtr> objects)
+    /// <param name="by">Khác null là dời các đối tượng đó, và bỏ ghi chú, liên kết của trang.</param>
+    internal static int AddExtraPage(PageContext context, IntPtr extra, List<IntPtr> objects, Matrix? by = null)
     {
         var index = FPDF_GetPageCount(extra);
         var copy = IntPtr.Zero;
@@ -405,6 +406,22 @@ internal static class PdfiumItems
             {
                 FPDFPage_RemoveObject(copy, obj);
                 FPDFPageObj_Destroy(obj);
+            }
+
+            if (by is { } move)
+            {
+                foreach (var obj in keep)
+                {
+                    FPDFPageObj_GetMatrix(obj, out var matrix);
+                    matrix = matrix.Then(move);
+                    FPDFPageObj_SetMatrix(obj, ref matrix);
+                    FPDFPageObj_TransformClipPath(obj, move.A, move.B, move.C, move.D, move.E, move.F);
+                }
+
+                for (var i = FPDFPage_GetAnnotCount(copy) - 1; i >= 0; i--)
+                {
+                    FPDFPage_RemoveAnnot(copy, i);
+                }
             }
 
             FPDFPage_GenerateContent(copy);

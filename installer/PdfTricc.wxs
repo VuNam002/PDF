@@ -29,8 +29,12 @@
         <RegistryValue Root="HKCU" Key="Software\Vu Ha Nam\PDF" Name="InstallFolder" Value="[INSTALLFOLDER]" Type="string" />
       </Component>
       <Component Id="Shortcuts" Directory="INSTALLFOLDER" Guid="{DB1D7C9E-7C2E-4184-930B-BAB901DD13DF}">
-        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PDF" Description="!(loc.ShortcutText)" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" />
-        <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="PDF" Description="!(loc.ShortcutText)" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" />
+        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PDF" Description="!(loc.ShortcutText)" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="VuHaNam.PDF" /> <!-- trùng AppConstants.TaskbarId -->
+        </Shortcut>
+        <Shortcut Id="DesktopShortcut" Directory="DesktopFolder" Name="PDF" Description="!(loc.ShortcutText)" Target="[#AppExe]" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="VuHaNam.PDF" /> <!-- trùng AppConstants.TaskbarId -->
+        </Shortcut>
         <RegistryValue Root="HKCU" Key="Software\Vu Ha Nam\PDF" Name="Shortcuts" Value="1" Type="integer" KeyPath="yes" />
       </Component>
       <Files Directory="INSTALLFOLDER" Include="!(bindpath.app)**">

@@ -20,8 +20,11 @@ public sealed partial class EditorPageViewModel
 
     private readonly Dictionary<int, Task<IReadOnlyList<PdfPageItem>>> _items = [];
     private readonly Dictionary<int, int> _pastes = []; // đã dán mấy lần ở trang này, để lần sau đặt lệch đi
+    private static SharedClip? _shared; // lần sao chép gần nhất ở bất cứ tab nào
+    private readonly object _clipOwner = new();
+    private SharedClip? _taken;
     private PdfClip? _clip;
-    private PdfPicture? _clipPicture; // chữ ký, dấu: dán được cả sang file mở sau
+    private PdfPicture? _clipPicture; // chữ ký, dấu: dán được cả sang file khác
     private int _clipPage = -1; // trang gốc còn giữ bản gốc; -1 nếu đã cắt
     private PdfRect? _placed;
     private uint _clipboardVersion;
@@ -51,6 +54,27 @@ public sealed partial class EditorPageViewModel
         _items.Clear();
         _notes.Clear();
         Selection = null;
+    }
+
+    /// <param name="Owner">Tab đã sao chép. Nội dung nằm trong file của tab đó nên tab khác chỉ dùng được hình chữ ký và phần chữ.</param>
+    private sealed record SharedClip(object Owner, PdfPicture? Picture, bool HasText, uint Version);
+
+    /// <summary>Tab khác vừa sao chép thì thôi dùng nội dung cũ của tab này, nhận chữ ký hoặc dấu nếu có.</summary>
+    public void TakeSharedClip()
+    {
+        if (_shared is not { } shared || shared.Owner == _clipOwner || shared == _taken)
+        {
+            return;
+        }
+
+        _taken = shared;
+        _clip = null;
+        _clipPicture = shared.Picture;
+        _clipPage = -1;
+        _placed = null;
+        _pastes.Clear();
+        _clipboardVersion = shared.Version;
+        HasClip = shared.Picture is not null;
     }
 
     private void ForgetDocumentItems()
@@ -144,6 +168,7 @@ public sealed partial class EditorPageViewModel
         }
 
         _clipboardVersion = SystemClipboard.Version;
+        _shared = new SharedClip(_clipOwner, picture, clip.Text.Length > 0, _clipboardVersion);
     }
 
     /// <summary>Xoá các mục đang chọn (F06). false là không có mục nào được chọn.</summary>
@@ -219,6 +244,12 @@ public sealed partial class EditorPageViewModel
         await RunBusyAsync(async () =>
         {
             // Vừa chép thứ khác ở Word, trình duyệt… thì dán chữ đó; không thì dán nội dung đã chép trong phần mềm.
+            if (!HasClip && _shared is { HasText: false, Picture: null } other && other.Owner != _clipOwner && other.Version == SystemClipboard.Version)
+            {
+                Toast.Info("Chưa dán được sang file này", "Hình đã sao chép chỉ dán được trong file của nó. Dùng “Chụp vùng” để lấy hình sang file khác.");
+                return;
+            }
+
             var foreign = !HasClip || SystemClipboard.Version != _clipboardVersion;
             var text = foreign ? await SystemClipboard.GetTextAsync() : null;
             if (text is not null && !(HasClip && _clip is { Text.Length: > 0 } own && own.Text.ReplaceLineEndings("\n") == text.ReplaceLineEndings("\n")))

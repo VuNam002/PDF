@@ -12,13 +12,14 @@ internal sealed class PdfiumPreview : IDisposable
 {
     private readonly PageContext _context;
     private readonly PdfTextPlace _place;
-    private readonly PdfiumTextEditor _editor; // giữ lại để khỏi dò lại các ký tự có trong font ở mỗi phím gõ
-    private readonly TextBlock _block; // trên trang thật
+    private readonly PdfiumTextEditor _editor; 
+    private readonly TextBlock _block; 
     private readonly IntPtr _copy;
     private readonly EmbeddedFonts _fonts;
     private IntPtr _page;
     private TextRow? _copyRow;
-    private (int Width, int Top, int Height, byte[] Pixels)? _original; // dải trang khi chưa sửa
+    private Dictionary<IntPtr, IntPtr>? _twins; 
+    private (int Width, int Top, int Height, byte[] Pixels)? _original; 
 
     private PdfiumPreview(PageContext context, PdfTextPlace place, PdfiumTextEditor editor)
     {
@@ -42,19 +43,29 @@ internal sealed class PdfiumPreview : IDisposable
 
     public bool IsFor(PageContext context, PdfTextPlace place) => context.Page == _context.Page && ReferenceEquals(place, _place);
 
-    public PdfTextPreview? Draw(string text, IReadOnlyList<PdfTextSpan> spans, int width, int height)
+    public PdfTextPreview? Draw(string text, IReadOnlyList<PdfTextSpan> spans, PdfParagraphFormat? format, int width, int height)
     {
-        if (_copyRow is not { } row || _editor.PlanFreely(_block, text, spans) is not { } plan)
+        if (_copyRow is not { } row || _editor.PlanFreely(_block, text, spans, format) is not { } plan)
         {
             return null;
         }
 
         var tall = Math.Max(row.Runs.Max(r => r.Height), plan.Added.Select(a => a.FontSize * Math.Sqrt(a.Matrix.C * a.Matrix.C + a.Matrix.D * a.Matrix.D)).DefaultIfEmpty(0).Max());
+        if (plan.Pushed.Count > 0 && (_twins ??= PdfiumTrial.Twins(_context.Page, _page)) is null)
+        {
+            return null;
+        }
+
         var pixels = height / _context.Size.Height;
         var baselines = plan.Baselines ?? [row.First.Across];
         var lowest = Math.Min(baselines[^1], _block.Lines[^1].First.Across);
         double Y(double across) => At(row.First.Start, across - row.First.Across).Y;
         var (from, to) = (Y(row.First.Across) - 1.5 * tall, Y(lowest) + 0.8 * tall);
+        if (plan.Pushed.Count > 0)
+        {
+            to = _context.Size.Height; // nội dung bên dưới cũng dời chỗ
+        }
+
         if (_block.Cover is { } area)
         {
             (from, to) = (Math.Min(from, area.Y - 1), Math.Max(to, area.Bottom + 1));
@@ -67,7 +78,7 @@ internal sealed class PdfiumPreview : IDisposable
             _original = original = (width, top, bottom - top, Render(width, height, top, bottom - top));
         }
 
-        using var edit = ChangeObjects.ForText(_copy, _page, _fonts, row, plan);
+        using var edit = ChangeObjects.ForText(_copy, _page, _fonts, row, plan, [.. plan.Pushed.Select(p => (_twins![p.Object], p.By))]);
         edit.Put();
         byte[] now;
         List<PdfCaret>? carets;
@@ -86,20 +97,50 @@ internal sealed class PdfiumPreview : IDisposable
             return null;
         }
 
-        // Chỗ nào không đổi thì để trong suốt, hiện trang thật bên dưới (có cả ô biểu mẫu mà bản sao không có).
-        for (var i = 0; i < now.Length; i += 4)
+        ClearUnchanged(now, original.Pixels, width, Math.Max(4, (int)Math.Ceiling(2 * pixels)));
+        return new PdfTextPreview(width, bottom - top, now, (double)top / height, (double)(bottom - top) / height, carets, PdfiumTextEditor.Styles(_block, text, spans));
+    }
+
+    /// <summary>
+    /// Chỗ nào không đổi thì để trong suốt, hiện trang thật bên dưới (có cả ô biểu mẫu mà bản sao không có). Xét theo từng ô vuông và che
+    /// cả các ô kề bên: màn hình phóng 125%, 150% làm hai lớp lệch nhau chưa tới một điểm ảnh, che sát quá thì lộ viền chữ cũ.
+    /// </summary>
+    private static void ClearUnchanged(byte[] now, byte[] before, int width, int tile)
+    {
+        var stride = width * 4;
+        var rows = now.Length / stride;
+        var (across, down) = ((width + tile - 1) / tile, (rows + tile - 1) / tile);
+        var keep = new bool[across * down];
+        for (var y = 0; y < rows; y++)
         {
-            if (now[i] == original.Pixels[i] && now[i + 1] == original.Pixels[i + 1] && now[i + 2] == original.Pixels[i + 2])
+            for (var tx = 0; tx < across; tx++)
             {
-                now[i] = now[i + 1] = now[i + 2] = now[i + 3] = 0;
-            }
-            else
-            {
-                now[i + 3] = 255;
+                var (from, length) = (y * stride + tx * tile * 4, Math.Min(tile, width - tx * tile) * 4);
+                if (now.AsSpan(from, length).SequenceEqual(before.AsSpan(from, length)))
+                {
+                    continue;
+                }
+
+                for (var ky = Math.Max(0, y / tile - 1); ky <= Math.Min(down - 1, y / tile + 1); ky++)
+                {
+                    for (var kx = Math.Max(0, tx - 1); kx <= Math.Min(across - 1, tx + 1); kx++)
+                    {
+                        keep[ky * across + kx] = true;
+                    }
+                }
             }
         }
 
-        return new PdfTextPreview(width, bottom - top, now, (double)top / height, (double)(bottom - top) / height, carets, PdfiumTextEditor.Styles(_block, text, spans));
+        for (var y = 0; y < rows; y++)
+        {
+            for (var tx = 0; tx < across; tx++)
+            {
+                if (!keep[y / tile * across + tx])
+                {
+                    now.AsSpan(y * stride + tx * tile * 4, Math.Min(tile, width - tx * tile) * 4).Clear();
+                }
+            }
+        }
     }
 
     public void Dispose()
@@ -190,7 +231,6 @@ internal sealed class PdfiumPreview : IDisposable
             return null;
         }
 
-        // Dấu cách có thể không phải là ký tự trong file: chia đều khoảng hở giữa hai chữ. Ở chỗ xuống dòng thì đứng cuối dòng trên.
         var stops = new (double At, int Line, double Size)[shown.Length + 1];
         var (last, line0, tall, next) = (row.First.Start, 0, (double)row.First.Height, 0);
         for (var i = 0; i < shown.Length;)
@@ -210,7 +250,7 @@ internal sealed class PdfiumPreview : IDisposable
 
             for (var from = i; i < end; i++)
             {
-                var ahead = letters[next].Line == line0 ? letters[next].Start - last : 0; // cuối chuỗi luôn là chữ vì đã bỏ dấu cách thừa
+                var ahead = letters[next].Line == line0 ? letters[next].Start - last : 0; 
                 stops[i] = (last + ahead * (i - from) / (end - from), line0, tall);
             }
         }
@@ -220,7 +260,6 @@ internal sealed class PdfiumPreview : IDisposable
         var carets = new List<PdfCaret>(typed.Length + 1);
         for (var i = 0; i <= typed.Length; i++)
         {
-            // Bàn phím có thể gõ dấu rời (e + ^); trên trang là một ký tự ghép sẵn.
             var at = i;
             if (shown.Length != typed.TrimEnd().Length)
             {

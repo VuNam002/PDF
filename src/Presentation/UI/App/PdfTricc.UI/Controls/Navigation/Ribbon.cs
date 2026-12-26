@@ -9,7 +9,7 @@ public class RibbonButton : ShadButton
         BindableProperty.Create(nameof(Icon), typeof(string), typeof(RibbonButton), string.Empty, propertyChanged: (b, _, _) => ((RibbonButton)b).Apply());
 
     public static readonly BindableProperty IsLargeProperty =
-        BindableProperty.Create(nameof(IsLarge), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).Apply());
+        BindableProperty.Create(nameof(IsLarge), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).ApplyShape());
 
     public static readonly BindableProperty IsActiveProperty =
         BindableProperty.Create(nameof(IsActive), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).ApplyColors());
@@ -28,7 +28,7 @@ public class RibbonButton : ShadButton
         MinimumHeightRequest = 24;
         VerticalOptions = LayoutOptions.Center;
         Variant = ButtonVariant.Ghost;
-        Apply();
+        ApplyShape();
     }
 
     public string Icon
@@ -57,6 +57,9 @@ public class RibbonButton : ShadButton
         set => SetValue(IsActiveProperty, value);
     }
 
+    /// <summary>false là nền của nút đang dùng do <see cref="RibbonRail"/> vẽ.</summary>
+    internal bool HasOwnMark { get; set; } = true;
+
     private void Apply()
     {
         var picture = AppIcons.IsPicture(Icon);
@@ -64,6 +67,12 @@ public class RibbonButton : ShadButton
         _image.Size = IconSize > 0 ? IconSize : IsLarge ? 26 : 16;
         ApplyColors();
         ImageSource = picture ? ImageSource.FromFile(AppIcons.ForButton(Icon)) : _image;
+    }
+
+    // Tách khỏi Apply để đổi biểu tượng lúc đang chạy không làm mất cỡ đã đặt riêng cho nút.
+    private void ApplyShape()
+    {
+        Apply();
         ContentLayout = IsLarge ? new ButtonContentLayout(ButtonContentLayout.ImagePosition.Top, 6) : new ButtonContentLayout(ButtonContentLayout.ImagePosition.Left, 6);
         Padding = IsLarge ? new Thickness(8, 4) : new Thickness(6, 0);
         HeightRequest = IsLarge ? 74 : 24;
@@ -75,7 +84,15 @@ public class RibbonButton : ShadButton
         base.ApplyColors();
         if (IsActive)
         {
-            this.SetToken(BackgroundColorProperty, ShadToken.Accent);
+            if (HasOwnMark)
+            {
+                this.SetToken(BackgroundColorProperty, ShadToken.Accent);
+            }
+            else
+            {
+                this.SetTransparent(BackgroundColorProperty);
+            }
+
             _image.SetToken(FontImageSource.ColorProperty, ShadToken.Primary);
         }
         else
@@ -136,10 +153,19 @@ public class RibbonGroup : Grid
 public class RibbonTabs : HorizontalStackLayout
 {
     private readonly List<(ShadButton Button, BoxView Line, View Panel)> _tabs = [];
+    private readonly Dictionary<View, Layout> _waiting = []; // thẻ chưa bấm tới lần nào và chỗ của nó
 
     public void AddTab(string title, View panel)
     {
-        var button = new ShadButton
+        // Dựng hết nút của mọi thẻ làm mở file chậm hẳn, nên thẻ nào bấm tới mới gắn vào.
+        if (panel.Parent is Layout place)
+        {
+            place.Children.Remove(panel);
+            panel.IsVisible = false;
+            _waiting[panel] = place;
+        }
+
+        var button = new TabButton
         {
             Text = title,
             Variant = ButtonVariant.Ghost,
@@ -158,6 +184,11 @@ public class RibbonTabs : HorizontalStackLayout
 
     public void Select(View panel)
     {
+        if (_waiting.Remove(panel, out var place))
+        {
+            place.Children.Add(panel);
+        }
+
         foreach (var (button, line, view) in _tabs)
         {
             var on = view == panel;
@@ -173,6 +204,16 @@ public class RibbonTabs : HorizontalStackLayout
 
             Motion.Stretch(line, on);
             button.FontFamily = on ? ShadTheme.FontSemibold : ShadTheme.FontRegular;
+        }
+    }
+
+    /// <summary>Tên thẻ không đổi nền khi rê chuột; thẻ đang mở đã có vạch xanh bên dưới.</summary>
+    private sealed class TabButton : ShadButton
+    {
+        protected override void ApplyColors()
+        {
+            base.ApplyColors();
+            this.SetTransparent(BackgroundColorProperty);
         }
     }
 }

@@ -41,7 +41,7 @@ public sealed class HomePage : BaseView
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(40, 48, 40, 32),
+                Padding = new Thickness(40, 28, 40, 32),
                 Spacing = 28,
                 Children = { new Label { Text = $"Chào mừng đến với {AppConstants.AppName}", FontFamily = ShadTheme.FontSemibold, FontSize = 28 }, BuildTools(), BuildRecent() },
             },
@@ -49,7 +49,7 @@ public sealed class HomePage : BaseView
 
         var drop = new DropGestureRecognizer { AllowDrop = true };
         drop.DragOver += (_, e) => FileDrop.Accept(e);
-        drop.Drop += (_, e) => FileDrop.OpenAsync(e, viewModel.OpenFileAsync).FireAndForget();
+        drop.Drop += (_, e) => FileDrop.OpenAsync(e, viewModel.OpenFilesAsync).FireAndForget();
         page.GestureRecognizers.Add(drop);
 
         var busy = BuildBusy();
@@ -110,7 +110,7 @@ public sealed class HomePage : BaseView
             VerticalOptions = LayoutOptions.End,
             Children = { SideRow(LucideIcons.Settings, "Cài đặt", _viewModel.OpenSettingsCommand), SideRow(LucideIcons.Info, "Giới thiệu", _viewModel.AboutCommand) },
         };
-        var grid = new Grid { Padding = new Thickness(16, 48, 16, 20), RowDefinitions = [new(GridLength.Star), new(GridLength.Auto)] };
+        var grid = new Grid { Padding = new Thickness(16, 28, 16, 20), RowDefinitions = [new(GridLength.Star), new(GridLength.Auto)] };
         grid.Add(top, 0, 0);
         grid.Add(bottom, 0, 1);
         var line = new BoxView { WidthRequest = 1, HorizontalOptions = LayoutOptions.End, InputTransparent = true };
@@ -157,12 +157,10 @@ public sealed class HomePage : BaseView
         var vm = _viewModel;
         List<View> tiles =
         [
-            Tool("Sửa PDF", Picture(AppIcons.Pdf, 34), vm.EditPdfCommand, tip: "Sửa chữ, chèn hình, ký, sắp xếp trang…"),
+            Tool("Sửa PDF", Picture(AppIcons.Pdf, 34), vm.OpenCommand, tip: "Chọn file để sửa chữ, chèn hình, ký, ghép, tách, sắp xếp trang…"),
             Tool("PDF sang Word", Picture(AppIcons.Word, 34), vm.PdfToTextCommand, "docx", "Lấy phần chữ ra file .docx, không có hình và khung bảng"),
             Tool("PDF sang Excel", Picture(AppIcons.Excel, 34), vm.PdfToTextCommand, "xlsx", "Lấy chữ và số ra file .xlsx, mỗi trang một sheet"),
             Tool("PDF sang ảnh", Picture(AppIcons.Image, 34), vm.PdfToImagesCommand, tip: "Mỗi trang thành một ảnh PNG hoặc JPG"),
-            Tool("Ghép PDF", Picture(AppIcons.Merge, 34), vm.MergeCommand, tip: "Nối nhiều file PDF thành một"),
-            Tool("Tách PDF", Picture(AppIcons.Split, 34), vm.SplitCommand, tip: "Chia một file thành nhiều file"),
         ];
         AddOffice("Word sang PDF", AppIcons.Word, OfficeApp.Word);
         AddOffice("Excel sang PDF", AppIcons.Excel, OfficeApp.Excel);

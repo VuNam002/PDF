@@ -69,13 +69,16 @@ public interface IPdfDocument : IAsyncDisposable
     /// (chữ xoay, ký tự không font nào có).
     /// </summary>
     /// <param name="pixelWidth">Bề rộng cả trang, như <see cref="RenderAsync"/>.</param>
-    Task<PdfTextPreview?> PreviewTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, int pixelWidth);
+    Task<PdfTextPreview?> PreviewTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, int pixelWidth, PdfParagraphFormat? format = null);
 
     /// <summary>
-    /// Ghi chữ vừa gõ: sửa dòng, sửa cả đoạn (chữ tự dồn qua các dòng) hoặc thêm chữ mới, tuỳ <paramref name="place"/>. Đoạn dài thêm dòng
-    /// mà bên dưới hết chỗ thì cũng là <see cref="PdfTextStatus.Overflow"/>; nội dung bên dưới không bị đẩy xuống.
+    /// Ghi chữ vừa gõ: sửa dòng, sửa cả đoạn (chữ tự dồn qua các dòng) hoặc thêm chữ mới, tuỳ <paramref name="place"/>. Chữ tự xuống dòng ở lề
+    /// phải và đẩy nội dung bên dưới xuống. Trang hết chỗ thì là <see cref="PdfTextStatus.Overflow"/>; với <see cref="PdfTextFit.Wrap"/> thì phần cuối sang một trang mới.
     /// </summary>
-    Task<PdfTextResult> WriteTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit = PdfTextFit.Ask);
+    Task<PdfTextResult> WriteTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit = PdfTextFit.Ask, PdfParagraphFormat? format = null);
+
+    /// <summary>Căn lề, giãn dòng, thêm bớt dấu đầu dòng cho các đoạn có chữ nằm trong <paramref name="items"/>. Hết trang thì phần cuối sang trang mới. Tính là một bước hoàn tác.</summary>
+    Task<PdfRewriteResult> FormatParagraphsAsync(int pageIndex, IReadOnlyList<PdfPageItem> items, PdfParagraphFormat format);
 
     /// <summary>Thêm một dòng chữ mới, đầu đường chân chữ ở (<paramref name="x"/>, <paramref name="y"/>) tính như <see cref="PdfTextLine"/>.</summary>
     Task<PdfTextResult> AddTextAsync(int pageIndex, double x, double y, string text, PdfTextStyle style, PdfTextFit fit = PdfTextFit.Ask);

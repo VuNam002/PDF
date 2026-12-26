@@ -7,7 +7,7 @@ using PdfTricc.Features.Home.Services;
 namespace PdfTricc.Features.Editor.Pages;
 
 public sealed partial class EditorPageViewModel(
-    IAppNavigator appNavigator, IPdfEngine engine, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent) : BaseViewModel(appNavigator)
+    IAppNavigator appNavigator, IPdfEngine engine, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, AppTabs tabs, SettingsDialog settings) : BaseViewModel(appNavigator)
 {
     private static readonly double[] ZoomSteps = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
@@ -21,6 +21,7 @@ public sealed partial class EditorPageViewModel(
     [NotifyPropertyChangedFor(nameof(PageText))]
     [NotifyPropertyChangedFor(nameof(PageCountText))]
     [NotifyPropertyChangedFor(nameof(FileName))]
+    [NotifyPropertyChangedFor(nameof(FolderText))]
     [NotifyPropertyChangedFor(nameof(CanSelect))]
     private IPdfDocument? _document;
 
@@ -30,7 +31,11 @@ public sealed partial class EditorPageViewModel(
 
     /// <summary>Các trang đang chọn ở cột trái (chỉ số từ 0, tăng dần). Thao tác trang áp dụng cho các trang này.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RotateLeftCommand), nameof(RotateRightCommand), nameof(DeletePagesCommand), nameof(DuplicatePagesCommand), nameof(ExtractPagesCommand))]
     private IReadOnlyList<int> _selectedPages = [0];
+
+    /// <summary>Ở màn xếp trang, bấm ra ngoài thì không còn trang nào được chọn.</summary>
+    private bool HasSelectedPages => SelectedPages.Count > 0;
 
     partial void OnCurrentPageChanged(int value)
     {
@@ -70,7 +75,14 @@ public sealed partial class EditorPageViewModel(
 
     public bool HasNoDocument => Document is null;
 
-    public string FileName => Document is null ? string.Empty : Path.GetFileName(_savedPath ?? Document.Path);
+    /// <summary>Nơi file được lưu gần nhất, chưa lưu lần nào thì là file gốc.</summary>
+    public string? CurrentPath => _savedPath ?? Document?.Path;
+
+    public string FileName => Path.GetFileName(CurrentPath) ?? string.Empty;
+
+    /// <summary>Thư mục của file, viết tiếp sau <see cref="FileName"/> ở mép trên cửa sổ.</summary>
+    public string FolderText => Document is not { } document ? string.Empty
+        : File.Exists(_savedPath ?? document.Path) ? $"  –  {Path.GetDirectoryName(_savedPath ?? document.Path)}" : "  –  Chưa lưu";
 
     public string PageText => Document is null ? string.Empty : $"Trang {CurrentPage + 1} / {Document.Pages.Count}";
 
@@ -87,40 +99,25 @@ public sealed partial class EditorPageViewModel(
     public string ViewOnlyAction => Document is { CanEdit: false } ? "Nhập mật khẩu" : "Cho phép sửa";
 
     [RelayCommand]
-    private Task OpenAsync() => PickAndOpenAsync();
+    private Task OpenAsync() => IsBusy ? Task.CompletedTask : tabs.PickAndOpenAsync();
 
-    /// <summary>true là đã mở một file khác.</summary>
-    public async Task<bool> PickAndOpenAsync()
-    {
-        var before = Document;
-        if (!IsBusy && await CommitTextAsync() && await PdfOpener.PickAsync() is { } path)
-        {
-            await OpenFileAsync(path);
-        }
-
-        return Document is not null && !ReferenceEquals(Document, before);
-    }
+    public Task OpenDroppedAsync(IReadOnlyList<string> paths) => tabs.OpenFilesAsync(paths);
 
     /// <summary>File mới có một trang trắng; chỉ thành file trên đĩa khi người dùng lưu.</summary>
-    public async Task NewFileAsync()
+    public Task NewFileAsync() => RunBusyAsync(async () =>
     {
-        if (!IsBusy && await CommitTextAsync())
+        var folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        var path = PdfExporter.FreePath(folder, "Tài liệu mới", ".pdf");
+        for (var i = 2; tabs.Find(path) is not null; i++) // file mới ở tab khác chưa có trên đĩa
         {
-            await RunBusyAsync(async () =>
-            {
-                var path = PdfExporter.FreePath(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Tài liệu mới", ".pdf");
-                await ShowAsync(await engine.CreateAsync(path), page: 0);
-            }, "Không tạo được file mới");
+            path = PdfExporter.FreePath(folder, $"Tài liệu mới {i}", ".pdf");
         }
-    }
 
-    public async Task OpenFileAsync(string path)
-    {
-        if (await CommitTextAsync())
-        {
-            await RunBusyAsync(() => OpenCoreAsync(path), "Không mở được file");
-        }
-    }
+        await ShowAsync(await engine.CreateAsync(path), page: 0);
+    }, "Không tạo được file mới");
+
+    /// <summary>Chỉ gọi khi vừa tạo; muốn mở thêm file thì qua <see cref="AppTabs"/>.</summary>
+    public Task OpenFileAsync(string path) => RunBusyAsync(() => OpenCoreAsync(path), "Không mở được file");
 
     private async Task OpenCoreAsync(string path)
     {
@@ -142,7 +139,7 @@ public sealed partial class EditorPageViewModel(
             return;
         }
 
-        await AppNavigator.NavigateAsync(RouteNames.Editor); // có thể đang mở từ trang chủ
+        tabs.Show(this);
         await recovery.ClearAsync();
         var old = Document;
         _savedPath = null;
@@ -298,23 +295,23 @@ public sealed partial class EditorPageViewModel(
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectedPages))]
     private Task RotateLeftAsync() => RotateAsync(-1);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectedPages))]
     private Task RotateRightAsync() => RotateAsync(1);
 
     private Task RotateAsync(int quarterTurns)
     {
         var pages = SelectedPages;
-        return CanEdit ? EditAsync(d => d.RotatePagesAsync(pages, quarterTurns), "Không xoay được trang", pages) : Task.CompletedTask;
+        return CanEdit && HasSelectedPages ? EditAsync(d => d.RotatePagesAsync(pages, quarterTurns), "Không xoay được trang", pages) : Task.CompletedTask;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectedPages))]
     private async Task DeletePagesAsync()
     {
         var pages = SelectedPages;
-        if (!CanEdit || IsBusy || !await CommitTextAsync() || Document is not { } document)
+        if (pages.Count == 0 || !CanEdit || IsBusy || !await CommitTextAsync() || Document is not { } document)
         {
             return;
         }
@@ -343,45 +340,6 @@ public sealed partial class EditorPageViewModel(
             ? Task.CompletedTask // thả lại chỗ cũ
             : EditAsync(d => d.MovePagesAsync(pages, position), "Không chuyển được trang", [.. Enumerable.Range(first, pages.Count)]);
     }
-
-    [RelayCommand]
-    private async Task MergeAsync()
-    {
-        if (CanEdit && !IsBusy && await CommitTextAsync() && await PdfOpener.PickAsync(PdfOpener.Options("Chọn file có trang cần ghép", ".pdf")) is { } path)
-        {
-            await MergeFileAsync(path);
-        }
-    }
-
-    public Task MergeFileAsync(string path) => RunBusyAsync(async () =>
-    {
-        if (Document is not { } document || await opener.OpenForCopyAsync(path) is not { } source)
-        {
-            return;
-        }
-
-        await using (source)
-        {
-            if (await MergePagesDialog.ShowAsync(source, document.Pages.Count, CurrentPage) is not var (pages, position))
-            {
-                return;
-            }
-
-            // So khổ giấy không kể hướng: A4 ngang và A4 dọc là cùng khổ.
-            static (int, int) Paper(PdfPageSize s) => ((int)Math.Round(Math.Min(s.Width, s.Height) / 5), (int)Math.Round(Math.Max(s.Width, s.Height) / 5));
-            var known = document.Pages.Select(Paper).ToHashSet();
-            var differs = pages.Any(i => !known.Contains(Paper(source.Pages[i])));
-            await EditCoreAsync(d => d.InsertPagesAsync(source, pages, position), [.. Enumerable.Range(position, pages.Count)]);
-            if (differs)
-            {
-                Toast.Warning($"Đã ghép {pages.Count} trang", "Có trang ghép khác khổ giấy với file này. Khổ gốc được giữ nguyên.");
-            }
-            else
-            {
-                Toast.Success($"Đã ghép {pages.Count} trang");
-            }
-        }
-    }, "Không ghép được trang");
 
     /// <summary>Lưu vào chỗ đã lưu lần trước. Lần đầu thì hỏi: lưu thành file mới (mặc định), hay thay file gốc (BR01).</summary>
     [RelayCommand]
@@ -451,6 +409,12 @@ public sealed partial class EditorPageViewModel(
             }
 
             suggested = path;
+            if (tabs.Find(path, except: this) is not null)
+            {
+                Toast.Warning("Chọn tên khác", $"“{Path.GetFileName(path)}” đang mở ở tab khác.");
+                continue;
+            }
+
             if (IsOriginal(path) && File.Exists(path) && !await AppNavigator.ConfirmAsync("Ghi đè file gốc", "Thay thế file gốc? Bạn sẽ không lấy lại được bản cũ.", "Thay thế", "Chọn tên khác", destructive: true))
             {
                 continue;
@@ -480,6 +444,7 @@ public sealed partial class EditorPageViewModel(
             await recovery.ClearAsync();
             recent.Add(path);
             OnPropertyChanged(nameof(FileName));
+            OnPropertyChanged(nameof(FolderText));
             NotifyEdited();
             Toast.Show(ToastKind.Success, "Đã lưu", Path.GetFileName(path), 8000, "Mở thư mục", () => PdfExporter.ShowInFolder(path));
             return true;
@@ -514,34 +479,28 @@ public sealed partial class EditorPageViewModel(
         }, "Không in được");
     }
 
-    /// <summary>Lần chạy trước tắt đột ngột khi đang sửa thì hỏi có mở lại không (F15).</summary>
-    public Task RecoverAsync() => RunBusyAsync(async () =>
+    /// <summary>Hỏi có mở lại một bản sao lưu không. false là để sau: ngừng hỏi, giữ nguyên các bản còn lại.</summary>
+    public async Task<bool> RecoverAsync(RecoveryStore.Entry entry)
     {
-        var leftovers = recovery.FindLeftovers();
-        while (leftovers.Count > 0)
+        var answered = false;
+        await RunBusyAsync(async () =>
         {
-            var entry = leftovers[0];
             var answer = await AppNavigator.ChooseAsync("Khôi phục file đang sửa?",
                 $"Lần trước phần mềm bị tắt khi “{Path.GetFileName(entry.OriginalPath)}” chưa được lưu. Bản sửa lúc {entry.Time:HH:mm dd/MM/yyyy} vẫn còn.", "Khôi phục", "Bỏ bản này", "Để sau");
             if (answer == false)
             {
                 RecoveryStore.Delete(entry);
-                leftovers.RemoveAt(0);
-                continue;
+                answered = true;
             }
-
-            if (answer == true && await OpenBackupAsync(entry) is { } document)
+            else if (answer == true && await OpenBackupAsync(entry) is { } document)
             {
                 await ShowAsync(document, page: 0);
                 await recovery.AdoptAsync(entry);
-                leftovers.RemoveAt(0);
+                answered = true;
             }
-
-            break;
-        }
-
-        leftovers.ForEach(RecoveryStore.Release); // lần mở sau hỏi tiếp
-    }, "Không khôi phục được");
+        }, "Không khôi phục được");
+        return answered;
+    }
 
     // File gốc có mật khẩu thì bản sao lưu cũng có. Đã sửa được tức là khi đó dùng đủ quyền, nên phải mở lại bằng đúng quyền đó.
     private async Task<IPdfDocument?> OpenBackupAsync(RecoveryStore.Entry entry)
@@ -617,13 +576,11 @@ public sealed partial class EditorPageViewModel(
 
         var close = false;
         await RunBusyAsync(async () => close = await ConfirmDiscardAsync(), "Không lưu được");
-        if (close)
-        {
-            await recovery.ClearAsync();
-        }
-
         return close;
     }
+
+    /// <summary>Người dùng đã trả lời xong, cửa sổ sắp đóng: không cần bản sao lưu nữa.</summary>
+    public Task ForgetBackupAsync() => recovery.ClearAsync();
 
     private void NotifyEdited()
     {

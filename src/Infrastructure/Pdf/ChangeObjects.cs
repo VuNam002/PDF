@@ -8,8 +8,8 @@ internal sealed class ChangeObjects : PdfiumEdit
     private readonly IntPtr _page;
     private readonly List<(IntPtr Object, int Index)> _removed;
     private readonly List<IntPtr> _added;
-    private readonly List<(IntPtr Object, Matrix Before, Matrix After)> _moved;
-    private readonly Matrix? _clip; // phép dời áp cho cả khung cắt của các đối tượng dời chỗ
+    private readonly List<(IntPtr Object, Matrix Before, Matrix After, Matrix? Clip)> _moved; // Clip: phép dời áp cho cả khung cắt
+    private readonly List<(int Index, RectF Before, RectF After)> _links = []; // liên kết nằm trên chữ bị đẩy đi
     private readonly int _at;
     private bool _applied;
 
@@ -18,8 +18,7 @@ internal sealed class ChangeObjects : PdfiumEdit
         _page = page;
         _removed = removed;
         _added = added;
-        _moved = moved;
-        _clip = clip;
+        _moved = [.. moved.Select(m => (m.Item1, m.Item2, m.Item3, clip))];
         _at = removed.Count > 0 ? _removed.Min(r => r.Index) : FPDFPage_CountObjects(page);
     }
 
@@ -28,7 +27,8 @@ internal sealed class ChangeObjects : PdfiumEdit
 
     public IReadOnlyList<IntPtr> Added => _added;
 
-    public static ChangeObjects ForText(IntPtr document, IntPtr page, EmbeddedFonts fonts, TextRow? row, TextPlan plan)
+    /// <param name="pushed">Như <see cref="TextPlan.Pushed"/>, nhưng là đối tượng của chính trang này.</param>
+    public static ChangeObjects ForText(IntPtr document, IntPtr page, EmbeddedFonts fonts, TextRow? row, TextPlan plan, IReadOnlyList<(IntPtr Object, Matrix By)> pushed)
     {
         var added = new List<IntPtr>();
         if (plan.Cover is { } cover)
@@ -72,7 +72,14 @@ internal sealed class ChangeObjects : PdfiumEdit
             var after = run.Matrix with { E = (float)(run.Matrix.E + m.Shift * run.Direction.X), F = (float)(run.Matrix.F + m.Shift * run.Direction.Y) };
             return (run.Object, run.Matrix, after);
         });
-        return new ChangeObjects(page, [.. plan.Removed.Select(i => (row!.Runs[i].Object, row.Runs[i].Index)).OrderBy(r => r.Index)], added, [.. moved]);
+        var edit = new ChangeObjects(page, [.. plan.Removed.Select(i => (row!.Runs[i].Object, row.Runs[i].Index)).OrderBy(r => r.Index)], added, [.. moved]);
+        edit._moved.AddRange(pushed.Select(p =>
+        {
+            FPDFPageObj_GetMatrix(p.Object, out var before);
+            return (p.Object, before, before.Then(p.By), (Matrix?)p.By);
+        }));
+        edit.FindLinks(pushed);
+        return edit;
     }
 
     public override void Apply(IntPtr document)
@@ -94,13 +101,14 @@ internal sealed class ChangeObjects : PdfiumEdit
             FPDFPage_InsertObjectAtIndex(_page, _added[i], (nuint)(_at + i));
         }
 
-        foreach (var (obj, _, after) in _moved)
+        foreach (var (obj, _, after, clip) in _moved)
         {
             var matrix = after;
             FPDFPageObj_SetMatrix(obj, ref matrix);
-            MoveClip(obj, _clip);
+            MoveClip(obj, clip);
         }
 
+        _links.ForEach(l => Place(l.Index, l.After));
         _applied = true;
     }
 
@@ -123,11 +131,11 @@ internal sealed class ChangeObjects : PdfiumEdit
             FPDFPage_InsertObjectAtIndex(_page, obj, (nuint)index);
         }
 
-        foreach (var (obj, before, _) in _moved)
+        foreach (var (obj, before, _, clip) in _moved)
         {
             var matrix = before;
             FPDFPageObj_SetMatrix(obj, ref matrix);
-            MoveClip(obj, _clip?.Invert());
+            MoveClip(obj, clip?.Invert());
         }
 
         // PDFium không ghi lại hình về đúng chỗ lúc mở file, dù nội dung trong file đang là chỗ mới: gỡ ra rồi đặt lại thì mới ghi.
@@ -138,7 +146,36 @@ internal sealed class ChangeObjects : PdfiumEdit
             FPDFPage_InsertObjectAtIndex(_page, obj, (nuint)index);
         }
 
+        _links.ForEach(l => Place(l.Index, l.Before));
         _applied = false;
+    }
+
+    private void FindLinks(IReadOnlyList<(IntPtr Object, Matrix By)> pushed)
+    {
+        for (var i = 0; pushed.Count > 0 && i < FPDFPage_GetAnnotCount(_page); i++)
+        {
+            var annotation = FPDFPage_GetAnnot(_page, i);
+            if (FPDFAnnot_GetSubtype(annotation) == AnnotationLink && FPDFAnnot_GetRect(annotation, out var area) != 0)
+            {
+                var (x, y) = ((area.Left + area.Right) / 2, (area.Top + area.Bottom) / 2);
+                var by = pushed.Where(p => FPDFPageObj_GetType(p.Object) == ObjectText && FPDFPageObj_GetBounds(p.Object, out var left, out var bottom, out var right, out var top) != 0
+                    && left <= area.Right && right >= area.Left && y >= bottom - 3 && y <= top + 3).Select(p => (Matrix?)p.By).FirstOrDefault();
+                if (by is { } m)
+                {
+                    var (dx, dy) = ((float)(m.Map(x, y).X - x), (float)(m.Map(x, y).Y - y));
+                    _links.Add((i, area, new RectF(area.Left + dx, area.Top + dy, area.Right + dx, area.Bottom + dy)));
+                }
+            }
+
+            FPDFPage_CloseAnnot(annotation);
+        }
+    }
+
+    private void Place(int link, RectF area)
+    {
+        var annotation = FPDFPage_GetAnnot(_page, link);
+        FPDFAnnot_SetRect(annotation, ref area);
+        FPDFPage_CloseAnnot(annotation);
     }
 
     public override void Dispose()

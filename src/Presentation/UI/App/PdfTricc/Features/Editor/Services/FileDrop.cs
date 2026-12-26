@@ -1,6 +1,6 @@
 namespace PdfTricc.Features.Editor.Services;
 
-/// <summary>Kéo một file từ Windows thả vào phần mềm.</summary>
+/// <summary>Kéo file từ Windows thả vào phần mềm.</summary>
 internal static class FileDrop
 {
     public static void Accept(DragEventArgs e)
@@ -17,7 +17,7 @@ internal static class FileDrop
 #endif
     }
 
-    public static async Task OpenAsync(DropEventArgs e, Func<string, Task> open)
+    public static async Task OpenAsync(DropEventArgs e, Func<IReadOnlyList<string>, Task> open)
     {
 #if WINDOWS
         try
@@ -30,9 +30,9 @@ internal static class FileDrop
 
             args.Handled = true;
             var items = await args.DataView.GetStorageItemsAsync();
-            if (items.FirstOrDefault() is { } item)
+            if (items.Count > 0)
             {
-                await open(item.Path);
+                await open([.. items.Select(i => i.Path)]);
             }
         }
         catch (Exception ex)

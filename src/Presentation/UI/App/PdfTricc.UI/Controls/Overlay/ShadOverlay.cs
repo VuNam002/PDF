@@ -73,6 +73,15 @@ public static class ShadOverlay
     private const double SheetSize = 380;
     private const double Margin = 8;
 
+    private static int _blocking;
+    private static int _dialogs;
+
+    /// <summary>Đang có hộp thoại hoặc danh sách chặn phần bên dưới: phím tắt cũng không được tác động xuống dưới.</summary>
+    public static bool IsBlocking => _blocking > 0;
+
+    /// <summary>Đang có hộp thoại (nền tối), không kể danh sách và menu.</summary>
+    public static bool HasDialog => _dialogs > 0;
+
     public static Page? CurrentPage()
     {
         var page = Application.Current?.Windows.FirstOrDefault()?.Page;
@@ -134,6 +143,14 @@ public static class ShadOverlay
 
         if (options.BlockInput)
         {
+            _blocking++;
+            handle.Closed += (_, _) => _blocking--;
+            if (options.Backdrop)
+            {
+                _dialogs++;
+                handle.Closed += (_, _) => _dialogs--;
+            }
+
             var backdrop = new BoxView
             {
                 Color = options.Backdrop ? Color.FromRgba(0, 0, 0, 0.5) : Color.FromRgba(0, 0, 0, 0.01)

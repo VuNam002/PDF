@@ -1,6 +1,7 @@
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
 using PdfTricc.Application.Common.Interfaces;
+using PdfTricc.UI.Controls;
 using PdfTricc.UI.Themes;
 
 namespace PdfTricc.Features.Editor.Views;
@@ -10,13 +11,11 @@ public readonly record struct PagePoint(int Page, double X, double Y);
 
 /// <summary>
 /// Các trang PDF xếp dọc, cuộn liên tục. Chỉ tạo và vẽ những trang đang ở gần vùng nhìn thấy nên file 500 trang vẫn nhẹ.
-/// Dùng cho cả vùng xem chính và cột ảnh thu nhỏ (<see cref="IsThumbnails"/>).
+/// Dùng cho vùng xem chính, cột ảnh thu nhỏ (<see cref="IsThumbnails"/>) và lưới xếp trang (<see cref="CellWidth"/>).
 /// </summary>
 public sealed class PdfPagesView : ContentView
 {
     private const double UnitsPerPoint = 96.0 / 72.0;
-    private const double ThumbnailWidth = 92;
-    private const double ThumbnailMaxHeight = 150;
 
     public static readonly BindableProperty DocumentProperty = BindableProperty.Create(
         nameof(Document), typeof(IPdfDocument), typeof(PdfPagesView), propertyChanged: (b, _, _) => ((PdfPagesView)b).OnDocumentChanged());
@@ -56,23 +55,30 @@ public sealed class PdfPagesView : ContentView
     private double _pendingX;
     private double _pinnedY = double.NaN;
     private bool _updatingFromScroll;
-    private int? _dragPage; // trang đang giữ chuột ở vùng xem chính
-    private int _shownRow; // hàng đang hiện khi xem từng trang
+    private int? _dragPage; 
+    private int _shownRow; 
     private long _turnedAt;
-    private (Point From, double X, double Y)? _pan; // đang kéo trang bằng tay kéo
+    private (Point From, double X, double Y)? _pan; 
     private IDispatcherTimer? _autoTimer;
     private long _autoAt;
     private double _autoRest;
 
     // Bấm và kéo ở cột ảnh thu nhỏ
     private const double DragThreshold = 6;
-    private readonly BoxView _dropLine = new() { Color = ShadcnColors.Primary, InputTransparent = true };
     private int? _pressedPage;
     private Point _pressedAt;
-    private int _anchorPage; // đầu của khoảng chọn khi giữ Shift
+    private int _anchorPage; 
     private bool _selectOnRelease;
+    private double _dragX;
     private double _dragViewportY;
-    private IDispatcherTimer? _dragTimer; // khác null là đang kéo
+    private int? _hoveredGap;
+    private IDispatcherTimer? _dragTimer; 
+    private double[] _dragRows = [];
+    private int[]? _order; // đang kéo: trang nào nằm ở ô nào
+    private int _dropAt; // số trang không kéo nằm trước chỗ thả
+    private bool _dropping;
+    private View? _ghost;
+    private Rect _ghostFrom;
 
     public PdfPagesView()
     {
@@ -80,10 +86,10 @@ public sealed class PdfPagesView : ContentView
         _scroll.Scrolled += (_, _) => OnScrolled();
         _scroll.SizeChanged += (_, _) => Arrange(keepPosition: true);
         _canvas.SizeChanged += (_, _) => Dispatcher.Dispatch(ApplyPendingScroll);
-        _canvas.BackgroundColor = Colors.Transparent; // để nhận chuột cả ở khoảng trống giữa các trang
+        _canvas.BackgroundColor = Colors.Transparent; 
         Content = _scroll;
         Unloaded += (_, _) => AutoScroll = 0;
-        Loaded += (_, _) => GoToPage(CurrentPage); // quay lại từ màn khác thì về đúng trang đang xem
+        Loaded += (_, _) => GoToPage(CurrentPage); 
 #if WINDOWS
         _canvas.HandlerChanged += (_, _) =>
         {
@@ -96,7 +102,7 @@ public sealed class PdfPagesView : ContentView
                 }
                 else
                 {
-                    element.BringIntoViewRequested += (_, e) => e.Handled = true; // ô gõ nhận con trỏ không được làm trang tự cuộn
+                    element.BringIntoViewRequested += (_, e) => e.Handled = true; 
                     ApplyCursor();
                     element.PointerMoved += (_, e) =>
                     {
@@ -138,7 +144,7 @@ public sealed class PdfPagesView : ContentView
                             _dragPage = at?.Page;
                             if (at is not null)
                             {
-                                element.CapturePointer(e.Pointer); // kéo ra ngoài trang vẫn theo được
+                                element.CapturePointer(e.Pointer); 
                             }
 
                             PagePressed?.Invoke(this, at);
@@ -251,7 +257,7 @@ public sealed class PdfPagesView : ContentView
         set => SetValue(SelectedPagesProperty, value);
     }
 
-    /// <summary>Cho kéo ảnh thu nhỏ để đổi thứ tự (chỉ khi xếp một cột).</summary>
+    /// <summary>Cho kéo ảnh thu nhỏ để đổi thứ tự.</summary>
     public bool CanReorder
     {
         get => (bool)GetValue(CanReorderProperty);
@@ -289,13 +295,33 @@ public sealed class PdfPagesView : ContentView
     private bool IsPaged => !IsContinuous && !IsThumbnails;
 
     /// <summary>Số trang trên một hàng.</summary>
-    public int Columns { get; set; } = 1;
+    private int Columns { get; set; } = 1;
 
-    /// <summary>Bấm là chọn thêm hoặc bỏ chọn, không cần giữ Ctrl.</summary>
-    public bool ToggleOnClick { get; set; }
+    /// <summary>Bề ngang của ảnh thu nhỏ.</summary>
+    public double ThumbnailWidth { get; set; } = 92;
+
+    /// <summary>Khác 0 thì ảnh thu nhỏ xếp thành lưới, mỗi ô rộng ít nhất chừng này, vừa bao nhiêu ô thì xếp bấy nhiêu.</summary>
+    public double CellWidth { get; set; }
+
+    private bool IsGrid => IsThumbnails && CellWidth > 0;
+
+    /// <summary>Các trang đang được tạo hình, tức là ở gần vùng nhìn thấy.</summary>
+    public IReadOnlyCollection<int> VisiblePages => _slots.Keys;
+
+    /// <summary>Lưới xếp trang: <see cref="VisiblePages"/> vừa đổi.</summary>
+    public event EventHandler? VisiblePagesChanged;
+
+    /// <summary>Lưới xếp trang: chuột vào khe trước trang ở vị trí này (bằng số trang là cuối file); null là ra khỏi khe.</summary>
+    public event EventHandler<int?>? GapHovered;
+
+    /// <summary>Lưới xếp trang: bấm vào khe.</summary>
+    public event EventHandler<int>? GapPressed;
 
     /// <summary>Thả các trang đang chọn vào trước trang ở vị trí này (bằng số trang là cuối file).</summary>
-    public event EventHandler<int>? MoveRequested;
+    public Func<int, Task>? MovePages { get; set; }
+
+    /// <summary>Đang kéo trang: các trang hiện theo thứ tự xem trước, chưa phải thứ tự của file.</summary>
+    public bool IsReordering => _order is not null;
 
     /// <summary>Phóng cho trang đang xem rộng vừa vùng xem, hoặc thấy trọn cả trang.</summary>
     public void FitTo(bool wholePage)
@@ -399,10 +425,11 @@ public sealed class PdfPagesView : ContentView
         new(page, (at.X - _rects[page].X) / PixelsPerPoint, (at.Y - _rects[page].Y) / PixelsPerPoint);
 #endif
 
-    private const double PageGap = 12; // giữa hai trang cạnh nhau
-    private const double Hidden = 1_000_000; // xem từng trang: các trang khác nằm hẳn ra ngoài vùng xem
+    private const double PageGap = 12; 
+    private const double RowEnd = 36; 
+    private const double Hidden = 1_000_000; 
 
-    private double Gap => IsThumbnails ? 34 : 16; // cột ảnh nhỏ chừa chỗ cho số trang
+    private double Gap => IsThumbnails ? 34 : 16; 
 
 #if WINDOWS
     private void OnWheel(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
@@ -437,7 +464,7 @@ public sealed class PdfPagesView : ContentView
         CurrentPage = page;
         if (step < 0)
         {
-            ScrollTo(_pendingX, _canvas.HeightRequest); // lùi thì vào từ cuối trang trước
+            ScrollTo(_pendingX, _canvas.HeightRequest); 
         }
     }
 
@@ -446,7 +473,6 @@ public sealed class PdfPagesView : ContentView
 #if WINDOWS
         if (_canvas.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement element)
         {
-            // WinUI chỉ cho lớp con đặt con trỏ chuột.
             typeof(Microsoft.UI.Xaml.UIElement).GetProperty("ProtectedCursor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?
                 .SetValue(element, IsPanning ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand) : null);
         }
@@ -517,7 +543,12 @@ public sealed class PdfPagesView : ContentView
                 Press(At(e), e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Control), e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Shift));
             }
         };
-        element.PointerMoved += (_, e) => Drag(At(e));
+        element.PointerMoved += (_, e) =>
+        {
+            Drag(At(e));
+            HoverGap(_pressedPage is null ? GapAt(At(e)) : null);
+        };
+        element.PointerExited += (_, _) => HoverGap(null);
         element.PointerReleased += (_, e) =>
         {
             Release();
@@ -529,10 +560,22 @@ public sealed class PdfPagesView : ContentView
 
     private void Press(Point at, bool ctrl, bool shift)
     {
-        EndDrag();
-        var page = _slots.Keys.Where(i => _rects[i].Contains(at)).Select(i => (int?)i).FirstOrDefault();
-        if (page is not { } index)
+        if (_dropping)
         {
+            return;
+        }
+
+        EndDrag();
+        RemoveGhost();
+        if (PageOn(at) is not { } index)
+        {
+            // Bấm ra ngoài là bỏ chọn; cột ảnh thu nhỏ thì vẫn giữ trang đang xem.
+            SelectedPages = IsGrid || _rects.Length == 0 ? [] : [Math.Min(CurrentPage, _rects.Length - 1)];
+            if (GapAt(at) is { } gap)
+            {
+                GapPressed?.Invoke(this, gap);
+            }
+
             return;
         }
 
@@ -542,16 +585,16 @@ public sealed class PdfPagesView : ContentView
         {
             var from = Math.Min(_anchorPage, _rects.Length - 1);
             var range = Enumerable.Range(Math.Min(from, index), Math.Abs(from - index) + 1);
-            Select(ToggleOnClick ? range.Union(SelectedPages) : range, index);
+            Select(range, index);
             return;
         }
 
         _anchorPage = index;
-        if (ctrl || ToggleOnClick)
+        if (ctrl)
         {
             var rest = SelectedPages.Where(i => i != index).ToList();
             var chosen = SelectedPages.Contains(index) ? rest : rest.Append(index);
-            if (ToggleOnClick || chosen.Any())
+            if (chosen.Any())
             {
                 Select(chosen, index);
             }
@@ -570,10 +613,7 @@ public sealed class PdfPagesView : ContentView
     private void Select(IEnumerable<int> pages, int clicked)
     {
         SelectedPages = [.. pages.Order()];
-        if (!ToggleOnClick)
-        {
-            CurrentPage = SelectedPages.Contains(clicked) ? clicked : SelectedPages[^1];
-        }
+        CurrentPage = SelectedPages.Contains(clicked) ? clicked : SelectedPages[^1];
     }
 
     private void Drag(Point at)
@@ -585,7 +625,7 @@ public sealed class PdfPagesView : ContentView
 
         if (_dragTimer is null)
         {
-            if (at.Distance(_pressedAt) < DragThreshold || !SelectedPages.Contains(page))
+            if (at.Distance(_pressedAt) < DragThreshold || !SelectedPages.Contains(page) || SelectedPages.Count == _rects.Length)
             {
                 return;
             }
@@ -594,11 +634,96 @@ public sealed class PdfPagesView : ContentView
             _dragTimer.Interval = TimeSpan.FromMilliseconds(30);
             _dragTimer.Tick += (_, _) => ScrollWhileDragging();
             _dragTimer.Start();
-            _canvas.Children.Add(_dropLine);
+            _dragRows = _rowBottoms;
+            _dropAt = -1;
+            Lift(page);
         }
 
+        _dragX = at.X;
         _dragViewportY = at.Y - _scroll.ScrollY;
-        PlaceDropLine();
+        Follow();
+    }
+
+    /// <summary>Nhấc trang lên: một bản của trang đi theo chuột, kéo nhiều trang thì thành chồng và có ghi số trang.</summary>
+    private void Lift(int page)
+    {
+        var rect = _rects[page];
+        var ghost = new Grid { InputTransparent = true, ZIndex = 5 };
+        for (var under = Math.Min(SelectedPages.Count, 3) - 1; under > 0; under--)
+        {
+            ghost.Children.Add(Sheet(null, under * 5));
+        }
+
+        var top = Sheet(_slots.TryGetValue(page, out var slot) ? slot.Image.Source : null, 0);
+        top.Shadow = new Shadow { Brush = new SolidColorBrush(Colors.Black), Opacity = 0.3f, Radius = 18, Offset = new Point(0, 8) };
+        ghost.Children.Add(top);
+        if (SelectedPages.Count > 1)
+        {
+            ghost.Children.Add(new Border
+            {
+                BackgroundColor = ShadcnColors.Primary,
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = 12 },
+                Padding = new Thickness(8, 0),
+                HeightRequest = 24,
+                Margin = new Thickness(0, 6, 6, 0),
+                HorizontalOptions = LayoutOptions.End,
+                VerticalOptions = LayoutOptions.Start,
+                Content = new Label { Text = $"{SelectedPages.Count} trang", FontSize = 12, FontFamily = ShadTheme.FontSemibold, TextColor = Colors.White, VerticalOptions = LayoutOptions.Center },
+            });
+        }
+
+        _ghost = ghost;
+        _ghostFrom = rect;
+        AbsoluteLayout.SetLayoutBounds(ghost, rect);
+        _canvas.Children.Add(ghost);
+        Motion.Lift(ghost);
+        HighlightAll();
+
+        static Border Sheet(ImageSource? picture, double shift)
+        {
+            var sheet = new Border { BackgroundColor = Colors.White, StrokeShape = new Rectangle(), StrokeThickness = 2, Padding = 0, TranslationX = shift, TranslationY = shift, Content = new Image { Aspect = Aspect.Fill, Source = picture } };
+            sheet.SetTokenBrush(Border.StrokeProperty, ShadToken.Primary);
+            return sheet;
+        }
+    }
+
+    /// <summary>Trang đang cầm đi theo chuột; các trang khác dạt ra để thấy trước thứ tự mới.</summary>
+    private void Follow()
+    {
+        if (_ghost is null || _pressedPage is not { } page)
+        {
+            return;
+        }
+
+        (_ghost.TranslationX, _ghost.TranslationY) = (_dragX - _pressedAt.X, _scroll.ScrollY + _dragViewportY - _pressedAt.Y);
+
+        // Tìm ô theo cách xếp lúc chưa kéo: các trang đang dạt không làm chỗ thả nhảy qua lại.
+        var column = Math.Clamp((int)(_dragX / (_canvas.WidthRequest / Columns)), 0, Columns - 1);
+        var cell = Math.Min(PageAt(_scroll.ScrollY + _dragViewportY, _dragRows) + column, _rects.Length - 1);
+        var held = SelectedPages;
+        var rest = Enumerable.Range(0, _rects.Length).Except(held).ToList();
+        var at = _dropAt < 0 ? rest.Count(i => i < page) : _dropAt;
+        at = Math.Clamp(cell < at ? cell : cell >= at + held.Count ? cell - held.Count + 1 : at, 0, rest.Count);
+        if (at != _dropAt)
+        {
+            _dropAt = at;
+            Reflow([.. rest.Take(at), .. held, .. rest.Skip(at)]);
+        }
+    }
+
+    /// <summary>Trượt các trang tới chỗ của chúng theo thứ tự này; null là thứ tự thật của file.</summary>
+    private void Reflow(int[]? order)
+    {
+        _order = order;
+        ArrangeRows(out var height);
+        _canvas.HeightRequest = order is null ? height : Math.Max(_canvas.HeightRequest, height);
+        foreach (var (index, slot) in _slots)
+        {
+            Place(slot, index, animate: true);
+        }
+
+        UpdateSlots();
     }
 
     // Kéo tới sát mép trên hoặc dưới thì cột tự cuộn.
@@ -610,51 +735,193 @@ public sealed class PdfPagesView : ContentView
         if (Math.Abs(target - _scroll.ScrollY) >= 1)
         {
             _scroll.ScrollToAsync(0, target, false).FireAndForget();
-            PlaceDropLine();
+            Follow();
         }
     }
 
-    private int DropPosition() => _rects.Count(r => r.Center.Y < _scroll.ScrollY + _dragViewportY);
+    private int? PageOn(Point at) => _slots.Keys.Where(i => _rects[i].Contains(at)).Select(i => (int?)i).FirstOrDefault();
 
-    private void PlaceDropLine()
+    // Khe nằm giữa hai trang cùng hàng; cuối mỗi hàng và trước trang đầu cũng có một khe hẹp.
+    private int? GapAt(Point at)
     {
-        var position = DropPosition();
-        var y = position < _rects.Length ? _rects[position].Top - 7 : _rects[^1].Bottom + Gap - 8;
-        AbsoluteLayout.SetLayoutBounds(_dropLine, new Rect((_canvas.WidthRequest - ThumbnailWidth) / 2 - 8, y, ThumbnailWidth + 16, 3));
+        if (!IsGrid || _rects.Length == 0)
+        {
+            return null;
+        }
+
+        var first = PageAt(at.Y);
+        var last = Math.Min(first + Columns, _rects.Length) - 1;
+        if (at.Y < _rects[first].Top || at.Y > _rowBottoms[first / Columns] || at.X < _rects[first].Left - (first == 0 ? RowEnd : 0) || at.X > _rects[last].Right + RowEnd || PageOn(at) is not null)
+        {
+            return null;
+        }
+
+        return first + _rects.Skip(first).Take(last - first + 1).Count(r => r.Center.X < at.X);
+    }
+
+    private void HoverGap(int? gap)
+    {
+        if (gap != _hoveredGap)
+        {
+            _hoveredGap = gap;
+            GapHovered?.Invoke(this, gap);
+        }
+    }
+
+    /// <summary>Khung của khe trước trang <paramref name="position"/>, rộng <paramref name="width"/>. Khe ở chỗ xuống hàng thì vẽ ở cuối hàng trên.</summary>
+    private Rect GapRect(int position, double width)
+    {
+        var before = Math.Max(0, position - 1);
+        var (page, row) = (_rects[before], before / Columns);
+        var x = position == 0 ? page.Left - RowEnd / 2
+            : position < _rects.Length && position % Columns != 0 ? (page.Right + _rects[position].Left) / 2
+            : page.Right + RowEnd / 2;
+        return new Rect(x - width / 2, page.Top, width, _rowBottoms[row] - page.Top);
+    }
+
+    /// <summary>Đặt một dấu vào khe trước trang <paramref name="position"/>.</summary>
+    public void PlaceInGap(View view, int position, double width)
+    {
+        if (_rects.Length == 0 || position > _rects.Length)
+        {
+            RemoveOverlay(view);
+            return;
+        }
+
+        AbsoluteLayout.SetLayoutBounds(view, GapRect(position, width));
+        if (!_canvas.Children.Contains(view))
+        {
+            _canvas.Children.Add(view);
+        }
     }
 
     private void Release()
     {
         var page = _pressedPage;
-        var select = _selectOnRelease;
-        int? position = _dragTimer is null ? null : DropPosition();
-        EndDrag();
-        if (position is { } target)
+        if (_dragTimer is null || _order is not { } order || page is null)
         {
-            MoveRequested?.Invoke(this, target);
+            var select = _selectOnRelease;
+            EndDrag();
+            if (select && page is { } index)
+            {
+                Select([index], index);
+            }
+
+            return;
         }
-        else if (select && page is { } index)
+
+        if (order.Select((p, i) => p == i).All(same => same))
         {
-            Select([index], index);
+            EndDrag(); // thả lại chỗ cũ
+            return;
+        }
+
+        var after = _dropAt + SelectedPages.Count;
+        StopDrag();
+        LandAsync(_rects[page.Value]).FireAndForget();
+        DropAsync(after < order.Length ? order[after] : order.Length).FireAndForget();
+    }
+
+    // Giữ nguyên các trang ở chỗ mới trong lúc file được sửa, để không giật về chỗ cũ rồi mới nhảy sang.
+    private async Task DropAsync(int position)
+    {
+        _dropping = true;
+        try
+        {
+            await (MovePages?.Invoke(position) ?? Task.CompletedTask);
+        }
+        finally
+        {
+            _dropping = false;
+            if (_order is not null)
+            {
+                Reflow(null); // không chuyển được
+            }
         }
     }
 
-    private void EndDrag()
+    /// <summary>Trang đang cầm hạ xuống <paramref name="to"/> rồi biến mất, để lộ trang thật ở đó.</summary>
+    private async Task LandAsync(Rect to)
+    {
+        if (_ghost is not { } ghost)
+        {
+            return;
+        }
+
+        await Motion.LandAsync(ghost, to.X - _ghostFrom.X, to.Y - _ghostFrom.Y);
+        if (_ghost == ghost)
+        {
+            RemoveGhost();
+        }
+    }
+
+    private void RemoveGhost()
+    {
+        if (_ghost is { } ghost)
+        {
+            _ghost = null;
+            _canvas.Children.Remove(ghost);
+            HighlightAll();
+        }
+    }
+
+    private void StopDrag()
     {
         _pressedPage = null;
         _selectOnRelease = false;
-        if (_dragTimer is not null)
+        _dragTimer?.Stop();
+        _dragTimer = null;
+    }
+
+    /// <summary>Bỏ kéo: các trang và trang đang cầm trượt về chỗ cũ.</summary>
+    private void EndDrag()
+    {
+        if (_dropping)
         {
-            _dragTimer.Stop();
-            _dragTimer = null;
-            _canvas.Children.Remove(_dropLine);
+            return;
+        }
+
+        var page = _pressedPage;
+        StopDrag();
+        if (_order is not null)
+        {
+            Reflow(null);
+            LandAsync(page is { } index ? _rects[index] : _ghostFrom).FireAndForget();
+        }
+    }
+
+    // File đã đổi: chỗ cũ không còn đúng nên bỏ kéo ngay, không trượt.
+    private void DropDrag()
+    {
+        StopDrag();
+        _order = null;
+        RemoveGhost();
+    }
+
+    /// <summary>File vừa được đổi thứ tự đúng như đang hiện: đánh lại số, giữ nguyên hình.</summary>
+    private void Renumber(int[] order)
+    {
+        var slots = order.Select((page, i) => (i, Slot: _slots.GetValueOrDefault(page))).Where(s => s.Slot is not null).ToList();
+        _slots.Clear();
+        foreach (var (i, slot) in slots)
+        {
+            _slots[i] = slot!;
+        }
+
+        _rects = [.. order.Select(page => _rects[page])];
+        _order = null;
+        Arrange(keepPosition: true);
+        HighlightAll();
+        foreach (var (index, slot) in _slots.Where(s => s.Value.Image.Source is null))
+        {
+            RenderAsync(index, slot).FireAndForget();
         }
     }
 
     private void OnDocumentChanged()
     {
         AutoScroll = 0;
-        EndDrag();
+        DropDrag();
         foreach (var index in _slots.Keys.ToList())
         {
             RemoveSlot(index);
@@ -667,7 +934,13 @@ public sealed class PdfPagesView : ContentView
 
     private void OnContentChanged()
     {
-        EndDrag();
+        if (_dropping && _order is { } order && order.Length == Document?.Pages.Count)
+        {
+            Renumber(order);
+            return;
+        }
+
+        DropDrag();
         foreach (var index in _slots.Keys.Where(i => i >= (Document?.Pages.Count ?? 0)).ToList())
         {
             RemoveSlot(index);
@@ -706,7 +979,7 @@ public sealed class PdfPagesView : ContentView
     {
         var page = Document!.Pages[index];
         var scale = IsThumbnails
-            ? Math.Min(ThumbnailWidth / page.Width, ThumbnailMaxHeight / page.Height)
+            ? Math.Min(ThumbnailWidth / page.Width, ThumbnailWidth * 1.63 / page.Height)
             : UnitsPerPoint * Zoom;
         return (page.Width * scale, page.Height * scale);
     }
@@ -729,41 +1002,15 @@ public sealed class PdfPagesView : ContentView
             fraction = (focus - _rects[anchor].Y) / _rects[anchor].Height;
         }
 
+        if (IsGrid)
+        {
+            Columns = Math.Max(1, (int)(_scroll.Width / CellWidth));
+        }
+
         var had = _rects.Length > 0;
-        var count = Document.Pages.Count;
-        var sizes = Enumerable.Range(0, count).Select(SizeOf).ToArray();
-        var rows = sizes.Chunk(Columns).ToList();
-        var spread = IsThumbnails ? 0 : rows.Max(r => r.Sum(s => s.Width) + PageGap * (r.Length - 1)); // ảnh nhỏ thì chia ô đều nhau
-        var width = Math.Max(_scroll.Width, (IsThumbnails ? sizes.Max(s => s.Width) * Columns : spread) + 32);
-        var rects = new Rect[count];
-        var y = 12.0;
-        var cell = width / Columns;
-        _shownRow = IsPaged ? Math.Clamp(CurrentPage, 0, count - 1) / Columns : 0;
-        _rowBottoms = new double[rows.Count];
-        for (var row = 0; row < rows.Count; row++)
-        {
-            var height = rows[row].Max(s => s.Height);
-            var top = IsPaged ? Math.Max(12, (_scroll.Height - height) / 2) : y;
-            var left = (width - rows[row].Sum(s => s.Width) - PageGap * (rows[row].Length - 1)) / 2 - (IsPaged && row != _shownRow ? Hidden : 0);
-            for (var i = 0; i < rows[row].Length; i++)
-            {
-                var size = rows[row][i];
-                rects[row * Columns + i] = new Rect(IsThumbnails ? i * cell + (cell - size.Width) / 2 : left, top, size.Width, size.Height);
-                left += size.Width + PageGap;
-            }
-
-            _rowBottoms[row] = top + height;
-            y += height + Gap;
-        }
-
-        if (IsPaged)
-        {
-            y = _rowBottoms[_shownRow] + 12;
-        }
-
-        _rects = rects;
+        var width = ArrangeRows(out var tall);
         _canvas.WidthRequest = width;
-        _canvas.HeightRequest = Math.Max(y, _scroll.Height);
+        _canvas.HeightRequest = tall;
         foreach (var (index, slot) in _slots)
         {
             Place(slot, index);
@@ -781,6 +1028,48 @@ public sealed class PdfPagesView : ContentView
         UpdateSlots();
         Arranged?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>Tính khung của từng trang, trả về bề rộng và chiều cao cần có.</summary>
+    private double ArrangeRows(out double tall)
+    {
+        var count = Document!.Pages.Count;
+        var sizes = (_order ?? Enumerable.Range(0, count)).Select(SizeOf).ToArray();
+        var rows = sizes.Chunk(Columns).ToList();
+        var spread = IsThumbnails ? 0 : rows.Max(r => r.Sum(s => s.Width) + PageGap * (r.Length - 1)); // ảnh nhỏ thì chia ô đều nhau
+        var width = Math.Max(_scroll.Width, (IsThumbnails ? sizes.Max(s => s.Width) * Columns : spread) + 32);
+        var rects = new Rect[count];
+        var y = 12.0;
+        var cell = width / Columns;
+        _shownRow = IsPaged ? Math.Clamp(CurrentPage, 0, count - 1) / Columns : 0;
+        _rowBottoms = new double[rows.Count];
+        for (var row = 0; row < rows.Count; row++)
+        {
+            var height = rows[row].Max(s => s.Height);
+            var top = IsPaged ? Math.Max(12, (_scroll.Height - height) / 2) : y;
+            var left = (width - rows[row].Sum(s => s.Width) - PageGap * (rows[row].Length - 1)) / 2 - (IsPaged && row != _shownRow ? Hidden : 0);
+            for (var i = 0; i < rows[row].Length; i++)
+            {
+                var size = rows[row][i];
+                rects[PageIn(row * Columns + i)] = new Rect(IsThumbnails ? i * cell + (cell - size.Width) / 2 : left, top, size.Width, size.Height);
+                left += size.Width + PageGap;
+            }
+
+            _rowBottoms[row] = top + height;
+            y += height + Gap;
+        }
+
+        if (IsPaged)
+        {
+            y = _rowBottoms[_shownRow] + 12;
+        }
+
+        _rects = rects;
+        tall = Math.Max(y, _scroll.Height);
+        return width;
+    }
+
+    /// <summary>Trang đang hiện ở ô này.</summary>
+    private int PageIn(int cell) => _order?[cell] ?? cell;
 
     private void GoToPage(int index)
     {
@@ -854,18 +1143,20 @@ public sealed class PdfPagesView : ContentView
     }
 
     /// <summary>Trang ở độ cao này (trang đầu hàng nếu xếp nhiều cột).</summary>
-    private int PageAt(double y)
+    private int PageAt(double y) => PageAt(y, _rowBottoms);
+
+    private int PageAt(double y, double[] bottoms)
     {
         if (IsPaged)
         {
             return _shownRow * Columns;
         }
 
-        int low = 0, high = _rowBottoms.Length - 1;
+        int low = 0, high = bottoms.Length - 1;
         while (low < high)
         {
             var middle = (low + high) / 2;
-            if (_rowBottoms[middle] + Gap > y)
+            if (bottoms[middle] + Gap > y)
             {
                 high = middle;
             }
@@ -890,17 +1181,20 @@ public sealed class PdfPagesView : ContentView
         var margin = _scroll.Height / 2;
         var first = PageAt(top - margin);
         var last = Math.Min(_rects.Length, PageAt(top + _scroll.Height + margin) + Columns) - 1;
-        foreach (var index in _slots.Keys.Where(i => i < first || i > last).ToList())
+        var near = Enumerable.Range(first, last - first + 1).Select(PageIn).ToHashSet();
+        foreach (var index in _slots.Keys.Where(i => !near.Contains(i)).ToList())
         {
             RemoveSlot(index);
         }
 
-        for (var i = first; i <= last; i++)
+        foreach (var page in near.Where(i => !_slots.ContainsKey(i)))
         {
-            if (!_slots.ContainsKey(i))
-            {
-                AddSlot(i);
-            }
+            AddSlot(page);
+        }
+
+        if (IsGrid)
+        {
+            VisiblePagesChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -911,7 +1205,7 @@ public sealed class PdfPagesView : ContentView
         var slot = new Slot(paper, image);
         if (IsThumbnails)
         {
-            slot.Number = new Label { Text = (index + 1).ToString(), FontSize = 11, HorizontalTextAlignment = TextAlignment.Center };
+            slot.Number = new Label { FontSize = 11, HorizontalTextAlignment = TextAlignment.Center };
             _canvas.Children.Add(slot.Number);
         }
 
@@ -936,13 +1230,33 @@ public sealed class PdfPagesView : ContentView
         }
     }
 
-    private void Place(Slot slot, int index)
+    private void Place(Slot slot, int index, bool animate = false)
     {
         var rect = _rects[index];
-        AbsoluteLayout.SetLayoutBounds(slot.Paper, rect);
+        MoveTo(slot.Paper, rect, animate);
         if (slot.Number is not null)
         {
-            AbsoluteLayout.SetLayoutBounds(slot.Number, new Rect(rect.Center.X - 30, rect.Bottom + 4, 60, 18));
+            slot.Number.Text = ((_order is null ? index : Array.IndexOf(_order, index)) + 1).ToString();
+            MoveTo(slot.Number, new Rect(rect.Center.X - 30, rect.Bottom + 4, 60, 18), animate);
+        }
+    }
+
+    private static void MoveTo(View view, Rect to, bool animate)
+    {
+        var from = AbsoluteLayout.GetLayoutBounds(view);
+        if (from == to)
+        {
+            return; // đang trượt dở tới đúng chỗ này thì để nó trượt nốt
+        }
+
+        AbsoluteLayout.SetLayoutBounds(view, to);
+        if (animate)
+        {
+            Motion.SettleAsync(view, from.X + view.TranslationX - to.X, from.Y + view.TranslationY - to.Y).FireAndForget();
+        }
+        else if (view.TranslationX != 0 || view.TranslationY != 0)
+        {
+            Motion.SettleAsync(view, 0, 0).FireAndForget();
         }
     }
 
@@ -963,6 +1277,7 @@ public sealed class PdfPagesView : ContentView
             number.FontAttributes = selected ? FontAttributes.Bold : FontAttributes.None;
         }
 
+        slot.Paper.Opacity = selected && _ghost is not null ? 0.3 : 1; // chỗ sẽ thả vào
         slot.Paper.StrokeThickness = selected ? 2 : 1;
         slot.Paper.SetTokenBrush(Border.StrokeProperty, selected ? ShadToken.Primary : ShadToken.Border);
     }

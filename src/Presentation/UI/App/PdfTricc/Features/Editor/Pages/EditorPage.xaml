@@ -4,6 +4,7 @@
                xmlns:core="clr-namespace:PdfTricc.CoreMVVM;assembly=PdfTricc.CoreMVVM"
                xmlns:controls="clr-namespace:PdfTricc.UI.Controls;assembly=PdfTricc.UI"
                xmlns:themes="clr-namespace:PdfTricc.UI.Themes;assembly=PdfTricc.UI"
+               xmlns:models="clr-namespace:PdfTricc.Application.Common.Models;assembly=PdfTricc.Application"
                xmlns:vm="clr-namespace:PdfTricc.Features.Editor.Pages"
                xmlns:views="clr-namespace:PdfTricc.Features.Editor.Views"
                x:Class="PdfTricc.Features.Editor.Pages.EditorPage"
@@ -15,10 +16,9 @@
 
         <!-- Dải công cụ kiểu Word: hàng thẻ, dưới là các nhóm lệnh -->
         <Grid Grid.Row="0" RowDefinitions="Auto,Auto,1" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
-            <!-- Nằm ngang với ba nút của cửa sổ; chỗ trống bên phải để kéo cửa sổ. -->
-            <HorizontalStackLayout x:Name="TitleBarRow" Spacing="8" Padding="8,4,8,0" HorizontalOptions="Start">
+            <Grid ColumnDefinitions="Auto,*">
+            <HorizontalStackLayout Spacing="8" Padding="8,4,8,0" HorizontalOptions="Start">
                 <HorizontalStackLayout Spacing="0" VerticalOptions="Center">
-                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.House}" Command="{Binding GoHomeCommand}" ToolTipProperties.Text="Trang chủ; file đang mở vẫn giữ nguyên" HeightRequest="28" />
                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.FolderOpen}" Command="{Binding OpenCommand}" IsEnabled="{Binding IsNotBusy}" ToolTipProperties.Text="Mở file PDF (Ctrl+O)" HeightRequest="28" />
                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Save}" Command="{Binding SaveCommand}" IsEnabled="{Binding HasUnsavedChanges}" ToolTipProperties.Text="Lưu (Ctrl+S)" HeightRequest="28" />
                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Printer}" Command="{Binding PrintCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="In (Ctrl+P)" HeightRequest="28" />
@@ -28,6 +28,16 @@
                 <BoxView WidthRequest="1" HeightRequest="16" VerticalOptions="Center" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
                 <controls:RibbonTabs x:Name="Tabs" />
             </HorizontalStackLayout>
+            <!-- Tên và thư mục của file như Excel. Hẹp thì thư mục bị cắt trước. -->
+            <Label Grid.Column="1" Margin="16,4,16,0" HorizontalOptions="Center" VerticalOptions="Center" LineBreakMode="TailTruncation" MaxLines="1" InputTransparent="True" IsVisible="{Binding HasDocument}">
+                <Label.FormattedText>
+                    <FormattedString>
+                        <Span Text="{Binding FileName}" FontSize="13" FontFamily="{x:Static themes:ShadTheme.FontSemibold}" TextColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Foreground}, Dark={x:Static themes:ShadcnColors.DarkForeground}}" />
+                        <Span Text="{Binding FolderText}" FontSize="12" TextColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.MutedForeground}, Dark={x:Static themes:ShadcnColors.DarkMutedForeground}}" />
+                    </FormattedString>
+                </Label.FormattedText>
+            </Label>
+            </Grid>
             <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Never" Padding="0,4,0,2">
                 <Grid HorizontalOptions="Start">
                     <HorizontalStackLayout x:Name="FileTab">
@@ -100,6 +110,21 @@
                                 </HorizontalStackLayout>
                             </VerticalStackLayout>
                         </controls:RibbonGroup>
+                        <controls:RibbonGroup Title="Đoạn văn" x:Name="ParagraphGroup">
+                            <VerticalStackLayout Spacing="4">
+                                <HorizontalStackLayout Spacing="4" HeightRequest="34">
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.List}" IsActive="{Binding IsBulleted}" Command="{Binding ToggleListCommand}" CommandParameter="{x:Static models:PdfList.Bullet}" ToolTipProperties.Text="Gạch đầu dòng; bấm lại để bỏ" />
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ListOrdered}" IsActive="{Binding IsNumbered}" Command="{Binding ToggleListCommand}" CommandParameter="{x:Static models:PdfList.Number}" ToolTipProperties.Text="Đánh số 1, 2, 3; bấm lại để bỏ" />
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ListChevronsUpDown}" Clicked="OnSpacing" ToolTipProperties.Text="Giãn dòng" />
+                                </HorizontalStackLayout>
+                                <HorizontalStackLayout Spacing="4" HeightRequest="32">
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.AlignLeft}" IsActive="{Binding IsAlignedLeft}" Command="{Binding AlignTextCommand}" CommandParameter="{x:Static models:PdfAlign.Left}" ToolTipProperties.Text="Căn trái" />
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.AlignCenter}" IsActive="{Binding IsCentered}" Command="{Binding AlignTextCommand}" CommandParameter="{x:Static models:PdfAlign.Center}" ToolTipProperties.Text="Căn giữa" />
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.AlignRight}" IsActive="{Binding IsAlignedRight}" Command="{Binding AlignTextCommand}" CommandParameter="{x:Static models:PdfAlign.Right}" ToolTipProperties.Text="Căn phải" />
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.AlignJustify}" IsActive="{Binding IsJustified}" Command="{Binding AlignTextCommand}" CommandParameter="{x:Static models:PdfAlign.Justify}" ToolTipProperties.Text="Căn đều hai bên (Ctrl+J)" />
+                                </HorizontalStackLayout>
+                            </VerticalStackLayout>
+                        </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Chỉnh sửa">
                             <HorizontalStackLayout Spacing="2">
                                 <controls:RibbonButton x:Name="SelectTool" Text="Chọn" Icon="{x:Static themes:LucideIcons.MousePointer2}" IsLarge="True" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Select}" IsEnabled="{Binding CanSelect}" ToolTipProperties.Text="Bấm hoặc kéo khung để chọn chữ và hình; kéo để dời, kéo góc để đổi cỡ; bấm đúp vào chữ để sửa" />
@@ -116,6 +141,12 @@
                                 <controls:RibbonButton x:Name="SignatureTool" Text="Chữ ký/Dấu" Icon="{x:Static themes:LucideIcons.Stamp}" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Signature}" IsEnabled="{Binding CanSelect}" ToolTipProperties.Text="Kéo khung quanh chữ ký hoặc con dấu để sao chép" />
                                 <controls:RibbonButton x:Name="CoverTool" Text="Che và gõ đè" Icon="{x:Static themes:LucideIcons.Eraser}" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Cover}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Che chữ cũ trên trang scan rồi gõ chữ mới. Chỉ che bằng mắt, không dùng để giấu thông tin mật" />
                             </VerticalStackLayout>
+                        </controls:RibbonGroup>
+                        <controls:RibbonGroup Title="Ghép, tách">
+                            <HorizontalStackLayout Spacing="2">
+                                <controls:RibbonButton Text="Ghép" Icon="{x:Static themes:AppIcons.Merge}" IsLarge="True" IsActive="{Binding IsMerging}" Command="{Binding StartOrganizeCommand}" CommandParameter="{x:Static vm:OrganizeMode.Merge}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Ghép thêm file PDF khác vào file này" />
+                                <controls:RibbonButton Text="Tách" Icon="{x:Static themes:AppIcons.Split}" IsLarge="True" IsActive="{Binding IsSplitting}" Command="{Binding StartOrganizeCommand}" CommandParameter="{x:Static vm:OrganizeMode.Split}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Tách file này thành nhiều file" />
+                            </HorizontalStackLayout>
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Tìm">
                             <VerticalStackLayout Spacing="1">
@@ -204,9 +235,14 @@
                         </controls:RibbonGroup>
                     </HorizontalStackLayout>
                     <HorizontalStackLayout x:Name="PagesTab">
+                        <controls:RibbonGroup Title="Ghép, tách">
+                            <HorizontalStackLayout Spacing="2">
+                                <controls:RibbonButton Text="Ghép" Icon="{x:Static themes:AppIcons.Merge}" IsLarge="True" IsActive="{Binding IsMerging}" Command="{Binding StartOrganizeCommand}" CommandParameter="{x:Static vm:OrganizeMode.Merge}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Ghép thêm file PDF khác vào file này" />
+                                <controls:RibbonButton Text="Tách" Icon="{x:Static themes:AppIcons.Split}" IsLarge="True" IsActive="{Binding IsSplitting}" Command="{Binding StartOrganizeCommand}" CommandParameter="{x:Static vm:OrganizeMode.Split}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Tách file này thành nhiều file" />
+                            </HorizontalStackLayout>
+                        </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Chèn">
                             <HorizontalStackLayout Spacing="2">
-                                <controls:RibbonButton Text="Ghép trang" Icon="{x:Static themes:LucideIcons.FilePlus2}" IsLarge="True" Command="{Binding MergeCommand}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Lấy trang từ một file PDF khác" />
                                 <controls:RibbonButton Text="Trang trắng" Icon="{x:Static themes:LucideIcons.FilePlus}" IsLarge="True" Command="{Binding InsertBlankPageCommand}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Thêm một trang trắng sau trang đang xem" />
                             </HorizontalStackLayout>
                         </controls:RibbonGroup>
@@ -217,11 +253,6 @@
                                 <controls:RibbonButton Text="Xoá trang" Icon="{x:Static themes:LucideIcons.Trash2}" IsLarge="True" Command="{Binding DeletePagesCommand}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Xoá các trang đang chọn ở cột trái (Delete)" />
                                 <controls:RibbonButton Text="Nhân đôi" Icon="{x:Static themes:LucideIcons.CopyPlus}" IsLarge="True" Command="{Binding DuplicatePagesCommand}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Chép thêm một bản của các trang đang chọn" />
                                 <controls:RibbonButton Text="Lưu ra file" Icon="{x:Static themes:LucideIcons.FileOutput}" IsLarge="True" Command="{Binding ExtractPagesCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Lưu các trang đang chọn thành một file PDF riêng" />
-                            </HorizontalStackLayout>
-                        </controls:RibbonGroup>
-                        <controls:RibbonGroup Title="Cả file">
-                            <HorizontalStackLayout Spacing="2">
-                                <controls:RibbonButton Text="Tách file" Icon="{x:Static themes:LucideIcons.SquareSplitVertical}" IsLarge="True" Command="{Binding SplitCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Tách thành nhiều file, mỗi file vài trang" />
                             </HorizontalStackLayout>
                         </controls:RibbonGroup>
                     </HorizontalStackLayout>
@@ -274,13 +305,15 @@
 
         <!-- Các khung bên trái và trang đang xem -->
         <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*" IsVisible="{Binding HasDocument}">
-            <VerticalStackLayout Grid.Column="0" WidthRequest="48" Padding="0,8" Spacing="4" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
+            <!-- Nền của vùng xem, lộ ra trong lúc trang trượt sang bên -->
+            <BoxView Grid.Column="1" Grid.ColumnSpan="2" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Secondary}, Dark={x:Static themes:ShadcnColors.DarkMuted}}" />
+            <controls:RibbonRail Grid.Column="0" ZIndex="2" WidthRequest="48" Padding="0,8" Spacing="4" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
                 <controls:RibbonButton x:Name="PagesSide" Icon="{x:Static themes:LucideIcons.Files}" IconSize="19" WidthRequest="38" HeightRequest="38" Padding="0" HorizontalOptions="Center" Command="{Binding ShowSideCommand}" CommandParameter="{x:Static vm:SidePanel.Pages}" ToolTipProperties.Text="Các trang" />
                 <controls:RibbonButton x:Name="OutlineSide" Icon="{x:Static themes:LucideIcons.Bookmark}" IconSize="19" WidthRequest="38" HeightRequest="38" Padding="0" HorizontalOptions="Center" Command="{Binding ShowSideCommand}" CommandParameter="{x:Static vm:SidePanel.Outline}" ToolTipProperties.Text="Mục lục" />
                 <controls:RibbonButton x:Name="NotesSide" Icon="{x:Static themes:LucideIcons.MessageSquareText}" IconSize="19" WidthRequest="38" HeightRequest="38" Padding="0" HorizontalOptions="Center" Command="{Binding ShowSideCommand}" CommandParameter="{x:Static vm:SidePanel.Notes}" ToolTipProperties.Text="Ghi chú" />
                 <controls:RibbonButton x:Name="FilesSide" Icon="{x:Static themes:LucideIcons.Paperclip}" IconSize="19" WidthRequest="38" HeightRequest="38" Padding="0" HorizontalOptions="Center" Command="{Binding ShowSideCommand}" CommandParameter="{x:Static vm:SidePanel.Files}" ToolTipProperties.Text="File đính kèm" />
-            </VerticalStackLayout>
-            <Grid x:Name="SideHost" Grid.Column="1" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
+            </controls:RibbonRail>
+            <Grid x:Name="SideHost" Grid.Column="1" ZIndex="1" HorizontalOptions="Start" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
                 <views:PdfPagesView x:Name="Thumbnails" WidthRequest="148" IsThumbnails="True" CanReorder="{Binding CanEdit}" SelectedPages="{Binding SelectedPages}"
                                     Document="{Binding Document}" ContentVersion="{Binding ContentVersion}" CurrentPage="{Binding CurrentPage}" />
             </Grid>
@@ -289,13 +322,16 @@
                                 BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Secondary}, Dark={x:Static themes:ShadcnColors.DarkMuted}}" />
 
             <!-- Thanh công cụ nhanh nổi bên trái trang -->
-            <Border Grid.Column="2" x:Name="QuickBar" IsVisible="{Binding CanEdit}" HorizontalOptions="Start" VerticalOptions="Center" Margin="14,0,0,0" Padding="4" StrokeThickness="1" StrokeShape="RoundRectangle 24"
+            <Border Grid.Column="2" x:Name="QuickBar" IsVisible="{Binding CanEdit}" HorizontalOptions="Start" VerticalOptions="Start" Margin="14,8,0,0" Padding="4" StrokeThickness="1" StrokeShape="RoundRectangle 24"
                     Stroke="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}"
                     BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
                 <Border.Shadow>
                     <Shadow Brush="Black" Opacity="0.18" Radius="14" Offset="0,3" />
                 </Border.Shadow>
                 <VerticalStackLayout Spacing="2">
+                <!-- Thu gọn thì chỉ còn nút này, mang hình công cụ đang dùng -->
+                <controls:RibbonButton x:Name="QuickToggle" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Clicked="OnToggleQuickBar" />
+                <controls:RibbonRail x:Name="QuickRail" Spacing="2">
                     <controls:RibbonButton x:Name="QuickSelect" Icon="{x:Static themes:LucideIcons.MousePointer2}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Select}" ToolTipProperties.Text="Chọn chữ và hình" />
                     <controls:RibbonButton x:Name="QuickNote" Icon="{x:Static themes:LucideIcons.MessageSquarePlus}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Note}" ToolTipProperties.Text="Ghi chú" />
                     <controls:RibbonButton x:Name="QuickHighlight" Icon="{x:Static themes:LucideIcons.Highlighter}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Clicked="OnHighlight" ToolTipProperties.Text="Tô sáng chữ đang chọn (Ctrl+Shift+H)" />
@@ -303,6 +339,7 @@
                     <controls:RibbonButton x:Name="QuickEdit" Icon="{x:Static themes:LucideIcons.SquarePen}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.EditText}" ToolTipProperties.Text="Sửa chữ có sẵn" />
                     <controls:RibbonButton x:Name="QuickText" Icon="{x:Static themes:LucideIcons.Type}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.AddText}" ToolTipProperties.Text="Thêm chữ (Ctrl+T)" />
                     <controls:RibbonButton x:Name="QuickSign" Icon="{x:Static themes:LucideIcons.Stamp}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Signature}" ToolTipProperties.Text="Chữ ký, dấu" />
+                </controls:RibbonRail>
                 </VerticalStackLayout>
             </Border>
 
@@ -314,6 +351,9 @@
             </Border>
             <views:FindBar x:Name="Finder" Grid.Column="2" HorizontalOptions="End" VerticalOptions="Start" Margin="0,8,20,0" IsVisible="{Binding IsFinding}" />
         </Grid>
+
+        <!-- Màn xếp trang (ghép, tách) phủ lên, tạo khi mở lần đầu -->
+        <ContentView x:Name="OrganizeHost" Grid.Row="2" IsVisible="False" />
 
         <VerticalStackLayout Grid.Row="2" Spacing="12" HorizontalOptions="Center" VerticalOptions="Center" IsVisible="{Binding HasNoDocument}">
             <Image Source="{x:Static themes:AppIcons.Pdf}" WidthRequest="72" HeightRequest="72" HorizontalOptions="Center" />

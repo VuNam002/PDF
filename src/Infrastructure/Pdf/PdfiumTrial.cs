@@ -97,6 +97,31 @@ internal static class PdfiumTrial
         return result;
     }
 
+    /// <summary>Đối tượng của trang thật ứng với đối tượng nào trên bản sao, theo thứ tự trên trang; null nếu hai bên không khớp.</summary>
+    public static Dictionary<IntPtr, IntPtr>? Twins(IntPtr page, IntPtr copy)
+    {
+        var count = FPDFPage_CountObjects(page);
+        if (FPDFPage_CountObjects(copy) != count)
+        {
+            return null;
+        }
+
+        var twins = new Dictionary<IntPtr, IntPtr>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var (a, b) = (FPDFPage_GetObject(page, i), FPDFPage_GetObject(copy, i));
+            var known = (FPDFPageObj_GetBounds(a, out var l1, out var b1, out var r1, out var t1) != 0) & (FPDFPageObj_GetBounds(b, out var l2, out var b2, out var r2, out var t2) != 0);
+            if (FPDFPageObj_GetType(a) != FPDFPageObj_GetType(b) || (known && Math.Abs(l1 - l2) + Math.Abs(b1 - b2) + Math.Abs(r1 - r2) + Math.Abs(t1 - t2) > 4))
+            {
+                return null;
+            }
+
+            twins[a] = b;
+        }
+
+        return twins;
+    }
+
     public static Dictionary<char, int> Letters(IntPtr from, IReadOnlySet<IntPtr>? only = null)
     {
         var letters = new Dictionary<char, int>();

@@ -107,6 +107,121 @@ internal sealed partial class PdfiumDocument
         return true;
     }
 
+    public async Task<PdfRewriteResult> FormatParagraphsAsync(int pageIndex, IReadOnlyList<PdfPageItem> items, PdfParagraphFormat format)
+    {
+        var result = new PdfRewriteResult(0, 0, null, null, []);
+        await ExecuteAsync(() =>
+        {
+            var edits = new List<PdfiumEdit>();
+            try
+            {
+                if (!FormatPage(pageIndex, items, format, edits, ref result))
+                {
+                    UndoAll(edits);
+                    return null;
+                }
+            }
+            catch
+            {
+                UndoAll(edits);
+                throw;
+            }
+
+            return edits.Count == 0 ? null : new EditGroup(edits, applied: true);
+        });
+        return result;
+    }
+
+    // Sửa từ dưới lên: đoạn trên dài ra chỉ đẩy các đoạn đã xong, và chỉ phải tách sang trang mới một lần ở cuối.
+    private bool FormatPage(int index, IReadOnlyList<PdfPageItem> items, PdfParagraphFormat format, List<PdfiumEdit> edits, ref PdfRewriteResult result)
+    {
+        var context = KeepOpen(index);
+        var (page, size) = (context.Page, context.Size);
+        var chosen = items.Where(i => i.Kind == PdfItemKind.Text).SelectMany(i => i.Objects).ToHashSet();
+        var rows = PdfiumPageText.Rows(page);
+        var lines = PdfiumPageText.Lines(page, size, rows);
+        var groups = new List<IReadOnlyList<PdfTextLine>>();
+        foreach (var line in lines.Where(l => rows[l.Id].Runs.Any(run => chosen.Contains(run.Index))).Select(l => PdfParagraph.OwnerOf(lines, l) ?? l))
+        {
+            if (!groups.Any(g => g.Any(l => l.Id == line.Id)))
+            {
+                groups.Add(PdfParagraph.Of(lines, line, size.Width));
+            }
+        }
+
+        groups = [.. groups.OrderBy(g => Math.Round(g[0].Y)).ThenBy(g => g[0].X)];
+        var number = groups.Count > 0 && format.List == PdfList.Number ? PdfParagraph.NumberFor(lines, groups[0][0], size.Width) : 1;
+        IntPtr Anchor(PdfTextLine line) => rows[line.Id].First.Object;
+        var measure = Editor();
+        var ends = new HashSet<double>();
+        var todo = groups.Select((g, i) => (
+            Anchors: g.Select(Anchor).ToList(),
+            Marker: PdfParagraph.MarkerOf(lines, g[0]) is { } marker ? Anchor(marker) : IntPtr.Zero,
+            Number: number + i,
+            Setting: measure.SettingOf(PlaceOf(g), trail: ends.Add(Math.Round(rows[g[^1].Id].First.Across))))).Reverse().ToList();
+
+        var touched = new HashSet<IntPtr>();
+        (double, IReadOnlySet<IntPtr>)? ground = null;
+        (PdfiumTextEditor Editor, IReadOnlyList<IntPtr> Added)? last = null;
+        var spilled = false;
+        foreach (var (anchors, markerAnchor, order, setting) in todo)
+        {
+            var now = PdfiumPageText.Rows(page);
+            var nowLines = PdfiumPageText.Lines(page, size, now);
+            PdfTextLine? Found(IntPtr anchor) => now.FindIndex(r => r.Runs.Any(run => run.Object == anchor)) is >= 0 and var id ? nowLines[id] : null;
+            var group = anchors.Select(Found).ToList();
+            var marker = markerAnchor == IntPtr.Zero ? null : Found(markerAnchor);
+            if (group.Contains(null) || group.Distinct().Count() < group.Count)
+            {
+                result = result with { Failed = result.Failed + 1, Problem = result.Problem ?? PdfTextStatus.Unsafe };
+                continue;
+            }
+
+            var draft = new PdfTextDraft(PlaceOf(group!), PdfParagraph.Join(group!)) { Marker = marker };
+            draft.Arrange(format, order);
+            var editor = Editor();
+            editor.Ground = ground;
+            var (status, detail) = editor.Write(draft.Place, draft.Text, [], PdfTextFit.Wrap, out var edit, format, setting);
+            ground = editor.Ground;
+            if (edit is ChangeObjects change)
+            {
+                change.Apply(handle);
+                edits.Add(change);
+                _lossySpacing.Remove(context.PhysicalPage);
+                touched.UnionWith(change.Added);
+                spilled |= editor.Spill is not null;
+                last = (editor, change.Added);
+                result = result with { Changed = result.Changed + group.Count };
+            }
+            else if (status == PdfTextStatus.Unchanged)
+            {
+                touched.UnionWith(anchors);
+            }
+            else
+            {
+                result = result with { Failed = result.Failed + group.Count, Problem = result.Problem ?? status, Detail = result.Detail ?? detail };
+            }
+        }
+
+        if (spilled && last is var (top, added) && ground is var (limit, _))
+        {
+            if (top.MoveSpill(added, limit, extra => PageAfter(index, extra)) is not { } rest)
+            {
+                result = new PdfRewriteResult(0, 0, PdfTextStatus.Overflow, null, []);
+                return false;
+            }
+
+            edits.AddRange(rest);
+        }
+
+        result = result with { Items = [.. PdfiumItems.Read(page, size).Where(i => i.Kind == PdfItemKind.Text && i.Objects.Any(o => touched.Contains(FPDFPage_GetObject(page, o))))] };
+        return true;
+
+        PdfiumTextEditor Editor() => new(handle, context.PhysicalPage, page, size, _fonts, _lossySpacing.GetValueOrDefault(context.PhysicalPage, []), () => NearbyPages(index)) { Loose = groups.Count > 1 };
+
+        static PdfTextPlace PlaceOf(IReadOnlyList<PdfTextLine> group) => new(group, group[0].X, group[0].Y, group[0].Style);
+    }
+
     private void UndoAll(List<PdfiumEdit> edits)
     {
         foreach (var edit in Enumerable.Reverse(edits))

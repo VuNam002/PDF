@@ -20,7 +20,8 @@ public sealed record PdfTextSpan(int Start, int Length, PdfTextChange Change);
 /// <summary>Chỗ đang gõ: các dòng của một đoạn (xem <see cref="PdfParagraph"/>), hoặc chỗ trống nếu <paramref name="Lines"/> rỗng.</summary>
 /// <param name="Style">Kiểu của chữ mới; không dùng khi sửa chữ có sẵn.</param>
 /// <param name="Cover">Vùng cần che dưới chữ mới (F14).</param>
-public sealed record PdfTextPlace(IReadOnlyList<PdfTextLine> Lines, double X, double Baseline, PdfTextStyle Style, PdfRect? Cover = null);
+/// <param name="Marker">Dấu đầu dòng nằm rời trước đoạn, khi nó được nhập vào chữ của đoạn để căn lề, đổi hoặc bỏ dấu.</param>
+public sealed record PdfTextPlace(IReadOnlyList<PdfTextLine> Lines, double X, double Baseline, PdfTextStyle Style, PdfRect? Cover = null, PdfTextLine? Marker = null);
 
 /// <summary>Một dòng chữ sửa được. Toạ độ tính bằng điểm từ góc trên trái của trang như đang hiện.</summary>
 /// <param name="Id">Thứ tự của dòng ở lần đọc này; chỉ dùng được tới lần sửa kế tiếp.</param>

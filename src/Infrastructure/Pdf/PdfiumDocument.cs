@@ -101,7 +101,7 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
     public Task<PdfTextResult> EditTextAsync(int pageIndex, PdfTextLine line, string text, PdfTextChange change, PdfTextFit fit = PdfTextFit.Ask) =>
         ChangeTextAsync(pageIndex, editor => (editor.Edit(line, text, change, fit, out var edit), edit));
 
-    public Task<PdfTextPreview?> PreviewTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, int pixelWidth) => ReadAsync<PdfTextPreview?>(() =>
+    public Task<PdfTextPreview?> PreviewTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, int pixelWidth, PdfParagraphFormat? format = null) => ReadAsync<PdfTextPreview?>(() =>
     {
         if (!CanEdit || pageIndex >= _order.Length)
         {
@@ -119,7 +119,7 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         var (width, height) = PixelSize(context.Size, pixelWidth);
         try
         {
-            return _preview?.Draw(text, spans, width, height);
+            return _preview?.Draw(text, spans, format, width, height);
         }
         catch (Exception ex) when (ex is MissingGlyphException or InvalidOperationException or ArgumentException)
         {
@@ -133,8 +133,8 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         _preview = null;
     }
 
-    public Task<PdfTextResult> WriteTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit = PdfTextFit.Ask) =>
-        ChangeTextAsync(pageIndex, editor => (editor.Write(place, text, spans, fit, out var edit), edit));
+    public Task<PdfTextResult> WriteTextAsync(int pageIndex, PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit = PdfTextFit.Ask, PdfParagraphFormat? format = null) =>
+        ChangeTextAsync(pageIndex, editor => (editor.Write(place, text, spans, fit, out var edit, format), edit));
 
     public Task<PdfTextResult> AddTextAsync(int pageIndex, double x, double y, string text, PdfTextStyle style, PdfTextFit fit = PdfTextFit.Ask) =>
         ChangeTextAsync(pageIndex, editor => (editor.Add(x, y, text, style, fit, null, out var edit), edit));
@@ -148,16 +148,37 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         await ExecuteAsync(() =>
         {
             var (_, physical, page, size, lossy) = KeepOpen(pageIndex);
-            (result, var edit) = change(new PdfiumTextEditor(handle, physical, page, size, _fonts, lossy, () => NearbyPages(pageIndex)));
+            var editor = new PdfiumTextEditor(handle, physical, page, size, _fonts, lossy, () => NearbyPages(pageIndex));
+            (result, var edit) = change(editor);
             if (edit is not null)
             {
                 _lossySpacing.Remove(physical); // sửa xong là nội dung trong file đã ở dạng tách
             }
 
-            return edit;
+            if (editor.Spill is null || edit is not ChangeObjects text)
+            {
+                return edit;
+            }
+
+            // Hết trang: phần cuối sang một trang mới, tính chung một bước hoàn tác.
+            text.Apply(handle);
+            var rest = editor.MoveSpill(text, extra => PageAfter(pageIndex, extra));
+            if (rest is null)
+            {
+                text.Revert(handle);
+                text.Dispose();
+                result = new PdfTextResult(PdfTextStatus.Overflow);
+                return null;
+            }
+
+            return new EditGroup([text, .. rest], applied: true);
         });
         return result!;
     }
+
+    /// <summary>Thêm trang của file phụ <paramref name="extra"/> ngay sau trang này.</summary>
+    private AppendPages PageAfter(int pageIndex, IntPtr extra) =>
+        new(SetOrder, _order, pageIndex + 1, 1, (document, at) => FPDF_ImportPagesByIndex(document, extra, [0], 1, at));
 
     /// <summary>Mở trang để sửa và giữ mở tới khi đóng file, để hoàn tác được trên đúng các đối tượng cũ.</summary>
     private PageContext KeepOpen(int pageIndex)

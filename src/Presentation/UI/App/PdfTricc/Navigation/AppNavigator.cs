@@ -3,44 +3,9 @@ using PdfTricc.UI.Themes;
 
 namespace PdfTricc;
 
-public sealed class AppNavigator(IServiceProvider services, NavigationRoutes routes, IToastService toast) : IAppNavigator
+public sealed class AppNavigator(IToastService toast) : IAppNavigator
 {
     public IToastService Toast { get; } = toast;
-
-    private readonly Stack<string> _history = new();
-    private INavigationHost? _host;
-    private string? _current;
-
-    public bool CanGoBack => _history.Count > 0;
-
-    public void Attach(INavigationHost host) => _host = host;
-
-    public Task NavigateAsync(string route)
-    {
-        var key = route.TrimStart('/');
-        if (string.Equals(key, _current, StringComparison.OrdinalIgnoreCase))
-        {
-            return Task.CompletedTask;
-        }
-
-        if (_current is not null)
-        {
-            _history.Push(_current);
-        }
-
-        Open(key);
-        return Task.CompletedTask;
-    }
-
-    public Task GoBackAsync()
-    {
-        if (_history.Count > 0)
-        {
-            Open(_history.Pop());
-        }
-
-        return Task.CompletedTask;
-    }
 
     public async Task ShowAlertAsync(string title, string message, string close = "OK")
     {
@@ -129,18 +94,5 @@ public sealed class AppNavigator(IServiceProvider services, NavigationRoutes rou
         handle.Closed += (_, _) => done.TrySetResult(null);
         input.Loaded += (_, _) => input.Focus();
         return await done.Task;
-    }
-
-    private void Open(string route)
-    {
-        if (_host is null || !routes.TryGet(route, out var viewType, out var title))
-        {
-            Log.Warning("Route not found: {Route}", route);
-            return;
-        }
-
-        _current = route;
-        Log.Information("Navigate to {Route}", route);
-        _host.Show(route, title, (View)services.GetRequiredService(viewType));
     }
 }

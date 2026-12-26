@@ -11,7 +11,7 @@ public sealed partial class EditorPageViewModel
 
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
-    private PdfTextStyle? _copiedStyle;
+    private static PdfTextStyle? _copiedStyle; // dùng chung cho mọi tab
 
     private IReadOnlyList<PdfPageItem> SelectedTexts => Selection?.Items.Where(i => i.Kind == PdfItemKind.Text).ToList() ?? [];
 
@@ -19,6 +19,7 @@ public sealed partial class EditorPageViewModel
 
     partial void OnSelectionChanged(ItemSelection? value)
     {
+        LeaveOrganize(value is not null);
         if (Editing is null)
         {
             ShowSelectionStyleAsync().FireAndForget();
@@ -32,6 +33,7 @@ public sealed partial class EditorPageViewModel
         if (selection is null || SelectedTexts is not [var first, ..])
         {
             ShowStyle(_newTextStyle);
+            Paragraph = NoParagraph;
             return;
         }
 
@@ -39,6 +41,7 @@ public sealed partial class EditorPageViewModel
         if (ReferenceEquals(Selection, selection) && Editing is null && lines.MinBy(l => Math.Abs(l.X - first.Bounds.X) + Math.Abs(l.Y - first.Bounds.Y)) is { } line)
         {
             ShowStyle(line.Style);
+            ShowParagraph(lines, line, selection.Page);
         }
     }
 
@@ -72,6 +75,7 @@ public sealed partial class EditorPageViewModel
         if (Editing is { } editing)
         {
             editing.Selected = (start, length);
+            ShowParagraph(editing);
             var style = editing.Draft.StyleAt(start, length);
             if (style != TextStyle)
             {
@@ -341,6 +345,12 @@ public sealed partial class EditorPageViewModel
     [RelayCommand]
     private async Task SelectAllAsync()
     {
+        if (Organize != OrganizeMode.None && Document is { } document)
+        {
+            SelectedPages = [.. Enumerable.Range(0, document.Pages.Count)];
+            return;
+        }
+
         if (CanSelect && !IsBusy && await CommitTextAsync() && await ReadItemsAsync(CurrentPage) is { Count: > 0 } items)
         {
             Tool = EditorTool.Select;

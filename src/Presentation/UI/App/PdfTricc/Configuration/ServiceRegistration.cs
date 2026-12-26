@@ -14,13 +14,15 @@ public static class ServiceRegistration
 
         builder.Services.AddSingleton<IToastService, ToastService>();
         builder.Services.AddSingleton<NavigationRoutes>();
+        builder.Services.AddSingleton<AppTabs>();
         builder.Services.AddSingleton<AppNavigator>();
         builder.Services.AddSingleton<IAppNavigator>(sp => sp.GetRequiredService<AppNavigator>());
-        builder.Services.AddSingleton(_ => new RecoveryStore(Path.Combine(FileSystem.AppDataDirectory, "khoi-phuc")));
+        builder.Services.AddTransient(_ => new RecoveryStore(Path.Combine(FileSystem.AppDataDirectory, "khoi-phuc")));
         builder.Services.AddSingleton(_ => new RecentFiles(Path.Combine(FileSystem.AppDataDirectory, "gan-day.json")));
         builder.Services.AddSingleton<PdfOpener>();
         builder.Services.AddSingleton<PdfExporter>();
         builder.Services.AddSingleton<IAppInfoService, AppInfoService>();
+        builder.Services.AddSingleton<SettingsDialog>();
 
         return builder;
     }
@@ -31,8 +33,7 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<MainPageViewModel>();
 
         builder.AddView<HomePage, HomePageViewModel>(RouteNames.Home, "Trang chủ", keepAlive: true);
-        builder.AddView<EditorPage, EditorPageViewModel>(RouteNames.Editor, "Chỉnh sửa PDF", keepAlive: true);
-        builder.AddView<SettingsPage, SettingsPageViewModel>(RouteNames.Settings, "Cài đặt");
+        builder.Services.AddTransient<EditorPageViewModel>(); // mỗi file một bộ, xem AppTabs
 
         return builder;
     }

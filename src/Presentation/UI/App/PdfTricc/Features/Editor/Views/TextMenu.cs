@@ -1,17 +1,17 @@
+using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Pages;
 using PdfTricc.UI.Controls;
 using PdfTricc.UI.Themes;
 
 namespace PdfTricc.Features.Editor.Views;
 
-/// <summary>Bấm chuột phải thì hiện một khung liền: hai hàng định dạng ở trên, các lệnh cắt, sao chép, dán ở dưới.</summary>
+/// <summary>Bấm chuột phải thì hiện một khung liền: các hàng định dạng ở trên, các lệnh cắt, sao chép, dán ở dưới.</summary>
 internal static class TextMenu
 {
-    private const double WideWidth = 304; // vừa hàng phông và cỡ chữ
+    private const double WideWidth = 304; 
     private const double PlainWidth = 230;
     private const double ButtonSize = 28;
 
-    // Bấm thẳng vào nút màu thì dùng lại màu chọn lần trước.
     private static int _textColor = 0xFF0000;
     private static int _fillColor = 0xFFFF00;
 
@@ -49,7 +49,6 @@ internal static class TextMenu
         bottom.Children.Add(Switch("I", FontAttributes.Italic, "Nghiêng", nameof(EditorPageViewModel.TextItalic)));
         if (!viewModel.IsEditingText)
         {
-            // Đang gõ thì chưa vẽ được nét gạch và nền: chúng là hình riêng, đặt theo chỗ chữ đã ghi.
             bottom.Children.Add(Tool(LucideIcons.Underline, "Gạch chân", viewModel.UnderlineCommand));
             bottom.Children.Add(Tool(LucideIcons.Strikethrough, "Gạch ngang", viewModel.StrikeCommand));
             bottom.Children.Add(Line());
@@ -71,7 +70,34 @@ internal static class TextMenu
             _textColor = color ?? _textColor;
             viewModel.TextStyle = viewModel.TextStyle with { Color = color ?? 0 };
         }, opened));
-        return new VerticalStackLayout { Spacing = 3, BindingContext = viewModel, Children = { top, bottom } };
+        return new VerticalStackLayout { Spacing = 3, BindingContext = viewModel, Children = { top, bottom, Paragraph(viewModel) } };
+    }
+
+    private static HorizontalStackLayout Paragraph(EditorPageViewModel viewModel)
+    {
+        RibbonButton Choice(string icon, string tip, System.Windows.Input.ICommand command, object value, string active)
+        {
+            var button = Tool(icon, tip, command);
+            button.CommandParameter = value;
+            button.SetBinding(RibbonButton.IsActiveProperty, active);
+            return button;
+        }
+
+        var (align, list) = (viewModel.AlignTextCommand, viewModel.ToggleListCommand);
+        return new HorizontalStackLayout
+        {
+            Spacing = 3,
+            Children =
+            {
+                Choice(LucideIcons.AlignLeft, "Căn trái", align, PdfAlign.Left, nameof(EditorPageViewModel.IsAlignedLeft)),
+                Choice(LucideIcons.AlignCenter, "Căn giữa", align, PdfAlign.Center, nameof(EditorPageViewModel.IsCentered)),
+                Choice(LucideIcons.AlignRight, "Căn phải", align, PdfAlign.Right, nameof(EditorPageViewModel.IsAlignedRight)),
+                Choice(LucideIcons.AlignJustify, "Căn đều hai bên", align, PdfAlign.Justify, nameof(EditorPageViewModel.IsJustified)),
+                Line(),
+                Choice(LucideIcons.List, "Gạch đầu dòng", list, PdfList.Bullet, nameof(EditorPageViewModel.IsBulleted)),
+                Choice(LucideIcons.ListOrdered, "Đánh số", list, PdfList.Number, nameof(EditorPageViewModel.IsNumbered)),
+            },
+        };
     }
 
     private static RibbonButton Tool(string icon, string tip, System.Windows.Input.ICommand? command)

@@ -1,7 +1,11 @@
 namespace PdfTricc.Application.Common.Models;
 
 /// <summary>Chỗ đang gõ và kiểu riêng của từng ký tự (null là giữ kiểu có sẵn). Không sửa tại chỗ, để hoàn tác quay lại được.</summary>
-public sealed record PdfTextLook(PdfTextPlace Place, IReadOnlyList<PdfTextChange?> Marks);
+public sealed record PdfTextLook(PdfTextPlace Place, IReadOnlyList<PdfTextChange?> Marks)
+{
+    /// <summary>Kiểu đoạn vừa đổi; null là chưa đổi gì.</summary>
+    public PdfParagraphFormat? Format { get; init; }
+}
 
 /// <summary>Chữ đang gõ, chưa ghi vào file: mỗi phần chữ có thể đổi kiểu riêng như trong Word.</summary>
 public sealed class PdfTextDraft(PdfTextPlace place, string text)
@@ -15,6 +19,11 @@ public sealed class PdfTextDraft(PdfTextPlace place, string text)
     public PdfTextPlace Place => Look.Place;
 
     public bool IsNew => Place.Lines.Count == 0;
+
+    /// <summary>Dấu đầu dòng nằm rời trước đoạn; chỉ nhập vào chữ khi cần dời, đổi hoặc bỏ nó.</summary>
+    public PdfTextLine? Marker { get; init; }
+
+    public PdfList List => Place.Marker is null && Marker is not null ? PdfParagraph.ListOf(Marker.Text) : PdfParagraph.ListOf(Text);
 
     /// <summary>Các phần chữ có kiểu riêng, liền nhau cùng kiểu thì gộp lại.</summary>
     public IReadOnlyList<PdfTextSpan> Spans
@@ -88,7 +97,7 @@ public sealed class PdfTextDraft(PdfTextPlace place, string text)
         if (all && IsNew)
         {
             // Chữ mới: đổi luôn kiểu gốc, chữ gõ sau cũng theo.
-            Look = new PdfTextLook(Place with { Style = Restyle(Place.Style, change) }, [.. Look.Marks.Select(m => m?.Then(change))]);
+            Look = Look with { Place = Place with { Style = Restyle(Place.Style, change) }, Marks = [.. Look.Marks.Select(m => m?.Then(change))] };
         }
         else
         {
@@ -98,6 +107,32 @@ public sealed class PdfTextDraft(PdfTextPlace place, string text)
         if (_styles.Count > 0)
         {
             _styles = [.. Padded().Select((s, i) => i >= start && i < end ? Restyle(s, change) : s)];
+        }
+    }
+
+    /// <summary>Đổi kiểu của cả đoạn. Dấu đầu dòng là chữ thật nên <see cref="Text"/> đổi theo.</summary>
+    /// <param name="number">Số thứ tự nếu là đánh số.</param>
+    public void Arrange(PdfParagraphFormat change, int number)
+    {
+        if (Marker is not null && Place.Marker is null && (change.Align is not null || change.List is not null))
+        {
+            Replace(0, Marker.Text.Trim() + ' ');
+            Look = Look with { Place = Place with { Marker = Marker } };
+        }
+
+        if (change.List is { } list)
+        {
+            Replace(PdfParagraph.MarkerLength(Text), PdfParagraph.MarkerFor(list, number));
+        }
+
+        Look = Look with { Format = (Look.Format ?? new PdfParagraphFormat()).Then(change) };
+
+        void Replace(int length, string head)
+        {
+            var mark = Look.Marks.Skip(length).FirstOrDefault();
+            Look = Look with { Marks = [.. Enumerable.Repeat(mark, head.Length), .. Look.Marks.Skip(length)] };
+            Text = head + Text[length..];
+            _styles = [];
         }
     }
 

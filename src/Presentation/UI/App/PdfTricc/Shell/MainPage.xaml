@@ -7,9 +7,10 @@
              Title="{Binding Title}"
              Shell.NavBarIsVisible="False">
 
-    <Grid>
-        <ContentView x:Name="ContentHost" />
-        <!-- Vùng kéo cửa sổ (thanh tiêu đề tự vẽ): phần trống ở mép trên, bên phải hàng thẻ của dải công cụ. -->
-        <BoxView x:Name="DragArea" Color="Transparent" InputTransparent="True" VerticalOptions="Start" HeightRequest="38" />
+    <!-- Hàng trên là các tab (TabStrip, thêm trong code), hàng dưới là màn của tab đang xem -->
+    <Grid x:Name="Root" RowDefinitions="Auto,*">
+        <Grid x:Name="ContentHost" Grid.Row="1" />
+        <!-- Vùng kéo cửa sổ (thanh tiêu đề tự vẽ): phần trống ở mép trên, bên phải nút thêm tab. -->
+        <BoxView x:Name="DragArea" Color="Transparent" InputTransparent="True" />
     </Grid>
 </ContentPage>

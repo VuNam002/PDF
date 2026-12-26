@@ -62,10 +62,26 @@ internal sealed partial class TextEditOverlay
             if (_viewModel.Editing is { } editing)
             {
                 _history.Change(editing.Draft.Text, Environment.TickCount64, editing.Draft.Look);
+                ShowText(editing.Draft.Text);
                 _entry.Focus();
                 RefreshAsync().FireAndForget();
             }
         };
+    }
+
+    /// <summary>Thêm bớt dấu đầu dòng làm đổi chữ: đưa vào ô gõ, con trỏ và phần bôi đen vẫn ở chữ cũ.</summary>
+    private void ShowText(string text)
+    {
+#if WINDOWS
+        if (_entry.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.TextBox box && box.Text != text)
+        {
+            var (start, length) = (box.SelectionStart, box.SelectionLength);
+            var by = text.Length - box.Text.Length;
+            box.Text = text;
+            var from = Math.Clamp(start + by, 0, text.Length);
+            box.Select(from, Math.Min(length, text.Length - from));
+        }
+#endif
     }
 
     private void OpenLive(TextEditSession editing)
