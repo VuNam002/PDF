@@ -89,7 +89,7 @@ internal sealed class OrganizeView : ContentView
         Show();
     }
 
-    private bool IsOpen => _viewModel.Organize != OrganizeMode.None;
+    private bool IsOpen => _viewModel.IsMerging || _viewModel.IsSplitting;
 
     // ---- Dựng màn ----
 

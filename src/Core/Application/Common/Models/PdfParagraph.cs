@@ -9,7 +9,7 @@ namespace PdfTricc.Application.Common.Models;
 public static class PdfParagraph
 {
     private const double SameEdge = 1.5; // điểm
-    private const string Marker = @"[•▪◦‣●○■□➢✓·\uF0B7\uF0A7\uF0D8\uF0FC\uF076–—\-+*]|\(?\d{1,3}[.)]|\(?[a-zA-ZđĐ][.)]";
+    private const string Marker = @"[•▪◦‣●○■□➢✓❖·\uF0B7\uF0A7\uF0D8\uF0FC\uF076–—\-+*]|\(?\d{1,3}[.)]|\(?[a-zA-ZđĐ][.)]";
 
     private static readonly Regex OnlyMarker = new($"^({Marker}|[o§])$");
     private static readonly Regex StartsWithMarker = new($@"^({Marker})\s");

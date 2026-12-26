@@ -125,7 +125,7 @@ public sealed partial class HomePageViewModel(
 
     // ---- Lấy nội dung ra khỏi PDF ----
 
-    /// <summary>"docx", "xlsx" hoặc "txt".</summary>
+    /// <summary>"xlsx" hoặc "txt".</summary>
     [RelayCommand]
     private Task PdfToTextAsync(string format) => WithPdfAsync(d => exporter.ExportTextAsync(d, Path.GetFileName(d.Path), format, Working), "Không chuyển được file");
 
@@ -222,19 +222,13 @@ public sealed partial class HomePageViewModel(
     // ---- Công cụ nằm trong màn chỉnh sửa: mở file rồi bật luôn ----
 
     [RelayCommand]
-    private Task SignAsync() => EditWithAsync(editor => editor.ChooseToolCommand.Execute(EditorTool.Signature));
-
-    [RelayCommand]
-    private Task PageNumbersAsync() => EditWithAsync(editor => editor.PageNumbersCommand.Execute(null));
-
-    [RelayCommand]
-    private Task WatermarkAsync() => EditWithAsync(editor => editor.WatermarkCommand.Execute(null));
-
-    [RelayCommand]
-    private Task ReplaceTextAsync() => EditWithAsync(editor => editor.OpenFindCommand.Execute("replace"));
-
-    [RelayCommand]
-    private Task PrintAsync() => EditWithAsync(editor => editor.PrintCommand.Execute(null));
+    private Task PdfToWordAsync() => EditWithAsync(editor =>
+    {
+        if (!editor.IsConvertingWord)
+        {
+            editor.StartOrganizeCommand.Execute(OrganizeMode.Word);
+        }
+    });
 
     private async Task EditWithAsync(Action<EditorPageViewModel> start)
     {

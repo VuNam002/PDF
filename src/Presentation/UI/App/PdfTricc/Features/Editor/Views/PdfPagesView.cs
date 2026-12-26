@@ -308,7 +308,7 @@ public sealed class PdfPagesView : ContentView
     /// <summary>Các trang đang được tạo hình, tức là ở gần vùng nhìn thấy.</summary>
     public IReadOnlyCollection<int> VisiblePages => _slots.Keys;
 
-    /// <summary>Lưới xếp trang: <see cref="VisiblePages"/> vừa đổi.</summary>
+    /// <summary><see cref="VisiblePages"/> vừa đổi.</summary>
     public event EventHandler? VisiblePagesChanged;
 
     /// <summary>Lưới xếp trang: chuột vào khe trước trang ở vị trí này (bằng số trang là cuối file); null là ra khỏi khe.</summary>
@@ -392,6 +392,9 @@ public sealed class PdfPagesView : ContentView
     /// <summary>Bề rộng còn nhìn thấy trên trang, tính từ <paramref name="x"/> (điểm ảnh, từ mép trái trang).</summary>
     public double RoomRightOf(int page, double x) =>
         page < _rects.Length ? Math.Min(_rects[page].Right, (_pendingY is null ? _scroll.ScrollX : _pendingX) + _scroll.Width - 12) - _rects[page].X - x : 0;
+
+    /// <summary>Chỗ của một điểm trên trang, tính trong khung này; dùng để mở menu ngay tại đó.</summary>
+    public Point PositionOf(PagePoint at) => new(_rects[at.Page].X + at.X * PixelsPerPoint - _scroll.ScrollX, _rects[at.Page].Y + at.Y * PixelsPerPoint - _scroll.ScrollY);
 
     public void RemoveOverlay(View view) => _canvas.Children.Remove(view);
 
@@ -1182,6 +1185,7 @@ public sealed class PdfPagesView : ContentView
         var first = PageAt(top - margin);
         var last = Math.Min(_rects.Length, PageAt(top + _scroll.Height + margin) + Columns) - 1;
         var near = Enumerable.Range(first, last - first + 1).Select(PageIn).ToHashSet();
+        var changed = IsGrid || !near.SetEquals(_slots.Keys);
         foreach (var index in _slots.Keys.Where(i => !near.Contains(i)).ToList())
         {
             RemoveSlot(index);
@@ -1192,7 +1196,7 @@ public sealed class PdfPagesView : ContentView
             AddSlot(page);
         }
 
-        if (IsGrid)
+        if (changed)
         {
             VisiblePagesChanged?.Invoke(this, EventArgs.Empty);
         }
