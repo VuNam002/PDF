@@ -20,7 +20,9 @@ internal static class Shad
 
     /// <summary>Biểu tượng bất kỳ: ký tự font Lucide hoặc biểu tượng vẽ riêng trong <see cref="AppIcons"/>.</summary>
     public static View IconView(string icon, double size = 14, ShadToken color = ShadToken.Foreground) =>
-        icon == AppIcons.Excel ? new ExcelGlyph(Math.Max(size, 18)) : Icon(icon, size, color);
+        AppIcons.IsPicture(icon)
+            ? new Image { Source = icon, WidthRequest = Math.Max(size, 18), HeightRequest = Math.Max(size, 18), VerticalOptions = LayoutOptions.Center, InputTransparent = true }
+            : Icon(icon, size, color);
 
     public static Label Icon(string glyph, double size = 14, ShadToken color = ShadToken.Foreground)
     {

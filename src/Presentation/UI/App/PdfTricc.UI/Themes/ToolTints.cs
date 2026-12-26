@@ -20,10 +20,6 @@ public static class ToolTints
         [LucideIcons.FolderOpen] = Orange,
         [LucideIcons.Save] = Blue,
         [LucideIcons.SaveAll] = Blue,
-        [LucideIcons.FileImage] = Green,
-        [LucideIcons.FileText] = Blue,
-        [LucideIcons.FileSpreadsheet] = Green,
-        [LucideIcons.FileType] = Teal,
 
         // Sửa
         [LucideIcons.ClipboardPaste] = Orange,

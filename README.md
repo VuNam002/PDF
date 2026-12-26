@@ -158,9 +158,10 @@ File mẫu cho test tạo bằng `python tools/make_test_pdfs.py` (cần `pymupd
 
 Thanh công cụ (`EditorPage.xaml`) theo kiểu Word: `RibbonTabs`, `RibbonGroup`, `RibbonButton` trong `PdfTricc.UI`. Thêm một nút thì đặt vào nhóm đúng việc; việc hay dùng nhất để ở thẻ Trang chủ. Nhóm Phông chữ chỉ sáng khi đang gõ, đang chọn chữ hoặc sắp gõ chữ mới (`CanFormat`).
 
-Giao diện lấy cảm hứng từ Adobe Acrobat, không dùng biểu tượng hay hình ảnh của Adobe (biểu tượng là bộ Lucide):
+Giao diện lấy cảm hứng từ Adobe Acrobat, không dùng biểu tượng hay hình ảnh của Adobe (biểu tượng công cụ là bộ Lucide):
 
 - Bảng màu ở `ShadcnColors.Light.cs`, `ShadcnColors.Dark.cs`. `Hover` là nền khi rê chuột, `Accent` là nền của thứ đang chọn.
+- Biểu tượng loại file (PDF, Word, Excel, PowerPoint, ảnh, chữ) ở `AppIcons.cs`, tự vẽ theo phong cách Microsoft 365 bằng `python tools/make_icons.py`, không chép file hình của Microsoft.
 - Màu riêng của từng biểu tượng công cụ ở `ToolTints.cs`; biểu tượng không khai báo thì dùng màu chữ.
 - Hiệu ứng dùng chung ở `Motion.cs`, tự tắt khi người dùng tắt hiệu ứng trong Windows.
 - Thanh công cụ nhanh nổi bên trái trang là `QuickBar` trong `EditorPage.xaml`.
@@ -170,7 +171,7 @@ Nhật ký nằm ở `%LOCALAPPDATA%\PDF\Logs`. Gỡ phần mềm không xoá nh
 ## Sửa cho dự án của bạn
 
 - Tên ứng dụng: `PdfTricc.Common/Const/AppConstants.cs` (`AppName`, `Author`, `AppInitials`); tên gói và phiên bản: `PdfTricc.csproj`.
-- Logo: `PdfTricc/Resources/Images/pdf_logo.svg`, dùng cho cả nền sáng và nền tối. Đổi logo thì đổi cả `Resources/AppIcon`, `Resources/Splash` và hai ảnh `.bmp` trong `installer`.
+- Logo: hàm `pdf()` trong `tools/make_icons.py`, dùng cho cả nền sáng và nền tối. Chạy lại file này thì `pdf_logo.svg`, `Resources/AppIcon`, `Resources/Splash` và hai ảnh `.bmp` trong `installer` đổi theo.
 
 Thêm một màn hình:
 

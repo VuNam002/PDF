@@ -59,10 +59,11 @@ public class RibbonButton : ShadButton
 
     private void Apply()
     {
-        _image.Glyph = Icon;
+        var picture = AppIcons.IsPicture(Icon);
+        _image.Glyph = picture ? string.Empty : Icon;
         _image.Size = IconSize > 0 ? IconSize : IsLarge ? 26 : 16;
         ApplyColors();
-        ImageSource = _image;
+        ImageSource = picture ? ImageSource.FromFile(AppIcons.ForButton(Icon)) : _image;
         ContentLayout = IsLarge ? new ButtonContentLayout(ButtonContentLayout.ImagePosition.Top, 6) : new ButtonContentLayout(ButtonContentLayout.ImagePosition.Left, 6);
         Padding = IsLarge ? new Thickness(8, 4) : new Thickness(6, 0);
         HeightRequest = IsLarge ? 74 : 24;

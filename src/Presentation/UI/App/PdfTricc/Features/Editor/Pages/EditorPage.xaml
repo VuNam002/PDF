@@ -50,10 +50,10 @@
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Xuất ra">
                             <HorizontalStackLayout Spacing="2">
-                                <controls:RibbonButton Text="Ảnh" Icon="{x:Static themes:LucideIcons.FileImage}" IsLarge="True" Command="{Binding ExportImagesCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Mỗi trang thành một ảnh PNG hoặc JPG" />
-                                <controls:RibbonButton Text="Word" Icon="{x:Static themes:LucideIcons.FileText}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="docx" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Chỉ lấy phần chữ ra file .docx, không có hình và khung bảng" />
-                                <controls:RibbonButton Text="Excel" Icon="{x:Static themes:LucideIcons.FileSpreadsheet}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="xlsx" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Lấy chữ và số ra file .xlsx, mỗi trang một sheet" />
-                                <controls:RibbonButton Text="Chữ (.txt)" Icon="{x:Static themes:LucideIcons.FileType}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="txt" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Chỉ lấy phần chữ" />
+                                <controls:RibbonButton Text="Ảnh" Icon="{x:Static themes:AppIcons.Image}" IsLarge="True" Command="{Binding ExportImagesCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Mỗi trang thành một ảnh PNG hoặc JPG" />
+                                <controls:RibbonButton Text="Word" Icon="{x:Static themes:AppIcons.Word}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="docx" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Chỉ lấy phần chữ ra file .docx, không có hình và khung bảng" />
+                                <controls:RibbonButton Text="Excel" Icon="{x:Static themes:AppIcons.Excel}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="xlsx" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Lấy chữ và số ra file .xlsx, mỗi trang một sheet" />
+                                <controls:RibbonButton Text="Chữ (.txt)" Icon="{x:Static themes:AppIcons.Text}" IsLarge="True" Command="{Binding ExportTextCommand}" CommandParameter="txt" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Chỉ lấy phần chữ" />
                             </HorizontalStackLayout>
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Thông tin">
@@ -316,8 +316,7 @@
         </Grid>
 
         <VerticalStackLayout Grid.Row="2" Spacing="12" HorizontalOptions="Center" VerticalOptions="Center" IsVisible="{Binding HasNoDocument}">
-            <Label Text="{x:Static themes:LucideIcons.FileText}" FontFamily="{x:Static themes:ShadTheme.FontIcon}" FontSize="72" HorizontalOptions="Center"
-                   TextColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Brand}, Dark={x:Static themes:ShadcnColors.DarkBrand}}" />
+            <Image Source="{x:Static themes:AppIcons.Pdf}" WidthRequest="72" HeightRequest="72" HorizontalOptions="Center" />
             <controls:ShadButton Text="Mở file PDF" HorizontalOptions="Center" Command="{Binding OpenCommand}" IsEnabled="{Binding IsNotBusy}" />
             <Label Text="hoặc kéo file vào đây" Style="{StaticResource Muted}" FontSize="13" HorizontalOptions="Center" />
         </VerticalStackLayout>

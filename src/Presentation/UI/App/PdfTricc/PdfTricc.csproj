@@ -18,7 +18,11 @@
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" Color="Transparent" />
     <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#FFFFFF" BaseSize="256,256" />
-    <MauiImage Include="Resources\Images\*" />
+    <MauiImage Include="Resources\Images\pdf_logo.svg" BaseSize="64,64" />
+    <!-- Biểu tượng loại file: file_* đặt trong trang, button_* là cùng hình ở cỡ của nút trên dải công cụ. -->
+    <FileIcon Include="Resources\Images\file_*.svg" />
+    <MauiImage Include="@(FileIcon)" BaseSize="64,64" />
+    <MauiImage Include="@(FileIcon)" BaseSize="28,28" Link="$([System.String]::Copy('%(Filename)').Replace('file_', 'button_')).svg" />
     <MauiFont Include="Resources\Fonts\*" />
     <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

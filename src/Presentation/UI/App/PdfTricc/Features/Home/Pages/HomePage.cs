@@ -12,12 +12,8 @@ public sealed class HomePage : BaseView
 {
     private const double TileWidth = 112;
 
-    // Màu quen mắt của từng loại file; ô công cụ khác dùng biểu tượng có màu.
+    // Loại file dùng hình trong AppIcons; ô công cụ khác dùng biểu tượng trắng trên nền màu.
     private static readonly Color Edit = Color.FromArgb("#D7373F");
-    private static readonly Color WordBlue = Color.FromArgb("#2B7CD3");
-    private static readonly Color ExcelGreen = Color.FromArgb("#12805C");
-    private static readonly Color SlideOrange = Color.FromArgb("#D35230");
-    private static readonly Color PictureOrange = Color.FromArgb("#F08C3A");
     private static readonly Color Slate = Color.FromArgb("#5B6B82");
 
     private readonly HomePageViewModel _viewModel;
@@ -161,21 +157,21 @@ public sealed class HomePage : BaseView
         var vm = _viewModel;
         List<View> tiles =
         [
-            Tool("Sửa PDF", Badge(Icon(LucideIcons.SquarePen), Edit), vm.EditPdfCommand, tip: "Sửa chữ, chèn hình, ký, sắp xếp trang…"),
-            Tool("PDF sang Word", Badge(Letter("W"), WordBlue), vm.PdfToTextCommand, "docx", "Lấy phần chữ ra file .docx, không có hình và khung bảng"),
-            Tool("PDF sang Excel", Badge(Letter("X"), ExcelGreen), vm.PdfToTextCommand, "xlsx", "Lấy chữ và số ra file .xlsx, mỗi trang một sheet"),
-            Tool("PDF sang ảnh", Badge(Icon(LucideIcons.Image), PictureOrange), vm.PdfToImagesCommand, tip: "Mỗi trang thành một ảnh PNG hoặc JPG"),
-            Tool("Ghép PDF", Badge(Icon(LucideIcons.Combine), Slate), vm.MergeCommand, tip: "Nối nhiều file PDF thành một"),
-            Tool("Tách PDF", Badge(Icon(LucideIcons.SquareSplitHorizontal), Slate), vm.SplitCommand, tip: "Chia một file thành nhiều file"),
+            Tool("Sửa PDF", Picture(AppIcons.Pdf, 34), vm.EditPdfCommand, tip: "Sửa chữ, chèn hình, ký, sắp xếp trang…"),
+            Tool("PDF sang Word", Picture(AppIcons.Word, 34), vm.PdfToTextCommand, "docx", "Lấy phần chữ ra file .docx, không có hình và khung bảng"),
+            Tool("PDF sang Excel", Picture(AppIcons.Excel, 34), vm.PdfToTextCommand, "xlsx", "Lấy chữ và số ra file .xlsx, mỗi trang một sheet"),
+            Tool("PDF sang ảnh", Picture(AppIcons.Image, 34), vm.PdfToImagesCommand, tip: "Mỗi trang thành một ảnh PNG hoặc JPG"),
+            Tool("Ghép PDF", Picture(AppIcons.Merge, 34), vm.MergeCommand, tip: "Nối nhiều file PDF thành một"),
+            Tool("Tách PDF", Picture(AppIcons.Split, 34), vm.SplitCommand, tip: "Chia một file thành nhiều file"),
         ];
-        AddOffice("Word sang PDF", "W", WordBlue, OfficeApp.Word);
-        AddOffice("Excel sang PDF", "X", ExcelGreen, OfficeApp.Excel);
-        AddOffice("PPT sang PDF", "P", SlideOrange, OfficeApp.PowerPoint);
+        AddOffice("Word sang PDF", AppIcons.Word, OfficeApp.Word);
+        AddOffice("Excel sang PDF", AppIcons.Excel, OfficeApp.Excel);
+        AddOffice("PPT sang PDF", AppIcons.PowerPoint, OfficeApp.PowerPoint);
         if (_showAll)
         {
             tiles.AddRange(
             [
-                Tool("PDF sang chữ", Badge(Icon(LucideIcons.FileType), Slate), vm.PdfToTextCommand, "txt", "Lấy phần chữ ra file .txt"),
+                Tool("PDF sang chữ", Picture(AppIcons.Text, 34), vm.PdfToTextCommand, "txt", "Lấy phần chữ ra file .txt"),
                 Tool("Chữ ký, con dấu", Badge(Icon(LucideIcons.Stamp), Slate), vm.SignCommand, tip: "Mở file rồi kéo khung quanh chữ ký hoặc con dấu để sao chép"),
                 Tool("Đánh số trang", Badge(Icon(LucideIcons.Hash), Slate), vm.PageNumbersCommand),
                 Tool("Hình mờ", Badge(Icon(LucideIcons.Droplets), Slate), vm.WatermarkCommand, tip: "Chữ mờ chéo trang, ví dụ BẢN NHÁP"),
@@ -194,11 +190,11 @@ public sealed class HomePage : BaseView
         _tools.SetTiles(tiles);
 
         // Máy không có phần mềm Office đó thì không chuyển được, nên không bày ra.
-        void AddOffice(string text, string letter, Color color, OfficeApp app)
+        void AddOffice(string text, string icon, OfficeApp app)
         {
             if (OfficeToPdf.IsInstalled(app))
             {
-                tiles.Add(Tool(text, Badge(Letter(letter), color), vm.OfficeToPdfCommand, app, $"Chuyển bằng Microsoft {app} trên máy"));
+                tiles.Add(Tool(text, Picture(icon, 34), vm.OfficeToPdfCommand, app, $"Chuyển bằng Microsoft {app} trên máy"));
             }
         }
     }
@@ -231,8 +227,8 @@ public sealed class HomePage : BaseView
 
     private static Border Badge(View content, Color color) => new()
     {
-        WidthRequest = 32,
-        HeightRequest = 32,
+        WidthRequest = 34,
+        HeightRequest = 34,
         StrokeThickness = 0,
         StrokeShape = new RoundRectangle { CornerRadius = 6 },
         BackgroundColor = color,
@@ -245,9 +241,9 @@ public sealed class HomePage : BaseView
         Text = glyph, FontFamily = ShadTheme.FontIcon, FontSize = 18, TextColor = Colors.White, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
     };
 
-    private static Label Letter(string letter) => new()
+    private static Image Picture(string icon, double size) => new()
     {
-        Text = letter, FontFamily = ShadTheme.FontSemibold, FontSize = 18, TextColor = Colors.White, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
+        Source = icon, WidthRequest = size, HeightRequest = size, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
     };
 
     // ---- File gần đây ----
@@ -305,7 +301,7 @@ public sealed class HomePage : BaseView
             Children = { new Label { Text = file.Name, FontSize = 14, FontFamily = ShadTheme.FontSemibold, LineBreakMode = LineBreakMode.MiddleTruncation }, path },
         };
         var name = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)], ColumnSpacing = 12, BackgroundColor = Colors.Transparent };
-        name.Add(FileIcon(24), 0);
+        name.Add(Picture(AppIcons.Pdf, 30), 0);
         name.Add(texts, 1);
 
         var (opened, size) = (Muted(file.OpenedText, 13), Muted(file.SizeText, 13));
@@ -329,7 +325,7 @@ public sealed class HomePage : BaseView
         var name = new Label { Text = file.Name, FontSize = 13, FontFamily = ShadTheme.FontSemibold, LineBreakMode = LineBreakMode.MiddleTruncation, HorizontalTextAlignment = TextAlignment.Center };
         var info = Muted(file.OpenedText, 12);
         info.HorizontalTextAlignment = TextAlignment.Center;
-        var content = new VerticalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { FileIcon(40), name, info, } };
+        var content = new VerticalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { Picture(AppIcons.Pdf, 44), name, info, } };
         var card = Surface(content, 10, ShadToken.Card);
         card.WidthRequest = 168;
         card.HeightRequest = 132;
@@ -399,11 +395,6 @@ public sealed class HomePage : BaseView
         label.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
         return label;
     }
-
-    private static Label FileIcon(double size) => new()
-    {
-        Text = LucideIcons.FileText, FontFamily = ShadTheme.FontIcon, FontSize = size, TextColor = Edit, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
-    };
 
     private static ShadButton IconButton(string icon, string tip)
     {
