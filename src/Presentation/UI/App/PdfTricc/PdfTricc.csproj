@@ -13,6 +13,8 @@
     <ApplicationIcon>Resources\AppIcon\appicon.ico</ApplicationIcon>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <!-- Bản Release mang theo .NET: chép cả thư mục sang máy khác là chạy. -->
+    <SelfContained Condition="'$(Configuration)' == 'Release'">true</SelfContained>
   </PropertyGroup>
 
   <ItemGroup>
