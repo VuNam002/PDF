@@ -36,13 +36,14 @@ public sealed class TypingHistory(string text, PdfTextLook? look = null)
         var at = CaretAfter(text, Text);
         var longer = text.Length - Text.Length;
         var newWord = longer > 0 && text[Math.Max(0, at - longer)..at].Any(char.IsWhiteSpace);
-        if (_undo.Count == 0 || now - _changedAt > Pause || newWord || Math.Abs(longer) > 12)
+        var arranged = look?.Format != Look?.Format; // thêm bớt dấu đầu dòng luôn là một bước riêng
+        if (arranged || _undo.Count == 0 || now - _changedAt > Pause || newWord || Math.Abs(longer) > 12)
         {
             _undo.Push((Text, Look));
         }
 
         _redo.Clear();
-        _changedAt = now;
+        _changedAt = arranged ? long.MinValue / 2 : now;
         (Text, Look) = (text, look);
     }
 

@@ -60,17 +60,17 @@ PDF/
 | 7 | Che và gõ đè, khôi phục, in | Xong, chưa in thử bằng máy in thật |
 | 8 | Giao diện kiểu Word, bộ cài đặt | Xong, chưa thử cài trên máy khác, chưa ký số |
 | 9 | Các chức năng quen thuộc của Word (bảng dưới) | Xong, chưa thử file thật của khách |
-| 10 | Trang chủ, chuyển đổi qua lại Word, Excel, PowerPoint, ghép và tách nhanh | Đã biên dịch; phần lõi đã thử trên file mẫu, chưa bấm thử hết trên giao diện |
+| 10 | Trang chủ, chuyển đổi qua lại Word, Excel, PowerPoint | Đã biên dịch; phần lõi đã thử trên file mẫu, chưa bấm thử hết trên giao diện |
 
 ## Chức năng theo thẻ
 
 | Thẻ | Có gì |
 |---|---|
 | Tệp | Mở, lưu, lưu thành, in, xuất ra ảnh PNG/JPG, Word, Excel và .txt (chỉ phần chữ), thông tin file và đếm từ |
-| Trang chủ | Cắt, sao chép, dán (cả ảnh chụp màn hình), font, cỡ, đậm, nghiêng, gạch chân, gạch ngang, tô sáng, đổi hoa/thường, màu chữ, chổi định dạng, sửa chữ, thêm chữ, chữ ký/dấu, che và gõ đè, tìm, thay thế, chọn tất cả, tay kéo, chụp vùng thành ảnh |
+| Trang chủ | Cắt, sao chép, dán (cả ảnh chụp màn hình), font, cỡ, đậm, nghiêng, gạch chân, gạch ngang, tô sáng, đổi hoa/thường, màu chữ, chổi định dạng, căn lề đoạn (trái, giữa, phải, đều), giãn dòng, gạch đầu dòng, đánh số, sửa chữ, thêm chữ, chữ ký/dấu, che và gõ đè, tìm, thay thế, chọn tất cả, tay kéo, chụp vùng thành ảnh |
 | Chèn | Trang trắng, hình ảnh, bảng, khung, elip, đường thẳng, mũi tên, bút vẽ, ghi chú, liên kết, ngày tháng, ký hiệu |
 | Bố trí | Số trang, đầu/chân trang, hình mờ, viền trang, căn chỉnh, dàn đều, xoay mục |
-| Trang | Ghép, trang trắng, xoay, xoá, nhân đôi, lưu trang ra file riêng, tách file |
+| Trang | Ghép thêm file, tách thành nhiều file (cũng có ở thẻ Trang chủ), trang trắng, xoay, xoá, nhân đôi, lưu trang ra file riêng |
 | Xem | Thu phóng, vừa bề ngang, vừa cả trang, cuộn liền hoặc từng trang, hai trang cạnh nhau, tự cuộn, trình chiếu, toàn màn hình, tới trang, tìm |
 
 Bên trái trang có bốn khung: các trang, mục lục, ghi chú, file đính kèm; bấm lại nút đang mở thì đóng khung. Thanh dưới có chuyển trang, ô số trang, quay lại trang vừa xem, kiểu xem và thanh kéo thu phóng.
@@ -79,7 +79,8 @@ Bên trái trang có bốn khung: các trang, mục lục, ghi chú, file đính
 
 | Phím | Việc |
 |---|---|
-| Ctrl+O, Ctrl+S, Ctrl+P, Ctrl+W | Mở, lưu, in, đóng file |
+| Ctrl+O, Ctrl+S, Ctrl+P, Ctrl+W | Mở, lưu, in, đóng tab |
+| Ctrl+Tab, Ctrl+Shift+Tab | Sang tab kế tiếp, tab trước |
 | Ctrl+Shift+S hoặc F12 | Lưu thành file mới |
 | Ctrl+Z, Ctrl+Y hoặc Ctrl+Shift+Z | Hoàn tác, làm lại; lúc đang gõ thì lùi từng từ trong ô gõ |
 | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | Cắt, sao chép, dán, chọn tất cả trên trang |
@@ -91,6 +92,7 @@ Bên trái trang có bốn khung: các trang, mục lục, ghi chú, file đính
 | Ctrl+Shift+A, Ctrl+Shift+H | Đổi hoa/thường, tô sáng |
 | Ctrl+Shift+C, Ctrl+Shift+V | Sao chép, áp dụng định dạng |
 | Ctrl+L, Ctrl+E, Ctrl+R | Căn trái, giữa, phải |
+| Ctrl+J | Căn đều hai bên |
 | Ctrl+T, Ctrl+Enter | Thêm chữ, thêm trang trắng |
 | Ctrl+F, Ctrl+H, F3, Shift+F3 | Tìm, thay thế, chỗ kế tiếp, chỗ trước |
 | Page Up/Down, Ctrl+Home/End, Ctrl+G | Trang trước/sau, trang đầu/cuối, tới trang |
@@ -103,12 +105,13 @@ Phím khai báo ở `App.xaml.cs` (`RegisterShortcuts`). Thêm phím thì thêm 
 
 ## Ghi chú kỹ thuật
 
-Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa chỉ hiện khi bấm Sửa PDF hoặc mở một file (`EditorPageViewModel.ShowAsync` tự chuyển sang). Đóng file thì về trang chủ.
+Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa chỉ hiện khi mở một file (`EditorPageViewModel.ShowAsync` tự chuyển sang). Sửa PDF luôn mở hộp chọn file; về trang chủ mà file còn mở thì có nút Quay lại file đang mở. Đóng file thì về trang chủ.
 
-- Mở file có hỏi mật khẩu (`PdfOpener`) và xuất, tách (`PdfExporter`) dùng chung cho cả hai màn.
+- Mở file có hỏi mật khẩu (`PdfOpener`) và xuất (`PdfExporter`) dùng chung cho cả hai màn.
+- Ghép và tách chỉ nằm trong màn chỉnh sửa: `OrganizeView` phủ lưới các trang (`PdfPagesView` với `CellWidth`) lên vùng xem; bấm khe giữa hai trang là chọn chỗ chèn hoặc chỗ cắt. Trạng thái ở `EditorPageViewModel.Organize.cs`.
 - PDF sang Excel (`ExcelExport`): cột đoán từ các ô thẳng nhau, mỗi trang một sheet. Số không chắc cách đọc, như "1.234", để nguyên thành chữ.
 - Word, Excel, PowerPoint sang PDF (`OfficeToPdf`) gọi Office đã cài trên máy qua COM, máy không có phần mềm nào thì trang chủ ẩn ô đó. Không dùng Word để mở PDF: nó đứng chờ ở cửa sổ ẩn.
-- Không có thanh bên chung: nút Trang chủ nằm ở đầu hàng thẻ, Cài đặt ở thẻ Tệp và ở trang chủ.
+- Không có thanh bên chung: trang chủ mở bằng nút + ở hàng tab, Cài đặt là màn con mở từ thẻ Tệp hoặc trang chủ.
 - File gần đây lưu ở `gan-day.json` trong dữ liệu của app, chỉ có đường dẫn và giờ mở.
 
 Phần đọc PDF: interface `IPdfEngine` ở Application, cài đặt bằng PDFium ở `Infrastructure/Pdf`. Màn hình ở `Features/Editor`. PDFium không an toàn đa luồng nên mọi lời gọi phải giữ `PdfiumEngine.Gate`.
@@ -127,7 +130,7 @@ Sửa chữ (`PdfiumTextEditor`): PDF không có khái niệm dòng, `PdfiumPage
 - PDFium ghi lại cả trang khi sửa, và làm mất khoảng cách chữ căn đều (đã xử lý ở `PdfiumSpacing`), hình tô chuyển màu, ảnh nhúng thẳng trong nội dung. Mỗi lần sửa đều chạy thử trên bản sao và so ảnh; có gì khác ngoài vùng dòng đang sửa thì từ chối (`PdfTextStatus.Unsafe`).
 - Dòng đang gõ do `PdfiumPreview` vẽ trên một bản sao của trang bằng đúng font của file, nên nhìn thấy sao thì ghi ra vậy; `TextEditOverlay.Live.cs` vẽ con trỏ và vùng bôi chọn. TextBox của Windows vẫn nhận phím nhưng ẩn đi. Dòng không vẽ trước được (chữ xoay) thì hiện ô gõ thường.
 - Phím ↑ ↓ lúc đang gõ: nhận dòng này rồi sang dòng kế. Trong một đoạn văn thì ↑ ↓ đi qua các dòng của đoạn trước.
-- Dồn chữ (`PdfParagraph`, `PdfiumTextEditor.Flow.cs`): các dòng liền nhau cùng font, cỡ, lề trái, khoảng cách và dòng trên đầy tới lề phải là một đoạn; có chữ khác nằm ngang hàng (mục lục, bảng, nhiều cột) thì vẫn sửa từng dòng. Dòng nào trước và sau chỗ sửa không đổi thì để yên. Nội dung dưới đoạn không bị đẩy xuống: hết chỗ thì hỏi thu nhỏ chữ hay vẫn xuống dòng.
+- Dồn chữ (`PdfParagraph`, `PdfiumTextEditor.Flow.cs`): các dòng liền nhau cùng font, cỡ, lề trái, khoảng cách và dòng trên đầy tới lề phải là một đoạn; có chữ khác nằm ngang hàng (mục lục, bảng, nhiều cột) thì vẫn sửa từng dòng. Dòng nào trước và sau chỗ sửa không đổi thì để yên. Chữ dài quá lề phải thì tự xuống dòng và đẩy nội dung bên dưới xuống (`PdfiumTextEditor.Push.cs`), kể cả bảng, hình, liên kết; chân trang và cột bên cạnh đứng yên. Trang hết chỗ thì hỏi thu nhỏ chữ hay đưa phần cuối sang trang mới. Bớt chữ thì nội dung bên dưới không được kéo lên.
 - Ô phông chữ là `SearchSelect`: bấm vào là gõ được để lọc, mũi tên và Enter để chọn, Esc để đóng.
 - Kiểu riêng từng phần chữ: `PdfTextDraft` giữ kiểu của từng ký tự đang gõ. Bôi đen rồi bấm chuột phải hiện `TextMenu`, một khung liền: hai hàng định dạng ở trên (phông, cỡ, đậm, nghiêng, màu theo `ColorPalette`), cắt, sao chép, dán ở dưới. Không bôi đen thì đổi kiểu cho cả dòng hoặc cả đoạn đang sửa.
 - Trang đã sửa chữ được giữ mở tới khi đóng file để hoàn tác trên đúng các đối tượng cũ. Mở và đóng trang phải qua `OpenPage`, `ClosePage` của `PdfiumDocument`.
@@ -138,7 +141,7 @@ Chọn, cắt, dán (`PdfiumItems`):
 
 - Một mục là một dòng chữ hoặc một hình. Hình phủ gần hết trang (trang scan) không chọn được, để khỏi bấm nhầm nền. Nét vẽ (đường kẻ, khung, vệt tô sáng) chọn được bằng cách bấm đúng vào nét; trang bản vẽ có quá nhiều nét thì chỉ chọn được 2000 nét trên cùng.
 - Dán chữ là dựng lại chữ thật, sửa tiếp được. Hình, và chữ không dựng lại được, dán ra thành khối (form XObject) nên giữ nguyên chất lượng, dán nhiều trang chỉ tốn chỗ một lần. Hình dán ra kéo được, xoá được.
-- Nội dung đã sao chép chỉ dán được trong cùng file. Riêng chữ ký, dấu dán được sang file mở sau; chữ thì sang file khác thành chữ thường.
+- Nội dung đã sao chép chỉ dán được trong cùng file. Riêng chữ ký, dấu dán được sang file ở tab khác (`SharedClip`); chữ thì sang file khác thành chữ thường.
 - `PdfPageItem.Objects` là số thứ tự trên trang, chỉ đúng tới lần sửa kế tiếp. Mọi thao tác đều chạy thử trên bản sao trước (`PdfiumTrial`).
 
 Các chức năng kiểu Word:
@@ -156,7 +159,9 @@ In (`PdfPrinter`): vẽ từng trang thành ảnh 300 dpi rồi gửi máy in. T
 
 File mẫu cho test tạo bằng `python tools/make_test_pdfs.py` (cần `pymupdf`, chỉ dùng khi phát triển, không đi kèm phần mềm).
 
-Thanh công cụ (`EditorPage.xaml`) theo kiểu Word: `RibbonTabs`, `RibbonGroup`, `RibbonButton` trong `PdfTricc.UI`. Thêm một nút thì đặt vào nhóm đúng việc; việc hay dùng nhất để ở thẻ Trang chủ. Nhóm Phông chữ chỉ sáng khi đang gõ, đang chọn chữ hoặc sắp gõ chữ mới (`CanFormat`).
+Mở nhiều file (`AppTabs`): mỗi file một tab, có riêng `EditorPage`, `EditorPageViewModel` và `RecoveryStore`, nên hai lớp sau không được đăng ký singleton. Mở file phải qua `AppTabs` (file đã mở thì chuyển tới tab của nó). Màn của tab khác chỉ ẩn đi, không gỡ ra. `TabStrip` vẽ hàng tab và chừa chỗ kéo cửa sổ. Nút + mở trang chủ, chọn file thì file thế chỗ tab đó.
+
+Thanh công cụ (`EditorPage.xaml`) theo kiểu Word: `RibbonTabs`, `RibbonGroup`, `RibbonButton` trong `PdfTricc.UI`. Thẻ nào bấm tới mới được gắn vào màn hình, để mở file nhanh. Thêm một nút thì đặt vào nhóm đúng việc; việc hay dùng nhất để ở thẻ Trang chủ. Nhóm Phông chữ chỉ sáng khi đang gõ, đang chọn chữ hoặc sắp gõ chữ mới (`CanFormat`).
 
 Giao diện lấy cảm hứng từ Adobe Acrobat, không dùng biểu tượng hay hình ảnh của Adobe (biểu tượng công cụ là bộ Lucide):
 

@@ -6,7 +6,7 @@ global using PdfTricc.CoreMVVM;
 global using PdfTricc.Features.Settings.Services;
 global using PdfTricc.Features.Editor.Pages;
 global using PdfTricc.Features.Home.Pages;
-global using PdfTricc.Features.Settings.Pages;
+global using PdfTricc.Features.Settings.Views;
 global using PdfTricc.Utils;
 global using MediatR;
 global using Microsoft.Extensions.Configuration;

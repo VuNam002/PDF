@@ -163,22 +163,7 @@ public sealed partial class EditorPageViewModel
     private void ToggleFullScreen() => FullScreen.Toggle();
 
     [RelayCommand]
-    private async Task GoHomeAsync()
-    {
-        if (await CommitTextAsync())
-        {
-            await AppNavigator.NavigateAsync(RouteNames.Home);
-        }
-    }
-
-    [RelayCommand]
-    private async Task OpenSettingsAsync()
-    {
-        if (await CommitTextAsync())
-        {
-            await AppNavigator.NavigateAsync(RouteNames.Settings);
-        }
-    }
+    private void OpenSettings() => settings.Show();
 
     // ---- Ghi chú, file đính kèm ở khung bên trái ----
 

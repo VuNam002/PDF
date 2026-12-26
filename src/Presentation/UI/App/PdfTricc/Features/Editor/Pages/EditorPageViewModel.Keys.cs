@@ -213,7 +213,7 @@ public sealed partial class EditorPageViewModel
             CurrentPage = 0;
             NotifyViewOnly();
             NotifyEdited();
-            await AppNavigator.NavigateAsync(RouteNames.Home);
+            tabs.Remove(this);
             await old.DisposeAsync();
         }, "Không đóng được file");
     }

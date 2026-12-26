@@ -30,9 +30,13 @@ internal sealed partial class PdfiumTextEditor
     public static TextRow? Twin(IntPtr copy, IReadOnlyList<TextRow> lines)
     {
         var rows = PdfiumPageText.Rows(copy);
-        var found = lines.Select(line => rows.FirstOrDefault(r => r.Text == line.Text && r.Runs.Count == line.Runs.Count
-            && Math.Abs(r.First.Start - line.First.Start) < 0.05 && Math.Abs(r.First.Across - line.First.Across) < 0.05)).ToList();
+        var found = lines.Select(line => line.Joined is var (marker, text)
+            ? Same(marker) is { } first && Same(text) is { } rest ? TextRow.Join(first, rest) : null
+            : Same(line)).ToList();
         return found.Contains(null) ? null : Join(found!);
+
+        TextRow? Same(TextRow line) => rows.FirstOrDefault(r => r.Text == line.Text && r.Runs.Count == line.Runs.Count
+            && Math.Abs(r.First.Start - line.First.Start) < 0.05 && Math.Abs(r.First.Across - line.First.Across) < 0.05);
     }
 
     public TextBlock Find(PdfTextPlace place)
@@ -44,25 +48,37 @@ internal sealed partial class PdfiumTextEditor
             return new TextBlock(rows, [fresh], fresh, place.Style, place.Cover);
         }
 
-        var lines = place.Lines.Select(l => l.Id >= 0 && l.Id < rows.Count && rows[l.Id].Text == l.Text
-            ? rows[l.Id] : throw new InvalidOperationException("Dòng chữ đã thay đổi. Hãy chọn lại.")).ToList();
+        TextRow Row(PdfTextLine l) => l.Id >= 0 && l.Id < rows.Count && rows[l.Id].Text == l.Text
+            ? rows[l.Id] : throw new InvalidOperationException("Dòng chữ đã thay đổi. Hãy chọn lại.");
+        var lines = place.Lines.Select(Row).ToList();
+        if (place.Marker is not null)
+        {
+            var joined = TextRow.Join(Row(place.Marker), lines[0]);
+            rows = [.. rows.Where(r => r != joined.Joined!.Value.Marker).Select(r => r == lines[0] ? joined : r)];
+            lines[0] = joined;
+        }
+
         return new TextBlock(rows, lines, Join(lines), null, null);
     }
 
     /// <summary>Ghi chữ vừa gõ vào <paramref name="place"/>, từng phần chữ có thể có kiểu riêng.</summary>
-    public PdfTextResult Write(PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit, out PdfiumEdit? edit)
+    public PdfTextResult Write(PdfTextPlace place, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit, out PdfiumEdit? edit, PdfParagraphFormat? format = null, ParagraphSetting? setting = null)
     {
         edit = null;
         var fresh = place.Lines.Count == 0;
-        if (fresh && (spans.Count == 0 || string.IsNullOrWhiteSpace(text)))
+        if (fresh && string.IsNullOrWhiteSpace(text))
         {
             return Add(place.X, place.Baseline, text, place.Style, fit, place.Cover, out edit);
         }
 
         var block = Find(place);
-        if (IsWholeLine(block, text, spans, out var change))
+        if (format is null && IsWholeLine(block, text, spans, out var change))
         {
-            return Edit(place.Lines[0], text, change, fit, out edit);
+            var line = Edit(place.Lines[0], text, change, fit == PdfTextFit.Shrink ? fit : PdfTextFit.Ask, out edit);
+            if (line.Status != PdfTextStatus.Overflow)
+            {
+                return line;
+            }
         }
 
         if (!fresh && block.Whole.Runs.Any(r => Regex.IsMatch(r.FontName, "^(\\.?Vn|VNI)", RegexOptions.IgnoreCase)))
@@ -73,7 +89,7 @@ internal sealed partial class PdfiumTextEditor
         TextPlan? plan;
         try
         {
-            plan = Flow(block, text, spans, fit);
+            plan = Flow(block, text, spans, fit, format, setting);
         }
         catch (MissingGlyphException ex)
         {
@@ -88,31 +104,31 @@ internal sealed partial class PdfiumTextEditor
         var result = Finish(plan, fresh ? null : block.Lines, Normalize(text), out edit);
         if (result.Status == PdfTextStatus.Unsafe && !_distrustOriginal && text.Length > 0)
         {
-            _distrustOriginal = true; // như ở Edit
-            return Write(place, text, spans, fit, out edit);
+            _distrustOriginal = true; 
+            return Write(place, text, spans, fit, out edit, format, setting);
         }
 
         return result;
     }
 
     /// <summary>Kế hoạch để xem trước lúc đang gõ: không hỏi gì, dài quá thì cứ đặt tiếp. Ném <see cref="MissingGlyphException"/> như khi ghi.</summary>
-    public TextPlan? PlanFreely(TextBlock block, string text, IReadOnlyList<PdfTextSpan> spans)
+    public TextPlan? PlanFreely(TextBlock block, string text, IReadOnlyList<PdfTextSpan> spans, PdfParagraphFormat? format)
     {
-        _unlimited = true;
-        try
+        if (format is null && IsWholeLine(block, text, spans, out var change))
         {
-            if (!IsWholeLine(block, text, spans, out var change))
+            var line = Normalize(text);
+            if (line == block.Whole.Text && change == PdfTextChange.None)
             {
-                return Flow(block, text, spans, PdfTextFit.Wrap);
+                return new TextPlan([], [], [], null);
             }
 
-            text = Normalize(text);
-            return text == block.Whole.Text && change == PdfTextChange.None ? new TextPlan([], [], [], null) : Plan(block.Rows, block.Whole, text, change, PdfTextFit.Ask);
+            if (Plan(block.Rows, block.Whole, line, change, PdfTextFit.Ask) is { } plan)
+            {
+                return plan;
+            }
         }
-        finally
-        {
-            _unlimited = false;
-        }
+
+        return Flow(block, text, spans, PdfTextFit.Wrap, format, null);
     }
 
     /// <summary>Kiểu của từng ký tự, để khung phông chữ hiện đúng kiểu ở chỗ con trỏ.</summary>
@@ -176,11 +192,10 @@ internal sealed partial class PdfiumTextEditor
 
         return marks;
 
-        // Gõ dấu rời thì chữ trên trang ngắn hơn chữ trong ô gõ.
         int At(int i) => Math.Min(shown.Length, composed ? i : typed[..Math.Min(i, typed.Length)].Normalize(NormalizationForm.FormC).Length);
     }
 
-    private TextPlan? Flow(TextBlock block, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit)
+    private TextPlan? Flow(TextBlock block, string text, IReadOnlyList<PdfTextSpan> spans, PdfTextFit fit, PdfParagraphFormat? format, ParagraphSetting? setting)
     {
         var typed = text;
         text = Normalize(text);
@@ -193,7 +208,6 @@ internal sealed partial class PdfiumTextEditor
             return new TextPlan(block.Fresh is null ? [.. Enumerable.Range(0, runs.Count)] : [], [], [], null) { Cover = cover, Baselines = [bases[0]] };
         }
 
-        // Đưa mọi cụm về cùng đường chân của dòng đầu, để so kiểu và đặt lại ở dòng khác được.
         var owner = lines.SelectMany((l, i) => Enumerable.Repeat(i, l.Runs.Count)).ToArray();
         var level = runs.Select((r, i) => Raise(r, bases[0] - bases[owner[i]])).ToArray();
         string? substitute = null;
@@ -201,14 +215,16 @@ internal sealed partial class PdfiumTextEditor
         var sized = words.Any(w => w.Parts.Any(p => Math.Abs(p.Scale - 1) > 0.001));
 
         var old = lines.Select(l => Regex.Matches(l.Text, "[^ ]+").Select(m => (m.Value, Spaces: SpacesBefore(l.Text, m.Index))).ToArray()).ToArray();
-        double Left(int line) => lines[Math.Min(line, Math.Min(1, count - 1))].First.Start;
+        var body = count > 1 ? lines[1].First.Start : block.Fresh is null ? BodyStart(block.Rows, lines[0]) : lines[0].First.Start;
         var height = lines[0].Runs.Max(r => r.Height);
-        var leading = count > 1 ? (bases[0] - bases[^1]) / (count - 1) : height * LineSpacing;
-        var (right, justified) = RightEdge(block);
+        var leading = count > 1 ? (bases[0] - bases[^1]) / (count - 1) : block.Fresh is null ? LeadingNear(block.Rows, lines[0]) : height * LineSpacing;
+        var layout = Arrange(block, words, body, height, leading, format, setting);
+        double Left(int line) => line == 0 ? layout.First : layout.Body;
+        (body, leading) = (layout.Body, layout.Leading);
+        var (right, align) = (layout.Right, layout.Align);
 
-        // Những dòng đầu không đổi thì để yên.
         var (start, at) = (0, 0);
-        var keep = block.Fresh is null && !sized;
+        var keep = block.Fresh is null && !sized && !layout.Changed;
         if (keep)
         {
             while (start < count && Same(start, at, onlyThis: true))
@@ -247,16 +263,19 @@ internal sealed partial class PdfiumTextEditor
         }
 
         var levels = Levels();
+        var room = block.Cover is null ? MakeRoom(block, levels[^1], leading, layout.After, layout.Changed) : null;
         var added = new List<NewText>();
         for (var i = 0; i < rows.Count; i++)
         {
-            Set(rows[i], start + i, spread: justified && (kept >= 0 || i < rows.Count - 1));
+            Set(rows[i], start + i, spread: align == PdfAlign.Justify && (kept >= 0 || i < rows.Count - 1));
         }
 
         return new TextPlan([.. Enumerable.Range(0, runs.Count).Where(i => block.Fresh is null && owner[i] >= start && (kept < 0 || owner[i] < kept))], added, [], substitute)
         {
             Cover = cover,
             Baselines = levels,
+            Pushed = room?.Pushed ?? [],
+            Spill = room is { Fits: false } ? room.Limit : null,
         };
 
         bool Same(int line, int word, bool onlyThis)
@@ -276,9 +295,8 @@ internal sealed partial class PdfiumTextEditor
             return onlyThis || from == words.Count;
         }
 
-        double Gap(int word) => words[word].Spaces * SpaceWidth(words[word - 1].Parts[^1].Look, words[word - 1].Parts[^1].Font) * words[word - 1].Parts[^1].Scale;
+        double Gap(int word) => word == 1 && layout.Hang is { } hang ? hang - words[0].Width : words[word].Spaces * SpaceWidth(words[word - 1].Parts[^1].Look, words[word - 1].Parts[^1].Font) * words[word - 1].Parts[^1].Scale;
 
-        // Chia các từ vào từng dòng. Kept là dòng cũ đầu tiên mà từ đó trở đi không phải đụng tới, -1 nếu không có.
         (List<(int From, int To)> Rows, int Kept) Break(int line, int word, double scale, bool canKeep)
         {
             var result = new List<(int, int)>();
@@ -310,28 +328,36 @@ internal sealed partial class PdfiumTextEditor
             for (var i = 0; i < total; i++)
             {
                 var tallest = sized ? words[rows[i].From..rows[i].To].Max(w => w.Parts.Max(p => p.Look.Height * p.Scale)) / height : 1;
-                result[i] = i == 0 ? bases[0] : sized ? result[i - 1] - leading * tallest : i < count ? bases[i] : bases[^1] - leading * (i - count + 1);
+                result[i] = i == 0 ? bases[0] : sized || layout.Respaced ? result[i - 1] - leading * tallest : i < count ? bases[i] : bases[^1] - leading * (i - count + 1);
             }
 
             return result;
         }
 
-        bool Holds() => count == 1 ? rows.Count == 1 : HasRoom(block, Levels()[^1], right);
+        bool Holds() => block.Cover is null ? MakeRoom(block, Levels()[^1], leading, layout.After, layout.Changed).Fits : rows.Count == 1;
 
         void Set((int From, int To) row, int line, bool spread)
         {
             var natural = Enumerable.Range(row.From, row.To - row.From).Sum(w => ((w > row.From ? Gap(w) : 0) + words[w].Width) * shrink);
-            var extra = spread && row.To - row.From > 1 ? (right - Left(line) - natural) / (row.To - row.From - 1) : 0;
-            var (x, chunkX) = (Left(line), 0.0);
+            var gaps = row.To - row.From - (row.From == 0 && layout.Hang is not null ? 2 : 1); // khoảng sau dấu đầu dòng không giãn
+            var extra = spread && gaps > 0 ? (right - Left(line) - natural) / gaps : 0;
+            var x = align switch
+            {
+                PdfAlign.Center => (Left(line) + right - natural) / 2,
+                PdfAlign.Right => right - natural,
+                _ => Left(line),
+            };
+            var chunkX = 0.0;
             Part? open = null;
             var chunk = new StringBuilder();
             for (var w = row.From; w < row.To; w++)
             {
                 if (w > row.From)
                 {
-                    x += Gap(w) * shrink + extra;
-                    chunk.Append(' ', words[w].Spaces); // giữ dấu cách trong file để chép ra không dính chữ
-                    if (extra != 0)
+                    var tab = w == 1 && layout.Hang is not null;
+                    x += Gap(w) * shrink + (tab ? 0 : extra);
+                    chunk.Append(' ', words[w].Spaces);
+                    if (tab || extra != 0)
                     {
                         Flush();
                     }
@@ -409,7 +435,8 @@ internal sealed partial class PdfiumTextEditor
                 var piece = text[from..i];
                 var look = level[run];
                 var font = Resolve(look, piece, change);
-                if (font is not null && (change is { Family: null, Bold: null, Italic: null } || font.Family != (change.Family ?? SystemFont.FamilyFor(look.FontName) ?? font.Family)))
+                var isMarker = words.Count == 0 && PdfParagraph.IsMarker(match.Value); // dấu đầu dòng luôn mượn font khác được, không cần báo
+                if (font is not null && !isMarker && (change is { Family: null, Bold: null, Italic: null } || font.Family != (change.Family ?? SystemFont.FamilyFor(look.FontName) ?? font.Family)))
                 {
                     substitute = font.Family;
                 }
@@ -448,55 +475,6 @@ internal sealed partial class PdfiumTextEditor
             return (right, true);
         }
 
-        // Dòng so le: dòng dài nhất cùng lề trái cho biết lề phải thật.
         return (Math.Max(right, same.Where(r => Math.Abs(r.First.Start - lines[1].First.Start) < 1.5).Max(r => r.End)), false);
-    }
-
-    /// <summary>Dưới đoạn còn trống tới đường chân chữ <paramref name="lowest"/> không: không đè chữ, hình, hay ra khỏi khung đang chứa đoạn.</summary>
-    private bool HasRoom(TextBlock block, double lowest, double right)
-    {
-        var (first, last) = (block.Lines[0].First, block.Lines[^1].First);
-        if (lowest >= last.Across - 0.5)
-        {
-            return true;
-        }
-
-        var (dx, dy) = first.Direction;
-        double Across(double x, double y) => -x * dy + y * dx;
-        var (top, bottom) = (last.Across - 0.3 * last.Height, lowest - 0.25 * last.Height);
-        (double, double)[] corners = [(0, 0), (size.Width, 0), (0, size.Height), (size.Width, size.Height)];
-        if (bottom < corners.Select(c => PdfiumPageText.FromDisplay(page, size, c.Item1, c.Item2)).Min(c => Across(c.X, c.Y)) + 20)
-        {
-            return false;
-        }
-
-        var left = block.Lines.Min(l => l.First.Start);
-        var own = block.Whole.Runs.Select(r => r.Object).ToHashSet();
-        var texts = block.Rows.SelectMany(r => r.Runs).Where(r => !string.IsNullOrWhiteSpace(r.Text)).Select(r => r.Object).ToHashSet();
-        for (var i = 0; i < FPDFPage_CountObjects(page); i++)
-        {
-            var obj = FPDFPage_GetObject(page, i);
-            var isText = FPDFPageObj_GetType(obj) == ObjectText;
-            if (own.Contains(obj) || (isText && !texts.Contains(obj)) || FPDFPageObj_GetBounds(obj, out var x1, out var y1, out var x2, out var y2) == 0)
-            {
-                continue;
-            }
-
-            (double X, double Y)[] box = [(x1, y1), (x2, y1), (x1, y2), (x2, y2)];
-            var (from, to) = (box.Min(c => first.Along(c.X, c.Y)), box.Max(c => first.Along(c.X, c.Y)));
-            var (low, high) = (box.Min(c => Across(c.X, c.Y)), box.Max(c => Across(c.X, c.Y)));
-            if (to < left + 1 || from > right - 1)
-            {
-                continue;
-            }
-
-            var around = !isText && from <= left + 1 && to >= right - 1 && high >= first.Across + 0.5 * first.Height && low <= last.Across;
-            if (around ? low > bottom : high > bottom && low < top)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

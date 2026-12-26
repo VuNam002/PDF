@@ -245,6 +245,15 @@ internal sealed partial class TextEditOverlay
         }
     }
 
+    private static PdfAlign? AlignOf(global::Windows.System.VirtualKey key) => key switch
+    {
+        global::Windows.System.VirtualKey.L => PdfAlign.Left,
+        global::Windows.System.VirtualKey.E => PdfAlign.Center,
+        global::Windows.System.VirtualKey.R => PdfAlign.Right,
+        global::Windows.System.VirtualKey.J => PdfAlign.Justify,
+        _ => null,
+    };
+
     private static bool IsDown(global::Windows.System.VirtualKey key) =>
         Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
 
@@ -324,6 +333,12 @@ internal sealed partial class TextEditOverlay
                         back: e.Key is global::Windows.System.VirtualKey.Up or global::Windows.System.VirtualKey.Home,
                         edge: e.Key is global::Windows.System.VirtualKey.Home or global::Windows.System.VirtualKey.End,
                         shift: IsDown(global::Windows.System.VirtualKey.Shift));
+                }
+                else if (IsDown(global::Windows.System.VirtualKey.Control) && !IsDown(global::Windows.System.VirtualKey.Menu) && !IsDown(global::Windows.System.VirtualKey.Shift) && AlignOf(e.Key) is { } align)
+                {
+                    e.Handled = true;
+                    Remember(box.Text);
+                    _viewModel.AlignTextCommand.Execute(align);
                 }
                 else if (IsDown(global::Windows.System.VirtualKey.Control) && !IsDown(global::Windows.System.VirtualKey.Menu) && e.Key is global::Windows.System.VirtualKey.Z or global::Windows.System.VirtualKey.Y)
                 {

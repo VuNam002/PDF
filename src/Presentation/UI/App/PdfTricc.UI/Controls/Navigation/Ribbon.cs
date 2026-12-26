@@ -9,7 +9,7 @@ public class RibbonButton : ShadButton
         BindableProperty.Create(nameof(Icon), typeof(string), typeof(RibbonButton), string.Empty, propertyChanged: (b, _, _) => ((RibbonButton)b).Apply());
 
     public static readonly BindableProperty IsLargeProperty =
-        BindableProperty.Create(nameof(IsLarge), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).Apply());
+        BindableProperty.Create(nameof(IsLarge), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).ApplyShape());
 
     public static readonly BindableProperty IsActiveProperty =
         BindableProperty.Create(nameof(IsActive), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).ApplyColors());
@@ -28,7 +28,7 @@ public class RibbonButton : ShadButton
         MinimumHeightRequest = 24;
         VerticalOptions = LayoutOptions.Center;
         Variant = ButtonVariant.Ghost;
-        Apply();
+        ApplyShape();
     }
 
     public string Icon
@@ -57,6 +57,42 @@ public class RibbonButton : ShadButton
         set => SetValue(IsActiveProperty, value);
     }
 
+    private string? _label; // tên lệnh khi nút chỉ còn biểu tượng
+
+    internal bool HasLabel => !string.IsNullOrEmpty(_label ?? Text) && !string.IsNullOrEmpty(Icon);
+
+    /// <summary>Chỉ hiện biểu tượng, khi thanh công cụ hết chỗ.</summary>
+    internal void Compact(bool on)
+    {
+        if (on && _label is null && HasLabel)
+        {
+            _label = Text;
+            SemanticProperties.SetDescription(this, _label);
+            Text = string.Empty;
+        }
+        else if (!on && _label is not null)
+        {
+            Text = _label;
+            _label = null;
+        }
+    }
+
+    internal void Tighten(bool on)
+    {
+        if (IsLarge)
+        {
+            Padding = new Thickness(on ? 4 : 8, 4);
+        }
+        else if (string.IsNullOrEmpty(Text))
+        {
+            Padding = new Thickness(on ? 4 : 6, 0);
+            MinimumWidthRequest = on ? 24 : 28;
+        }
+    }
+
+    /// <summary>false là nền của nút đang dùng do <see cref="RibbonRail"/> vẽ.</summary>
+    internal bool HasOwnMark { get; set; } = true;
+
     private void Apply()
     {
         var picture = AppIcons.IsPicture(Icon);
@@ -64,6 +100,12 @@ public class RibbonButton : ShadButton
         _image.Size = IconSize > 0 ? IconSize : IsLarge ? 26 : 16;
         ApplyColors();
         ImageSource = picture ? ImageSource.FromFile(AppIcons.ForButton(Icon)) : _image;
+    }
+
+    // Tách khỏi Apply để đổi biểu tượng lúc đang chạy không làm mất cỡ đã đặt riêng cho nút.
+    private void ApplyShape()
+    {
+        Apply();
         ContentLayout = IsLarge ? new ButtonContentLayout(ButtonContentLayout.ImagePosition.Top, 6) : new ButtonContentLayout(ButtonContentLayout.ImagePosition.Left, 6);
         Padding = IsLarge ? new Thickness(8, 4) : new Thickness(6, 0);
         HeightRequest = IsLarge ? 74 : 24;
@@ -75,7 +117,15 @@ public class RibbonButton : ShadButton
         base.ApplyColors();
         if (IsActive)
         {
-            this.SetToken(BackgroundColorProperty, ShadToken.Accent);
+            if (HasOwnMark)
+            {
+                this.SetToken(BackgroundColorProperty, ShadToken.Accent);
+            }
+            else
+            {
+                this.SetTransparent(BackgroundColorProperty);
+            }
+
             _image.SetToken(FontImageSource.ColorProperty, ShadToken.Primary);
         }
         else
@@ -90,7 +140,56 @@ public class RibbonButton : ShadButton
 public class RibbonGroup : Grid
 {
     private readonly Label _title = new() { FontSize = 11, HorizontalOptions = LayoutOptions.Center };
+    private const double Gap = 2; // bớt giữa các nút khi hết chỗ
+
     private View? _body;
+    private string _fullTitle = string.Empty;
+
+    /// <summary>Tên ngắn, dùng khi nhóm thu hẹp; để trống thì vẫn dùng <see cref="Title"/>.</summary>
+    public string ShortTitle { get; set; } = string.Empty;
+
+    internal IEnumerable<RibbonButton> Buttons => Inside<RibbonButton>(_body);
+
+    internal void Compact(bool on, bool large)
+    {
+        foreach (var button in Buttons.Where(b => b.IsLarge == large))
+        {
+            button.Compact(on);
+        }
+
+        if (!large)
+        {
+            _title.Text = on && ShortTitle.Length > 0 ? ShortTitle : _fullTitle;
+        }
+    }
+
+    internal void Tighten(bool on)
+    {
+        Margin = new Thickness(on ? 3 : 8, 0, 0, 0);
+        ColumnSpacing = on ? 3 : 8;
+        foreach (var row in Inside<HorizontalStackLayout>(_body))
+        {
+            row.Spacing += on ? -Gap : Gap;
+        }
+
+        foreach (var button in Buttons)
+        {
+            button.Tighten(on);
+        }
+
+        foreach (var select in Inside<SearchSelect>(_body))
+        {
+            select.WidthRequest += on ? -50 : 50;
+        }
+
+        foreach (var toggle in Inside<Toggle>(_body))
+        {
+            toggle.WidthRequest += on ? -6 : 6;
+        }
+    }
+
+    private static IEnumerable<T> Inside<T>(IView? view) =>
+        [.. view is T found ? new[] { found } : [], .. view is Layout layout ? layout.Children.SelectMany(Inside<T>) : []];
 
     public RibbonGroup()
     {
@@ -108,8 +207,8 @@ public class RibbonGroup : Grid
 
     public string Title
     {
-        get => _title.Text;
-        set => _title.Text = value;
+        get => _fullTitle;
+        set => _title.Text = _fullTitle = value;
     }
 
     public View? Body
@@ -136,10 +235,19 @@ public class RibbonGroup : Grid
 public class RibbonTabs : HorizontalStackLayout
 {
     private readonly List<(ShadButton Button, BoxView Line, View Panel)> _tabs = [];
+    private readonly Dictionary<View, Layout> _waiting = []; // thẻ chưa bấm tới lần nào và chỗ của nó
 
     public void AddTab(string title, View panel)
     {
-        var button = new ShadButton
+        // Dựng hết nút của mọi thẻ làm mở file chậm hẳn, nên thẻ nào bấm tới mới gắn vào.
+        if (panel.Parent is Layout place)
+        {
+            place.Children.Remove(panel);
+            panel.IsVisible = false;
+            _waiting[panel] = place;
+        }
+
+        var button = new TabButton
         {
             Text = title,
             Variant = ButtonVariant.Ghost,
@@ -158,6 +266,11 @@ public class RibbonTabs : HorizontalStackLayout
 
     public void Select(View panel)
     {
+        if (_waiting.Remove(panel, out var place))
+        {
+            place.Children.Add(panel);
+        }
+
         foreach (var (button, line, view) in _tabs)
         {
             var on = view == panel;
@@ -173,6 +286,16 @@ public class RibbonTabs : HorizontalStackLayout
 
             Motion.Stretch(line, on);
             button.FontFamily = on ? ShadTheme.FontSemibold : ShadTheme.FontRegular;
+        }
+    }
+
+    /// <summary>Tên thẻ không đổi nền khi rê chuột; thẻ đang mở đã có vạch xanh bên dưới.</summary>
+    private sealed class TabButton : ShadButton
+    {
+        protected override void ApplyColors()
+        {
+            base.ApplyColors();
+            this.SetTransparent(BackgroundColorProperty);
         }
     }
 }

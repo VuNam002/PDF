@@ -1,5 +1,7 @@
+using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Editor.Views;
+using PdfTricc.UI.Controls;
 
 namespace PdfTricc;
 
@@ -11,7 +13,7 @@ public partial class App : Microsoft.Maui.Controls.Application
     {
         InitializeComponent();
         _services = services;
-        SettingsPageViewModel.ApplySaved();
+        ThemeSetting.Apply();
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
@@ -22,7 +24,7 @@ public partial class App : Microsoft.Maui.Controls.Application
             Title = AppConstants.AppName,
             Width = 1280,
             Height = 800,
-            MinimumWidth = 960,
+            MinimumWidth = 760,
             MinimumHeight = 600
         };
 #if WINDOWS
@@ -30,7 +32,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         {
             ExtendIntoTitleBar(window, page.TitleDragArea);
             RegisterShortcuts(window, page);
-            AskBeforeClose(window, _services.GetRequiredService<EditorPageViewModel>());
+            AskBeforeClose(window, _services.GetRequiredService<AppTabs>());
         };
 #endif
         return window;
@@ -148,7 +150,7 @@ public partial class App : Microsoft.Maui.Controls.Application
     private static bool _closeHooked;
 
     /// <summary>Đóng cửa sổ khi còn thay đổi chưa lưu thì hỏi trước (UC07).</summary>
-    private static void AskBeforeClose(Window window, EditorPageViewModel editor)
+    private static void AskBeforeClose(Window window, AppTabs tabs)
     {
         if (_closeHooked || window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window native)
         {
@@ -159,13 +161,13 @@ public partial class App : Microsoft.Maui.Controls.Application
         var confirmed = false;
         native.AppWindow.Closing += async (_, e) =>
         {
-            if (confirmed || !editor.MustAskBeforeClose)
+            if (confirmed || !tabs.MustAskBeforeClose)
             {
                 return;
             }
 
             e.Cancel = true;
-            if (await editor.ConfirmCloseAsync())
+            if (await tabs.ConfirmCloseAsync())
             {
                 confirmed = true;
                 native.Close();
@@ -231,7 +233,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         {
             // Đang có hộp thoại thì để phím cho ô nhập trong hộp thoại.
             // Đang gõ (trên trang, ở ô tìm…) thì hoàn tác, sao chép, Delete… là của ô gõ.
-            if (page.Editor is not { IsBusy: false } editor || FormDialog.IsOpen || SlideShow.Current is not null || (typing && (editor.IsEditingText || IsTyping())))
+            if (page.Editor is not { IsBusy: false } editor || ShadOverlay.HasDialog || SlideShow.Current is not null || (typing && (editor.IsEditingText || IsTyping())))
             {
                 return false;
             }
@@ -298,7 +300,16 @@ public partial class App : Microsoft.Maui.Controls.Application
             return true;
         });
         AddEditor(global::Windows.System.VirtualKey.F12, e => e.SaveAsCommand.Execute(null), none);
-        AddEditor(global::Windows.System.VirtualKey.W, e => e.CloseFileCommand.Execute(null));
+        Add(global::Windows.System.VirtualKey.W, ctrl, () =>
+        {
+            if (ShadOverlay.IsBlocking || SlideShow.Current is not null || page.Tabs.Active is not { } tab)
+            {
+                return false;
+            }
+
+            page.Tabs.CloseAsync(tab).FireAndForget();
+            return true;
+        });
         AddEditor(global::Windows.System.VirtualKey.G, e => e.ShowInfoCommand.Execute(null), ctrlShift);
         AddEditor(global::Windows.System.VirtualKey.Z, e => e.RedoCommand.Execute(null), ctrlShift, typing: true);
         AddEditor(global::Windows.System.VirtualKey.D, e => e.DuplicateCommand.Execute(null), typing: true);
@@ -310,6 +321,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         AddEditor(global::Windows.System.VirtualKey.L, e => e.ArrangeCommand.Execute("left"), typing: true);
         AddEditor(global::Windows.System.VirtualKey.E, e => e.ArrangeCommand.Execute("center"), typing: true);
         AddEditor(global::Windows.System.VirtualKey.R, e => e.ArrangeCommand.Execute("right"), typing: true);
+        AddEditor(global::Windows.System.VirtualKey.J, e => e.AlignTextCommand.Execute(PdfAlign.Justify), typing: true);
         AddEditor(global::Windows.System.VirtualKey.T, e => e.ChooseToolCommand.Execute(EditorTool.AddText), typing: true);
         AddEditor(global::Windows.System.VirtualKey.Number1, e => e.FitPageCommand.Execute(null));
         AddEditor(global::Windows.System.VirtualKey.Number2, e => e.FitWidthCommand.Execute(null));
@@ -326,7 +338,18 @@ public partial class App : Microsoft.Maui.Controls.Application
                 return;
             }
 
-            if (page.Editor is not { HasDocument: true } editor || FormDialog.IsOpen || (IsTyping() && !editor.IsEditingText))
+            if (e.Key == global::Windows.System.VirtualKey.Tab && IsDown(global::Windows.System.VirtualKey.Control))
+            {
+                if (!ShadOverlay.IsBlocking)
+                {
+                    page.Tabs.SelectNextAsync(IsDown(global::Windows.System.VirtualKey.Shift) ? -1 : 1).FireAndForget();
+                }
+
+                e.Handled = true;
+                return;
+            }
+
+            if (page.Editor is not { HasDocument: true } editor || ShadOverlay.HasDialog || (IsTyping() && !editor.IsEditingText))
             {
                 return;
             }
@@ -336,7 +359,7 @@ public partial class App : Microsoft.Maui.Controls.Application
                 (e.Key == closeBracket ? editor.GrowFontCommand : editor.ShrinkFontCommand).Execute(null);
                 e.Handled = true;
             }
-            else if (!editor.IsEditingText)
+            else if (!editor.IsEditingText && !ShadOverlay.IsBlocking) // đang mở menu thì mũi tên không dời mục đang chọn
             {
                 e.Handled = Move(editor, e.Key);
             }

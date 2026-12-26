@@ -17,6 +17,12 @@ internal sealed record TextPlan(IReadOnlyList<int> Removed, IReadOnlyList<NewTex
     /// <summary>Số dòng sau khi tự tách.</summary>
     public int Rows { get; init; } = 1;
 
+    /// <summary>Nội dung bên dưới phải dời xuống hoặc kéo dài, tính theo đối tượng của trang thật.</summary>
+    public IReadOnlyList<(IntPtr Object, Matrix By)> Pushed { get; init; } = [];
+
+    /// <summary>Khác null là trang hết chỗ: những gì thấp hơn mức này phải sang trang sau.</summary>
+    public double? Spill { get; init; }
+
     /// <summary>Hình chữ nhật đặc che nội dung cũ, nằm dưới chữ mới (F14).</summary>
     public (Matrix Area, (uint R, uint G, uint B, uint A) Color)? Cover { get; init; }
 }
@@ -62,7 +68,9 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
     private readonly HashSet<IntPtr> _searched = []; // font đã dò hết các trang gần
     private (PdfRect Area, (Matrix, (uint, uint, uint, uint)) Cover)? _covered; // xem trước hỏi lại ở mỗi phím gõ
     private bool _distrustOriginal;
-    private bool _unlimited;
+
+    /// <summary>Khác null là vừa ghi quá cuối trang: nội dung thấp hơn mức này cần đưa sang trang mới.</summary>
+    public double? Spill { get; private set; }
 
     public PdfTextResult Edit(PdfTextLine line, string text, PdfTextChange change, PdfTextFit fit, out PdfiumEdit? edit)
     {
@@ -200,7 +208,8 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
             return new PdfTextResult(PdfTextStatus.Unsafe);
         }
 
-        edit = ChangeObjects.ForText(document, page, fonts, lines is null ? null : Join(lines), plan);
+        edit = ChangeObjects.ForText(document, page, fonts, lines is null ? null : Join(lines), plan, plan.Pushed);
+        Spill = plan.Spill;
         return new PdfTextResult(PdfTextStatus.Success, plan.Substitute);
     }
 
@@ -459,11 +468,6 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
     /// <summary>Chữ được đi tới đâu: lề phải của trang, hoặc chữ kế bên trên cùng dòng (ô khác của bảng).</summary>
     private double Limit(List<TextRow> rows, TextRow? own, TextRun at)
     {
-        if (_unlimited)
-        {
-            return double.MaxValue;
-        }
-
         var same = rows.Where(r => Math.Abs(r.First.Direction.X - at.Direction.X) < 0.01 && Math.Abs(r.First.Direction.Y - at.Direction.Y) < 0.01).ToList();
         (double, double)[] corners = [(0, 0), (size.Width, 0), (0, size.Height), (size.Width, size.Height)];
         var edges = corners.Select(c => PdfiumPageText.FromDisplay(page, size, c.Item1, c.Item2)).Select(c => at.Along(c.X, c.Y)).ToList();
@@ -479,7 +483,15 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
             limit = Math.Min(limit, other.First.Start - 0.3 * at.Height);
         }
 
-        return limit;
+        // Vạch bên phải của ô bảng, và cột chữ bên cạnh.
+        var middle = at.Across + 0.3 * at.Height;
+        foreach (var edge in Things(at).Where(t => t.Plain && t.Low < middle && t.High > middle && t.To > at.Start + at.Height && t.High - t.Low < 0.8 * Math.Max(size.Width, size.Height)))
+        {
+            var right = edge.From > at.Start + 1 ? edge.From : edge.To;
+            limit = Math.Min(limit, right - 0.3 * at.Height);
+        }
+
+        return own is not null && Gutters(rows, own) is (_, < double.MaxValue) gutters ? Math.Min(limit, gutters.Right - at.Height) : limit;
     }
 
     /// <summary>Đặt một cụm. Font gốc không có dấu cách (hay gặp ở file in từ trình duyệt) thì đặt từng từ, chừa khoảng hở.</summary>
@@ -640,7 +652,13 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
     private bool IsSafe(TextPlan plan, IReadOnlyList<TextRow>? lines, string text) => PdfiumTrial.Run(document, physicalPage, size, lossySpacing, (copy, target, copyFonts) =>
     {
         var same = lines is null ? null : Twin(target, lines);
-        return lines is not null && same is null ? null : ChangeObjects.ForText(copy, target, copyFonts, same, plan);
+        if (lines is not null && same is null)
+        {
+            return null;
+        }
+
+        var twins = plan.Pushed.Count == 0 ? null : PdfiumTrial.Twins(page, target);
+        return plan.Pushed.Count > 0 && twins is null ? null : ChangeObjects.ForText(copy, target, copyFonts, same, plan, [.. plan.Pushed.Select(p => (twins![p.Object], p.By))]);
     }, lines is null ? string.Empty : string.Concat(lines.Select(l => l.Text)), text);
 }
 
@@ -738,7 +756,7 @@ internal sealed class PagePicture
         var different = 0;
         for (var i = 0; i < _masked.Length; i++)
         {
-            if (!_masked[i] && (Far(i * 4) || Far(i * 4 + 1) || Far(i * 4 + 2)))
+            if (!_masked[i] && (Far(i * 4) || Far(i * 4 + 1) || Far(i * 4 + 2)) && !(IsNudged(this, other, i) && IsNudged(other, this, i)))
             {
                 different++;
             }
@@ -747,5 +765,30 @@ internal sealed class PagePicture
         return different <= 5;
 
         bool Far(int at) => Math.Abs(_pixels[at] - other._pixels[at]) > 48;
+    }
+
+    // PDFium ghi toạ độ làm tròn nên mép chữ có thể lệch chưa tới một điểm ảnh, mắt không thấy: màu đó phải có ngay sát bên.
+    private static bool IsNudged(PagePicture a, PagePicture b, int at)
+    {
+        var (x, y) = (at % Width, at / Width);
+        for (var channel = 0; channel < 3; channel++)
+        {
+            var (least, most) = (255, 0);
+            for (var row = Math.Max(0, y - 1); row <= Math.Min(a._height - 1, y + 1); row++)
+            {
+                for (var column = Math.Max(0, x - 1); column <= Math.Min(Width - 1, x + 1); column++)
+                {
+                    var value = b._pixels[(row * Width + column) * 4 + channel];
+                    (least, most) = (Math.Min(least, value), Math.Max(most, value));
+                }
+            }
+
+            if (a._pixels[at * 4 + channel] < least - 48 || a._pixels[at * 4 + channel] > most + 48)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

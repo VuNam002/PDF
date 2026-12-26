@@ -31,6 +31,12 @@ public sealed record TextEditSession(int Page, PdfTextDraft Draft, double ClickX
 
     /// <summary>Phần đang bôi đen; dài 0 là không bôi gì, đổi kiểu thì đổi tất cả.</summary>
     public (int Start, int Length) Selected { get; set; }
+
+    /// <summary>Số thứ tự nếu người dùng bấm đánh số.</summary>
+    public int Number { get; init; } = 1;
+
+    /// <summary>Kiểu đoạn lúc mới mở.</summary>
+    public PdfParagraphFormat Format { get; init; } = new(PdfAlign.Left);
 }
 
 /// <summary>Sửa chữ, đổi font, thêm chữ (UC02).</summary>
@@ -118,6 +124,7 @@ public sealed partial class EditorPageViewModel
     {
         _texts.Clear();
         ClearItems();
+        TrimOrganize();
         if (IsFinding)
         {
             FindAsync(show: _findFrom is not null).FireAndForget();
@@ -182,7 +189,15 @@ public sealed partial class EditorPageViewModel
             return;
         }
 
-        if (Tool == EditorTool.AddText)
+        // Thêm chữ mà bấm trúng dòng có sẵn thì gõ tiếp vào dòng đó, không chồng chữ mới lên. Dòng chấm để điền thì vẫn đặt chữ lên trên.
+        var intoLine = Tool == EditorTool.AddText && Snippet is null && await FindLineAsync(page, x, y) is { } under
+            && !IsLegacyFont(under) && !Regex.IsMatch(under.Text, @"[._…]{3,}|…");
+        if (Editing is not null)
+        {
+            return;
+        }
+
+        if (Tool == EditorTool.AddText && !intoLine)
         {
             var place = new PdfTextPlace([], x, y + _newTextStyle.Size * 0.35, _newTextStyle); // chỗ bấm nằm giữa chiều cao chữ
             var typed = Snippet ?? string.Empty;
@@ -192,7 +207,8 @@ public sealed partial class EditorPageViewModel
         }
 
         var text = await ReadTextAsync(page);
-        if (Tool != EditorTool.EditText || Editing is not null || ExplainNoText(text.Kind) || await FindLineAsync(page, x, y) is not { } line)
+        var tool = Tool;
+        if ((tool != EditorTool.EditText && !intoLine) || Editing is not null || ExplainNoText(text.Kind) || await FindLineAsync(page, x, y) is not { } line)
         {
             return;
         }
@@ -205,7 +221,11 @@ public sealed partial class EditorPageViewModel
 
         var baseline = line.Width > line.Height || line.Text.Length < 3 ? line.Y + line.Height * 0.95 / 1.2 : line.Y + line.Style.Size;
         TextEditSession Session(IReadOnlyList<PdfTextLine> lines) =>
-            new(page, new PdfTextDraft(new PdfTextPlace(lines, lines[0].X, baseline, line.Style), PdfParagraph.Join(lines)), x, y);
+            new(page, new PdfTextDraft(new PdfTextPlace(lines, lines[0].X, baseline, line.Style), PdfParagraph.Join(lines)) { Marker = PdfParagraph.MarkerOf(text.Lines, lines[0]) }, x, y)
+            {
+                Number = PdfParagraph.NumberFor(text.Lines, lines[0], Document!.Pages[page].Width),
+                Format = PdfParagraph.Read(text.Lines, lines, Document.Pages[page].Width),
+            };
 
         var session = Session(await FindParagraphAsync(page, x, y));
         if (session.Draft.Place.Lines.Count > 1 && await PreviewTextAsync(session, 200) is null)
@@ -213,7 +233,7 @@ public sealed partial class EditorPageViewModel
             session = Session([line]); // cả đoạn mà không vẽ trước được thì không gõ được trên nhiều dòng
         }
 
-        if (Editing is null && !IsBusy && Tool == EditorTool.EditText)
+        if (Editing is null && !IsBusy && Tool == tool)
         {
             Begin(session, line.Style);
         }
@@ -235,7 +255,7 @@ public sealed partial class EditorPageViewModel
         try
         {
             var draft = editing.Draft;
-            return await document.PreviewTextAsync(editing.Page, draft.Place, draft.Text, draft.Spans, pixelWidth);
+            return await document.PreviewTextAsync(editing.Page, draft.Place, draft.Text, draft.Spans, pixelWidth, draft.Look.Format);
         }
         catch (Exception ex)
         {
@@ -300,6 +320,7 @@ public sealed partial class EditorPageViewModel
     // Gõ xong thì khung phông chữ trở về kiểu của chữ sẽ gõ.
     partial void OnEditingChanged(TextEditSession? value)
     {
+        ShowParagraph(value);
         if (value is null)
         {
             ShowStyle(_newTextStyle);
@@ -342,6 +363,12 @@ public sealed partial class EditorPageViewModel
         // Một lần bấm có thể tới cả từ ô gõ lẫn từ phím tắt của cửa sổ.
         if (Environment.TickCount64 - _escapedAt < 100)
         {
+            return true;
+        }
+
+        if (!IsBusy && Organize != OrganizeMode.None)
+        {
+            Organize = OrganizeMode.None;
             return true;
         }
 
@@ -398,7 +425,7 @@ public sealed partial class EditorPageViewModel
         var fit = PdfTextFit.Ask;
         while (true)
         {
-            var result = await document.WriteTextAsync(editing.Page, place, draft.Text, draft.Spans, fit);
+            var result = await document.WriteTextAsync(editing.Page, place, draft.Text, draft.Spans, fit, draft.Look.Format);
             switch (result.Status)
             {
                 case PdfTextStatus.Success:
@@ -416,8 +443,14 @@ public sealed partial class EditorPageViewModel
                     return true;
 
                 case PdfTextStatus.Overflow:
-                    var choice = place.Lines.Count > 1
-                        ? await AppNavigator.ChooseAsync("Đoạn văn hết chỗ", "Đoạn dài thêm dòng nhưng bên dưới đã có nội dung khác hoặc hết trang. Thu nhỏ chữ hay vẫn xuống dòng?", "Thu nhỏ chữ", "Vẫn xuống dòng", "Sửa tiếp")
+                    if (fit == PdfTextFit.Wrap)
+                    {
+                        Toast.Warning("Không tách được sang trang mới", "Hãy rút ngắn chữ hoặc chọn thu nhỏ chữ.");
+                        return false;
+                    }
+
+                    var choice = place.Cover is null
+                        ? await AppNavigator.ChooseAsync("Trang hết chỗ", "Chữ dài thêm nên phần cuối trang không còn chỗ. Thu nhỏ chữ vừa gõ hay đưa phần cuối sang trang mới?", "Thu nhỏ chữ", "Sang trang mới", "Sửa tiếp")
                         : await AppNavigator.ChooseAsync("Dòng chữ quá dài", "Dòng chữ vượt lề phải. Thu nhỏ chữ hay tự tách dòng?", "Thu nhỏ chữ", "Tách dòng", "Sửa tiếp");
                     if (choice is null)
                     {

@@ -28,9 +28,6 @@ public abstract partial class BaseViewModel(IAppNavigator appNavigator) : Observ
         return Task.CompletedTask;
     }
 
-    [RelayCommand]
-    protected virtual Task BackAsync() => AppNavigator.GoBackAsync();
-
     protected async Task RunBusyAsync(Func<Task> action, string errorMessage)
     {
         if (IsBusy)

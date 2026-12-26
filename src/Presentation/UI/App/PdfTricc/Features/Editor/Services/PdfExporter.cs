@@ -30,38 +30,20 @@ public sealed class PdfExporter(IAppNavigator navigator)
     }
 
     /// <param name="name">Tên file, dùng để đặt tên các file tách ra.</param>
-    public async Task SplitAsync(IPdfDocument document, string name, Action<string>? working = null)
+    /// <param name="parts">Mỗi phần: trang đầu (chỉ số từ 0) và số trang.</param>
+    public async Task SplitAsync(IPdfDocument document, string name, IReadOnlyList<(int First, int Count)> parts)
     {
-        if (document.Pages.Count < 2)
-        {
-            Toast.Info("Không tách được", "File chỉ có một trang.");
-            return;
-        }
-
-        var each = new Input { Text = "1", Keyboard = Keyboard.Numeric };
-        if (await FormDialog.ShowAsync("Tách file", $"“{name}” có {document.Pages.Count} trang. File gốc được giữ nguyên.", "Chọn thư mục", null, ("Mỗi file có bao nhiêu trang", each)) != FormAnswer.Accept)
-        {
-            return;
-        }
-
-        if (!int.TryParse(each.Text, out var count) || count < 1 || count >= document.Pages.Count)
-        {
-            Toast.Warning("Số trang chưa đúng", $"Nhập một số từ 1 đến {document.Pages.Count - 1}.");
-            return;
-        }
-
         if (await FolderDialog.ShowAsync() is not { } folder)
         {
             return;
         }
 
-        working?.Invoke("Đang tách file…");
         var digits = document.Pages.Count.ToString().Length;
-        var parts = Enumerable.Range(0, document.Pages.Count).Chunk(count)
-            .Select(p => (Name($"{p[0] + 1}".PadLeft(digits, '0') + (p.Length > 1 ? $"-{p[^1] + 1}" : string.Empty)), (IReadOnlyList<int>)p)).ToList();
-        Report(await document.ExportPagesAsync(parts), $"Đã tách thành {parts.Count} file", parts[0].Item1);
+        var files = parts.Select(p => (Name(p.First + 1, p.First + p.Count), (IReadOnlyList<int>)[.. Enumerable.Range(p.First, p.Count)])).ToList();
+        Report(await document.ExportPagesAsync(files), $"Đã tách thành {files.Count} file", files[0].Item1);
 
-        string Name(string part) => FreePath(folder, $"{Path.GetFileNameWithoutExtension(name)}_trang-{part}", ".pdf");
+        string Name(int first, int last) => FreePath(folder, $"{Path.GetFileNameWithoutExtension(name)}_trang-{Number(first)}" + (last > first ? $"-{Number(last)}" : string.Empty), ".pdf");
+        string Number(int page) => page.ToString().PadLeft(digits, '0');
     }
 
     public async Task ExportImagesAsync(IPdfDocument document, string name, Action<string>? working = null)

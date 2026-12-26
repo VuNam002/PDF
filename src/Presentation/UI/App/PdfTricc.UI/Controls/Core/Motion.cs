@@ -59,4 +59,93 @@ public static class Motion
 
         _ = line.ScaleXTo(open ? 1 : 0, 180, Easing.CubicOut);
     }
+
+    /// <summary>Trượt theo chiều dọc tới chỗ mới.</summary>
+    public static void Glide(VisualElement view, double toY, bool animate)
+    {
+        view.AbortAnimation("TranslateTo");
+        if (!animate || view.Handler is null || !IsOn)
+        {
+            view.TranslationY = toY;
+            return;
+        }
+
+        _ = view.TranslateTo(0, toY, 240, Easing.CubicInOut);
+    }
+
+    /// <summary>Hiện dần hoặc mờ dần tại chỗ.</summary>
+    public static void Fade(VisualElement view, bool show, bool animate = true)
+    {
+        view.AbortAnimation("FadeTo");
+        if (!animate || view.Handler is null || !IsOn)
+        {
+            view.Opacity = show ? 1 : 0;
+            return;
+        }
+
+        _ = view.FadeTo(show ? 1 : 0, 160, Easing.CubicOut);
+    }
+
+    /// <summary>Trượt ngang từ chỗ lệch <paramref name="from"/> tới <paramref name="to"/>. false là bị một lần trượt khác thay thế.</summary>
+    public static async Task<bool> SlideAsync(VisualElement view, double from, double to = 0)
+    {
+        view.AbortAnimation("TranslateTo");
+        if (view.Handler is null || !IsOn)
+        {
+            view.TranslationX = to;
+            return true;
+        }
+
+        view.TranslationX = from;
+        return !await view.TranslateTo(to, 0, 240, Easing.CubicOut);
+    }
+
+    /// <summary>Trượt từ chỗ lệch về đúng chỗ của nó.</summary>
+    public static async Task SettleAsync(VisualElement view, double fromX, double fromY)
+    {
+        view.AbortAnimation("TranslateTo");
+        if (view.Handler is null || !IsOn || (fromX == 0 && fromY == 0))
+        {
+            (view.TranslationX, view.TranslationY) = (0, 0);
+            return;
+        }
+
+        (view.TranslationX, view.TranslationY) = (fromX, fromY);
+        await view.TranslateTo(0, 0, 240, Easing.CubicOut);
+    }
+
+    /// <summary>Nhấc lên khi bắt đầu kéo: to ra và nghiêng nhẹ.</summary>
+    public static void Lift(VisualElement view)
+    {
+        if (IsOn)
+        {
+            _ = view.ScaleTo(1.06, 140, Easing.CubicOut);
+            _ = view.RotateTo(2, 140, Easing.CubicOut);
+        }
+    }
+
+    /// <summary>Hạ xuống chỗ thả.</summary>
+    public static async Task LandAsync(VisualElement view, double toX, double toY)
+    {
+        if (view.Handler is not null && IsOn)
+        {
+            await Task.WhenAll(view.TranslateTo(toX, toY, 200, Easing.CubicOut), view.ScaleTo(1, 200, Easing.CubicOut), view.RotateTo(0, 200, Easing.CubicOut));
+        }
+    }
+
+    /// <summary>Đổi chiều cao dần. false là bị một lần đổi khác thay thế.</summary>
+    public static Task<bool> ResizeAsync(VisualElement view, double from, double to)
+    {
+        const string name = "Resize";
+        view.AbortAnimation(name);
+        if (view.Handler is null || !IsOn)
+        {
+            view.HeightRequest = to;
+            return Task.FromResult(true);
+        }
+
+        var done = new TaskCompletionSource<bool>();
+        view.Animate(name, h => view.HeightRequest = h, from, to, length: 240, easing: Easing.CubicOut, finished: (_, cancelled) => done.TrySetResult(!cancelled));
+        return done.Task;
+    }
 }

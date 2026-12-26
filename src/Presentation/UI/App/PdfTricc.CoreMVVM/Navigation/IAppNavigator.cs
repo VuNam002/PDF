@@ -2,14 +2,8 @@ namespace PdfTricc.CoreMVVM;
 
 public interface IAppNavigator
 {
-    bool CanGoBack { get; }
-
     /// <summary>Thông báo nổi dùng chung (xem <see cref="IToastService"/>).</summary>
     IToastService Toast { get; }
-
-    Task NavigateAsync(string route);
-
-    Task GoBackAsync();
 
     Task ShowAlertAsync(string title, string message, string close = "OK");
 

@@ -2,9 +2,9 @@ using PdfTricc.Features.Editor.Services;
 using PdfTricc.UI.Controls;
 using PdfTricc.UI.Themes;
 
-namespace PdfTricc.Features.Home.Views;
+namespace PdfTricc.Features.Editor.Views;
 
-/// <summary>Hộp ghép nhiều file: xếp thứ tự, thêm, bỏ.</summary>
+/// <summary>Chọn nhiều file để ghép cùng lúc thì xếp thứ tự ở đây: Windows không giữ thứ tự bấm chọn.</summary>
 internal static class MergeFilesDialog
 {
     /// <summary>Các file theo thứ tự ghép; null nếu huỷ.</summary>
@@ -26,7 +26,7 @@ internal static class MergeFilesDialog
                 list.Children.Add(Row(i));
             }
 
-            accept.IsEnabled = paths.Count > 1;
+            accept.IsEnabled = paths.Count > 0;
         }
 
         View Row(int index)
@@ -91,7 +91,7 @@ internal static class MergeFilesDialog
 
         var body = new VerticalStackLayout { Spacing = 10, Children = { new ScrollView { Content = list, MaximumHeightRequest = 320 }, add } };
         var footer = new HorizontalStackLayout { Spacing = 8, Children = { cancel, accept } };
-        handle = ShadDialog.Show(body, "Ghép PDF", "Các file được nối theo thứ tự từ trên xuống. File gốc được giữ nguyên.", footer, width: 560, dismissOnOutside: false);
+        handle = ShadDialog.Show(body, "Thứ tự ghép", "Các file được ghép vào theo thứ tự từ trên xuống.", footer, width: 560, dismissOnOutside: false);
         if (handle is null)
         {
             return null;

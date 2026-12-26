@@ -43,7 +43,13 @@ internal sealed record TextRun(IntPtr Object, int Index, IntPtr Font, string Fon
 /// <summary>PDF không có khái niệm "dòng": dòng là các đối tượng chữ cùng đường chân, cách nhau không quá một cỡ chữ.</summary>
 internal sealed record TextRow(List<TextRun> Runs)
 {
+    /// <summary>Các dòng thật trên trang nếu đây là dấu đầu dòng nhập với dòng chữ đứng rời sau nó.</summary>
+    public (TextRow Marker, TextRow Line)? Joined { get; init; }
+
     public TextRun First => Runs[0];
+
+    public static TextRow Join(TextRow marker, TextRow line) =>
+        new([.. marker.Runs.Select((r, i) => i == marker.Runs.Count - 1 ? r with { Text = r.Text.TrimEnd() + ' ', End = r.End, TextEnd = r.TextEnd } : r), .. line.Runs]) { Joined = (marker, line) };
 
     public string Text => string.Concat(Runs.Select(r => r.Text)).TrimEnd();
 

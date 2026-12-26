@@ -27,11 +27,13 @@ public partial class EditorPage : BaseView
     private readonly TextEditOverlay _textOverlay;
     private readonly SelectionOverlay _selectionOverlay;
     private readonly DocumentPanel _panel;
+    private const string QuickBarKey = "thu-gon-thanh-nhanh";
+    private const double QuickCircle = 48; // một nút tròn cùng lề và viền của thanh
+
+    private bool _isQuickBarFolded = Preferences.Default.Get(QuickBarKey, false);
+    private View? _shownSide; // khung bên trái đang mở, null là đang đóng
 
     private void OnFontListClosed(object? sender, EventArgs e) => ViewModel.ReturnToText();
-
-    /// <summary>Hàng thẻ ở mép trên cửa sổ; phần bên phải nó dùng để kéo cửa sổ.</summary>
-    public View TitleRow => TitleBarRow;
 
     public EditorPage(EditorPageViewModel viewModel)
     {
@@ -39,7 +41,7 @@ public partial class EditorPage : BaseView
         BindingContext = ViewModel = viewModel;
         Viewer.ZoomRequested += (_, zoomIn) => (zoomIn ? viewModel.ZoomInCommand : viewModel.ZoomOutCommand).Execute(null);
         viewModel.FitRequested += (_, wholePage) => Viewer.FitTo(wholePage);
-        Thumbnails.MoveRequested += (_, position) => viewModel.MovePagesAsync(position).FireAndForget();
+        Thumbnails.MovePages = viewModel.MovePagesAsync;
         _textOverlay = new TextEditOverlay(Viewer, viewModel);
         _selectionOverlay = new SelectionOverlay(Viewer, viewModel);
         _panel = new DocumentPanel(viewModel);
@@ -60,6 +62,10 @@ public partial class EditorPage : BaseView
             {
                 Motion.Enter(Finder, fromY: -10);
             }
+            else if (e.PropertyName == nameof(EditorPageViewModel.Organize))
+            {
+                ShowOrganize();
+            }
             else if (e.PropertyName == nameof(EditorPageViewModel.Side))
             {
                 ShowSide();
@@ -77,19 +83,112 @@ public partial class EditorPage : BaseView
         Tabs.AddTab("Xem", ViewTab);
         Tabs.Select(HomeTab);
         HighlightTool();
+        QuickRail.IsVisible = !_isQuickBarFolded;
+        QuickBar.HeightRequest = _isQuickBarFolded ? QuickCircle : -1;
+        Viewer.SizeChanged += (_, _) => PlaceQuickBar();
+        HookQuickDrag();
         ShowSide();
         ShowPageNumber();
+    }
+
+    private void ShowOrganize()
+    {
+        var open = ViewModel.Organize != OrganizeMode.None;
+        if (open)
+        {
+            OrganizeHost.Content ??= new OrganizeView(ViewModel);
+            Tabs.Select(PagesTab); // các nút xoay, xoá, nhân đôi trang nằm ở đây
+        }
+
+        OrganizeHost.IsVisible = open;
+    }
+
+    private double QuickBarFull => QuickCircle + 2 + QuickRail.Measure(double.PositiveInfinity, double.PositiveInfinity).Request.Height;
+
+    private async Task FoldQuickBarAsync(bool fold)
+    {
+        _isQuickBarFolded = fold;
+        Preferences.Default.Set(QuickBarKey, fold);
+        ShowQuickToggle();
+        var from = QuickBar.Height;
+        QuickRail.IsVisible = true;
+        var full = QuickBarFull;
+        var top = QuickBar.Margin.Top + QuickBar.TranslationY;
+        PlaceQuickBar();
+        Motion.SettleAsync(QuickBar, 0, top - QuickBar.Margin.Top).FireAndForget(); // ô tròn ở gần đáy thì thanh mở ra phải nhích lên
+        Motion.Fade(QuickRail, show: !fold);
+        if (await Motion.ResizeAsync(QuickBar, from, fold ? QuickCircle : full))
+        {
+            QuickRail.IsVisible = !fold; // phần bị che vẫn nhận chuột nên phải ẩn hẳn
+        }
+    }
+
+    private void ShowQuickToggle()
+    {
+        RibbonButton[] tools = [QuickSelect, QuickNote, QuickPen, QuickEdit, QuickText, QuickSign];
+        QuickToggle.Icon = _isQuickBarFolded ? tools.FirstOrDefault(t => t.IsActive)?.Icon ?? LucideIcons.ChevronDown : LucideIcons.ChevronUp;
+        QuickToggle.IsActive = _isQuickBarFolded;
+        ToolTipProperties.SetText(QuickToggle, _isQuickBarFolded ? "Bấm để mở thanh công cụ, giữ và kéo để di chuyển" : "Thu gọn");
     }
 
     private void ShowSide()
     {
         var side = ViewModel.Side;
         (PagesSide.IsActive, OutlineSide.IsActive, NotesSide.IsActive, FilesSide.IsActive) = (side == SidePanel.Pages, side == SidePanel.Outline, side == SidePanel.Notes, side == SidePanel.Files);
-        Thumbnails.IsVisible = side == SidePanel.Pages;
-        _panel.IsVisible = side is SidePanel.Outline or SidePanel.Notes or SidePanel.Files;
-        if (Thumbnails.IsVisible)
+        SlideSideAsync(side == SidePanel.Pages ? Thumbnails : side == SidePanel.None ? null : _panel).FireAndForget();
+        if (side == SidePanel.Pages)
         {
             Dispatcher.Dispatch(Thumbnails.ShowCurrent);
+        }
+    }
+
+    /// <summary>
+    /// Khung bên trái trượt ra, vào từ sau cột nút. Bố cục đổi ngay một lần tới chỗ cuối rồi mọi thứ mới trượt từ chỗ cũ tới,
+    /// nên không phải dàn lại trang ở từng khung hình.
+    /// </summary>
+    private async Task SlideSideAsync(View? next)
+    {
+        var (old, first) = (_shownSide, !SideHost.IsLoaded);
+        if (next == old && !first)
+        {
+            return;
+        }
+
+        _shownSide = next;
+        var change = (next?.WidthRequest ?? 0) - (old?.WidthRequest ?? 0);
+        if (next is null)
+        {
+            Grid.SetColumn(SideHost, 2); // nhường chỗ cho trang, còn khung nằm đè lên trong lúc trượt đi
+        }
+        else
+        {
+            var isClosing = Grid.GetColumn(SideHost) == 2;
+            Grid.SetColumn(SideHost, 1);
+            (Thumbnails.IsVisible, _panel.IsVisible) = (next == Thumbnails, next == _panel);
+            if (old is null && !isClosing)
+            {
+                SideHost.TranslationX = -change;
+            }
+            else if (old is not null)
+            {
+                SideHost.TranslationX = Math.Min(0, SideHost.TranslationX - change);
+                Motion.Enter(next);
+            }
+        }
+
+        if (first)
+        {
+            SideHost.TranslationX = 0;
+            return;
+        }
+
+        Motion.SlideAsync(Viewer, Viewer.TranslationX - change / 2).FireAndForget(); // trang nằm giữa vùng xem nên chỉ lệch một nửa
+        Motion.SlideAsync(QuickBar, QuickBar.TranslationX - change * (1 - Math.Max(0, _quickSpot.X))).FireAndForget();
+        if (await Motion.SlideAsync(SideHost, SideHost.TranslationX, next is null ? change : 0) && next is null && _shownSide is null)
+        {
+            Thumbnails.IsVisible = _panel.IsVisible = false;
+            Grid.SetColumn(SideHost, 1);
+            SideHost.TranslationX = 0;
         }
     }
 
@@ -141,6 +240,7 @@ public partial class EditorPage : BaseView
         QuickEdit.IsActive = EditTextTool.IsActive;
         QuickText.IsActive = AddTextTool.IsActive;
         QuickSign.IsActive = SignatureTool.IsActive;
+        ShowQuickToggle();
         QuickHighlight.IsEnabled = ViewModel.HasSelectedText && ViewModel.CanEdit;
         var hint = ViewModel.ToolHint.Length > 0 && !ViewModel.IsEditingText;
         if (hint && !HintBar.IsVisible)
@@ -151,9 +251,12 @@ public partial class EditorPage : BaseView
         HintBar.IsVisible = hint;
 
         // Phông chữ chỉ có tác dụng khi đang gõ, đang chọn chữ hoặc sắp gõ chữ mới.
-        FontGroup.IsEnabled = ViewModel.CanFormat;
-        FontGroup.InputTransparent = !ViewModel.CanFormat;
-        FontGroup.Opacity = ViewModel.CanFormat ? 1 : 0.45;
+        foreach (var group in new[] { FontGroup, ParagraphGroup })
+        {
+            group.IsEnabled = ViewModel.CanFormat;
+            group.InputTransparent = !ViewModel.CanFormat;
+            group.Opacity = ViewModel.CanFormat ? 1 : 0.45;
+        }
     }
 
     /// <param name="none">Tên của lựa chọn không màu; null là không có lựa chọn đó.</param>
@@ -221,6 +324,13 @@ public partial class EditorPage : BaseView
         ("Hoa đầu câu", () => ViewModel.ChangeCaseCommand.Execute("sentence")),
         ("Hoa Đầu Mỗi Từ", () => ViewModel.ChangeCaseCommand.Execute("title")));
 
+    private void OnSpacing(object? sender, EventArgs e) => ShadMenu.Show(ViewModel.SpacingChoices.Select(s =>
+    {
+        var entry = new MenuEntry { Text = s.ToString("0.0#", Vietnamese), Icon = Math.Abs((ViewModel.Paragraph.Spacing ?? 0) - s) < 0.06 ? LucideIcons.Check : string.Empty };
+        entry.Clicked += (_, _) => ViewModel.SpaceLinesCommand.Execute(s);
+        return entry;
+    }).ToList(), new OverlayOptions { Anchor = (View)sender!, Placement = OverlayPlacement.Bottom, Offset = 4 }, 120);
+
     private void OnDate(object? sender, EventArgs e) => OpenMenu(sender, [.. DateFormats.Select(f => (DateTime.Now.ToString(f, Vietnamese), (Action)(() => ViewModel.InsertDateCommand.Execute(f))))]);
 
     private void OnSymbol(object? sender, EventArgs e) => OpenPanel(sender, 330, close =>
@@ -244,5 +354,6 @@ public partial class EditorPage : BaseView
 
     private void OnDragOver(object? sender, DragEventArgs e) => FileDrop.Accept(e);
 
-    private void OnDrop(object? sender, DropEventArgs e) => FileDrop.OpenAsync(e, ViewModel.OpenFileAsync).FireAndForget();
+    // Đang ở màn ghép thì file thả vào được ghép luôn, không mở tab mới.
+    private void OnDrop(object? sender, DropEventArgs e) => FileDrop.OpenAsync(e, ViewModel.IsMerging ? ViewModel.MergeFilesAsync : ViewModel.OpenDroppedAsync).FireAndForget();
 }

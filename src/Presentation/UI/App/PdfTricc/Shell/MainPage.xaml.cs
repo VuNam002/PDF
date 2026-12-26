@@ -2,19 +2,24 @@ using PdfTricc.UI.Controls;
 
 namespace PdfTricc;
 
-public partial class MainPage : ContentPage, INavigationHost
+public partial class MainPage : ContentPage
 {
-    private View? _titleRow;
     private bool _started;
 
     /// <summary>Vùng trống ở mép trên dùng để kéo cửa sổ khi nội dung tràn lên thanh tiêu đề.</summary>
     public View TitleDragArea => DragArea;
 
-    public MainPage(MainPageViewModel viewModel, AppNavigator navigator, EditorPageViewModel editor)
+    public AppTabs Tabs { get; }
+
+    public MainPage(MainPageViewModel viewModel, AppTabs tabs)
     {
         InitializeComponent();
         BindingContext = viewModel;
-        navigator.Attach(this);
+        Tabs = tabs;
+        var strip = new TabStrip(tabs);
+        strip.UsedChanged += (_, _) => DragArea.Margin = new Thickness(strip.Used, 0, 0, 0);
+        Root.Children.Insert(0, strip);
+        tabs.Changed += (_, _) => ShowActive();
 
         Loaded += (_, _) =>
         {
@@ -24,34 +29,33 @@ public partial class MainPage : ContentPage, INavigationHost
             }
 
             _started = true;
-            navigator.NavigateAsync(RouteNames.Home).FireAndForget();
-            Dispatcher.Dispatch(() => editor.RecoverAsync().FireAndForget());
+            tabs.OpenPageAsync(RouteNames.Home).FireAndForget();
+            Dispatcher.Dispatch(() => tabs.RecoverAsync().FireAndForget());
         };
     }
 
     /// <summary>Màn chỉnh sửa PDF nếu đang hiện, để phím tắt toàn cửa sổ gọi tới.</summary>
-    public EditorPageViewModel? Editor => (ContentHost.Content as EditorPage)?.ViewModel;
+    public EditorPageViewModel? Editor => Tabs.Active?.Editor;
 
     /// <summary>Trang chủ nếu đang hiện.</summary>
-    public HomePageViewModel? Home => (ContentHost.Content as HomePage)?.ViewModel;
+    public HomePageViewModel? Home => (Tabs.Active?.View as HomePage)?.ViewModel;
 
-    public void Show(string route, string title, View view)
+    // Màn của các tab khác chỉ ẩn đi chứ không gỡ ra: quay lại thì vẫn đúng chỗ đang đọc và hiện ngay.
+    private void ShowActive()
     {
         ExcelFinder.Close();
-        ContentHost.Content = view;
-        if (view is EditorPage editor && _titleRow is null)
+        foreach (var view in ContentHost.Children.OfType<View>().Where(v => !Tabs.Items.Any(t => t.View == v)).ToList())
         {
-            _titleRow = editor.TitleRow;
-            _titleRow.SizeChanged += (_, _) => PlaceDragArea();
+            ContentHost.Children.Remove(view);
         }
 
-        PlaceDragArea();
-    }
-
-    // Hàng thẻ nằm ngang với ba nút của cửa sổ, nên vùng kéo chỉ bắt đầu sau thẻ cuối cùng.
-    private void PlaceDragArea()
-    {
-        var used = (ContentHost.Content is EditorPage) && _titleRow is not null ? Math.Max(0, _titleRow.Width) : 0;
-        DragArea.Margin = new Thickness(used, 0, 0, 0);
+        foreach (var tab in Tabs.Items)
+        {
+            tab.View.IsVisible = tab.IsActive;
+            if (!ContentHost.Children.Contains(tab.View))
+            {
+                ContentHost.Children.Add(tab.View);
+            }
+        }
     }
 }
