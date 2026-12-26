@@ -18,6 +18,19 @@ public abstract class TriggerControl : ContentView
 
     protected abstract void Attach(View trigger);
 
+    /// <summary>Nội dung được dùng lại ở lần mở sau, nên đóng là phải gỡ khỏi khung cũ; còn nằm trong đó thì WinUI làm văng ứng dụng.</summary>
+    protected static void ReleaseOnClose(OverlayHandle? handle, Border panel)
+    {
+        if (handle is null)
+        {
+            panel.Content = null;
+        }
+        else
+        {
+            handle.Closed += (_, _) => panel.Content = null;
+        }
+    }
+
     protected static void BindTo(View? view, object? context)
     {
         if (view is not null)
@@ -71,6 +84,7 @@ public class Popover : TriggerControl
         var panel = Shad.Surface(PopoverContent, ShadToken.Popover, 8, new Thickness(16));
         panel.WidthRequest = PopoverWidth;
         _handle = ShadOverlay.Show(panel, new OverlayOptions { Anchor = this, Placement = Placement });
+        ReleaseOnClose(_handle, panel);
     }
 
     public void Close() => _handle?.Close();
@@ -147,6 +161,7 @@ public class HoverCard : TriggerControl
                 Schedule();
             });
             _handle = ShadOverlay.Show(panel, new OverlayOptions { Anchor = this, Placement = OverlayPlacement.Bottom, BlockInput = false });
+            ReleaseOnClose(_handle, panel);
         }
         else if (!_overTrigger && !_overCard)
         {

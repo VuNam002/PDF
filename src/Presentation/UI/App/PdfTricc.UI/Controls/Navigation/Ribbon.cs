@@ -57,6 +57,39 @@ public class RibbonButton : ShadButton
         set => SetValue(IsActiveProperty, value);
     }
 
+    private string? _label; // tên lệnh khi nút chỉ còn biểu tượng
+
+    internal bool HasLabel => !string.IsNullOrEmpty(_label ?? Text) && !string.IsNullOrEmpty(Icon);
+
+    /// <summary>Chỉ hiện biểu tượng, khi thanh công cụ hết chỗ.</summary>
+    internal void Compact(bool on)
+    {
+        if (on && _label is null && HasLabel)
+        {
+            _label = Text;
+            SemanticProperties.SetDescription(this, _label);
+            Text = string.Empty;
+        }
+        else if (!on && _label is not null)
+        {
+            Text = _label;
+            _label = null;
+        }
+    }
+
+    internal void Tighten(bool on)
+    {
+        if (IsLarge)
+        {
+            Padding = new Thickness(on ? 4 : 8, 4);
+        }
+        else if (string.IsNullOrEmpty(Text))
+        {
+            Padding = new Thickness(on ? 4 : 6, 0);
+            MinimumWidthRequest = on ? 24 : 28;
+        }
+    }
+
     /// <summary>false là nền của nút đang dùng do <see cref="RibbonRail"/> vẽ.</summary>
     internal bool HasOwnMark { get; set; } = true;
 
@@ -107,7 +140,56 @@ public class RibbonButton : ShadButton
 public class RibbonGroup : Grid
 {
     private readonly Label _title = new() { FontSize = 11, HorizontalOptions = LayoutOptions.Center };
+    private const double Gap = 2; // bớt giữa các nút khi hết chỗ
+
     private View? _body;
+    private string _fullTitle = string.Empty;
+
+    /// <summary>Tên ngắn, dùng khi nhóm thu hẹp; để trống thì vẫn dùng <see cref="Title"/>.</summary>
+    public string ShortTitle { get; set; } = string.Empty;
+
+    internal IEnumerable<RibbonButton> Buttons => Inside<RibbonButton>(_body);
+
+    internal void Compact(bool on, bool large)
+    {
+        foreach (var button in Buttons.Where(b => b.IsLarge == large))
+        {
+            button.Compact(on);
+        }
+
+        if (!large)
+        {
+            _title.Text = on && ShortTitle.Length > 0 ? ShortTitle : _fullTitle;
+        }
+    }
+
+    internal void Tighten(bool on)
+    {
+        Margin = new Thickness(on ? 3 : 8, 0, 0, 0);
+        ColumnSpacing = on ? 3 : 8;
+        foreach (var row in Inside<HorizontalStackLayout>(_body))
+        {
+            row.Spacing += on ? -Gap : Gap;
+        }
+
+        foreach (var button in Buttons)
+        {
+            button.Tighten(on);
+        }
+
+        foreach (var select in Inside<SearchSelect>(_body))
+        {
+            select.WidthRequest += on ? -50 : 50;
+        }
+
+        foreach (var toggle in Inside<Toggle>(_body))
+        {
+            toggle.WidthRequest += on ? -6 : 6;
+        }
+    }
+
+    private static IEnumerable<T> Inside<T>(IView? view) =>
+        [.. view is T found ? new[] { found } : [], .. view is Layout layout ? layout.Children.SelectMany(Inside<T>) : []];
 
     public RibbonGroup()
     {
@@ -125,8 +207,8 @@ public class RibbonGroup : Grid
 
     public string Title
     {
-        get => _title.Text;
-        set => _title.Text = value;
+        get => _fullTitle;
+        set => _title.Text = _fullTitle = value;
     }
 
     public View? Body

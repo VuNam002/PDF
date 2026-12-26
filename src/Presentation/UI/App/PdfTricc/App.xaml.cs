@@ -24,7 +24,7 @@ public partial class App : Microsoft.Maui.Controls.Application
             Title = AppConstants.AppName,
             Width = 1280,
             Height = 800,
-            MinimumWidth = 960,
+            MinimumWidth = 760,
             MinimumHeight = 600
         };
 #if WINDOWS

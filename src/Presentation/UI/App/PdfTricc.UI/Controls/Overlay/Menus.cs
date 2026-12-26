@@ -452,6 +452,10 @@ public class NavigationMenuItem : ContentView
         var panel = Shad.Surface(Body, ShadToken.Popover, 8, new Thickness(16));
         panel.WidthRequest = BodyWidth;
         _handle = ShadOverlay.Show(panel, new OverlayOptions { Anchor = this, Placement = OverlayPlacement.Bottom, Offset = 6 });
+        if (_handle is not null)
+        {
+            _handle.Closed += (_, _) => panel.Content = null; // Body dùng lại ở lần mở sau, còn nằm trong khung cũ là văng ứng dụng
+        }
     }
 }
 
