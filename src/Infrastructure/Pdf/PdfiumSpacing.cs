@@ -10,44 +10,12 @@ internal static class PdfiumSpacing
 {
     private const double Tolerance = 0.03; // điểm
 
-    /// <summary>Ghi thử trên bản sao để biết cụm chữ thứ mấy trên trang bị co.</summary>
-    public static HashSet<int> FindLossy(IntPtr document, int physicalPage)
-    {
-        var copy = FPDF_CreateNewDocument();
-        var page = IntPtr.Zero;
-        try
-        {
-            if (FPDF_ImportPagesByIndex(copy, document, [physicalPage], 1, 0) == 0 || (page = FPDF_LoadPage(copy, 0)) == IntPtr.Zero)
-            {
-                return [];
-            }
-
-            var before = Origins(page);
-            foreach (var (obj, _) in before)
-            {
-                FPDFPageObj_GetMatrix(obj, out var matrix);
-                FPDFPageObj_SetMatrix(obj, ref matrix); // đánh dấu đã đổi để PDFium ghi lại
-            }
-
-            FPDFPage_GenerateContent(page);
-            FPDF_ClosePage(page);
-            page = FPDF_LoadPage(copy, 0);
-            var after = Origins(page);
-            return before.Count != after.Count
-                ? []
-                : [.. Enumerable.Range(0, before.Count).Where(i => before[i].Chars.Count != after[i].Chars.Count
-                    || before[i].Chars.Zip(after[i].Chars).Any(p => Math.Abs(p.First.X - p.Second.X) + Math.Abs(p.First.Y - p.Second.Y) > Tolerance))];
-        }
-        finally
-        {
-            if (page != IntPtr.Zero)
-            {
-                FPDF_ClosePage(page);
-            }
-
-            FPDF_CloseDocument(copy);
-        }
-    }
+    /// <summary>So vị trí chữ trước và sau khi PDFium ghi lại để biết cụm chữ thứ mấy trên trang bị co.</summary>
+    public static HashSet<int> FindLossy(List<(IntPtr Object, List<(uint Unicode, double X, double Y)> Chars)> before, List<(IntPtr Object, List<(uint Unicode, double X, double Y)> Chars)> after) =>
+        before.Count != after.Count
+            ? []
+            : [.. Enumerable.Range(0, before.Count).Where(i => before[i].Chars.Count != after[i].Chars.Count
+                || before[i].Chars.Zip(after[i].Chars).Any(p => Math.Abs(p.First.X - p.Second.X) + Math.Abs(p.First.Y - p.Second.Y) > Tolerance))];
 
     public static void Split(IntPtr document, IntPtr page, HashSet<int> lossy)
     {
@@ -95,11 +63,20 @@ internal static class PdfiumSpacing
                 y += width * matrix.B;
                 to++;
             }
-            while (to < chars.Count && Math.Abs(chars[to].X - x) + Math.Abs(chars[to].Y - y) < Tolerance);
+            while (chars[from].Unicode >= 32 && to < chars.Count && chars[to].Unicode >= 32 && Math.Abs(chars[to].X - x) + Math.Abs(chars[to].Y - y) < Tolerance);
 
             var text = string.Concat(chars[from..to].Select(c => char.ConvertFromUtf32((int)c.Unicode)));
             var piece = FPDFPageObj_CreateTextObj(document, font, size);
-            FPDFText_SetText(piece, text);
+            if (chars[from].Unicode < 32)
+            {
+                // Ký tự không có trong bảng Unicode của phông (chữ ghép fi, fl của LaTeX cũ): PDFium trả về luôn mã trong phông.
+                FPDFText_SetCharcodes(piece, [chars[from].Unicode], 1);
+            }
+            else
+            {
+                FPDFText_SetText(piece, text);
+            }
+
             var placed = matrix with { E = (float)chars[from].X, F = (float)chars[from].Y };
             FPDFPageObj_SetMatrix(piece, ref placed);
             CopyLook(obj, piece);
@@ -138,7 +115,7 @@ internal static class PdfiumSpacing
         for (var i = 0; i < FPDFText_CountChars(text); i++)
         {
             var unicode = FPDFText_GetUnicode(text, i);
-            if (FPDFText_IsGenerated(text, i) == 1 || unicode is < 32 or > 0x10FFFF or (>= 0xD800 and < 0xE000))
+            if (FPDFText_IsGenerated(text, i) == 1 || unicode is 0 or > 0x10FFFF or (>= 0xD800 and < 0xE000))
             {
                 continue;
             }
@@ -150,7 +127,7 @@ internal static class PdfiumSpacing
                 chars[obj] = list = [];
             }
 
-            list.Add((unicode, x, y));
+            list.Add((unicode == 2 ? '-' : unicode, x, y)); // 2 là dấu nối cuối dòng
         }
 
         FPDFText_ClosePage(text);

@@ -12,7 +12,7 @@ internal static class PdfiumTrial
     /// <param name="create">Tạo thao tác sửa cho bản sao; null là không làm được.</param>
     /// <param name="removed">Chữ sẽ mất đi.</param>
     /// <param name="added">Chữ sẽ có thêm.</param>
-    public static bool Run(IntPtr document, int physicalPage, PdfPageSize size, HashSet<int> lossySpacing, Func<IntPtr, IntPtr, EmbeddedFonts, ChangeObjects?> create, IEnumerable<char> removed, IEnumerable<char> added)
+    public static bool Run(IntPtr document, int physicalPage, PdfPageSize size, PageLoss loss, Func<IntPtr, IntPtr, EmbeddedFonts, ChangeObjects?> create, IEnumerable<char> removed, IEnumerable<char> added)
     {
         var copy = FPDF_CreateNewDocument();
         var copyFonts = new EmbeddedFonts(copy);
@@ -27,7 +27,7 @@ internal static class PdfiumTrial
 
             var before = PagePicture.Take(target, size);
             var letters = Letters(target);
-            PdfiumSpacing.Split(copy, target, lossySpacing);
+            loss.Prevent(copy, target);
             edit = create(copy, target, copyFonts);
             if (edit is null)
             {
@@ -54,6 +54,10 @@ internal static class PdfiumTrial
 
             var after = Letters(target);
             return letters.Where(p => p.Value != 0).OrderBy(p => p.Key).SequenceEqual(after.OrderBy(p => p.Key)) && before.SameAs(PagePicture.Take(target, size));
+        }
+        catch (TextRejectedException)
+        {
+            return false;
         }
         finally
         {
@@ -138,7 +142,8 @@ internal static class PdfiumTrial
 
     private static void Count(Dictionary<char, int> letters, char c, int by)
     {
-        if (!char.IsWhiteSpace(c))
+        c = c switch { '\u00AD' => '-', '\u037E' => ';', _ => c }; // nhiều phông dùng chung một hình cho hai ký tự này
+        if (!char.IsWhiteSpace(c) || c is < ' ' and not ('\t' or '\r' or '\n')) // .NET coi 0x1C..0x1F là khoảng trắng, ở đây là hình chữ thật
         {
             letters[c] = letters.GetValueOrDefault(c) + by;
         }

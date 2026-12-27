@@ -132,6 +132,7 @@ internal static class PdfiumNative
     [DllImport(Dll)] public static extern int FPDFFont_GetFlags(IntPtr font);
     [DllImport(Dll)] public static extern int FPDFFont_GetGlyphWidth(IntPtr font, uint unicode, float size, out float width);
     [DllImport(Dll)] public static extern void FPDFFont_Close(IntPtr font);
+    [DllImport(Dll)] public static extern int FPDFText_SetCharcodes(IntPtr obj, uint[] charcodes, nuint count);
     [DllImport(Dll)] public static extern int FPDFText_SetText(IntPtr obj, [MarshalAs(UnmanagedType.LPWStr)] string text);
     [DllImport(Dll)] public static extern IntPtr FPDFText_LoadFont(IntPtr document, byte[] data, uint size, int fontType, int cid);
 

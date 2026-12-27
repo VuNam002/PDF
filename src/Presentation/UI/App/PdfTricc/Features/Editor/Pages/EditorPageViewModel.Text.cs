@@ -307,7 +307,7 @@ public sealed partial class EditorPageViewModel
         Begin(new TextEditSession(page, new PdfTextDraft(place, string.Empty), area.X, area.Y), style);
     }
 
-    private static bool IsLegacyFont(PdfTextLine line) => Regex.IsMatch(line.Style.Family, "^(\\.?Vn|VNI)", RegexOptions.IgnoreCase);
+    private static bool IsLegacyFont(PdfTextLine line) => PdfTextStyle.IsLegacyFont(line.Style.Family);
 
     private void ExplainLegacyFont() => Toast.Info("Chưa sửa được dòng này", "Dòng này dùng font mã cũ (TCVN3 hoặc VNI) nên phần mềm chưa sửa được.");
 
@@ -471,7 +471,7 @@ public sealed partial class EditorPageViewModel
 
                 default:
                     Close();
-                    Toast.Warning("Không sửa được trang này", "Trang có hình mà phần mềm chưa ghi lại đúng được nếu sửa. Trang được giữ nguyên.");
+                    Toast.Warning("Không sửa được trang này", "Trang có phông hoặc hình mà phần mềm chưa ghi lại đúng được nếu sửa. Trang được giữ nguyên.");
                     return true;
             }
         }

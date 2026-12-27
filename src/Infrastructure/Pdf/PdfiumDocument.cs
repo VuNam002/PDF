@@ -13,14 +13,16 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
 
     private GCHandle _data = data;
     private readonly int _size = ((byte[])data.Target!).Length;
-    private readonly PdfiumForm? _form = PdfiumForm.Load(handle);
+    private GCHandle _separated; // nội dung với tên phông đã tách, PDFium đọc từ đây thay cho _data
+    private bool _fontsChecked;
+    private PdfiumForm? _form = PdfiumForm.Load(handle);
     private readonly List<PdfiumEdit> _edits = []; // [0.._done) đang có hiệu lực, phần sau là các bước đã hoàn tác
     private int[] _order = [.. Enumerable.Range(0, pages.Count)]; // trang thứ i trên màn hình là trang nào trong PDFium
     private int _done;
     private int _saved; // vị trí trong _edits lúc lưu gần nhất; -1 khi không quay lại được bản đã lưu nữa
     private readonly Dictionary<int, IntPtr> _openPages = []; // trang đã sửa chữ: giữ mở để hoàn tác được trên đúng các đối tượng cũ
-    private readonly EmbeddedFonts _fonts = new(handle);
-    private readonly Dictionary<int, HashSet<int>> _lossySpacing = []; // các trang mở để sửa mà PDFium chưa ghi lại lần nào
+    private EmbeddedFonts _fonts = new(handle);
+    private readonly Dictionary<int, PageLoss> _losses = []; // các trang mở để sửa mà PDFium chưa ghi lại lần nào
     private readonly List<PdfiumClip> _clips = [];
     private PdfiumPreview? _preview; // dòng đang gõ
     private bool _closed;
@@ -113,7 +115,7 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         {
             ClosePreview();
             _preview = PdfiumPreview.Open(context, place,
-                new PdfiumTextEditor(handle, context.PhysicalPage, context.Page, context.Size, _fonts, context.LossySpacing, () => NearbyPages(pageIndex)));
+                new PdfiumTextEditor(handle, context.PhysicalPage, context.Page, context.Size, _fonts, context.Loss, () => NearbyPages(pageIndex)));
         }
 
         var (width, height) = PixelSize(context.Size, pixelWidth);
@@ -152,7 +154,7 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
             (result, var edit) = change(editor);
             if (edit is not null)
             {
-                _lossySpacing.Remove(physical); // sửa xong là nội dung trong file đã ở dạng tách
+                _losses.Remove(physical); // sửa xong là nội dung trong file đã ở dạng thay
             }
 
             if (editor.Spill is null || edit is not ChangeObjects text)
@@ -184,6 +186,7 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
     private PageContext KeepOpen(int pageIndex)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)pageIndex, (uint)_order.Length);
+        SeparateFonts();
         var physical = _order[pageIndex];
         var page = OpenPage(physical);
         if (page == IntPtr.Zero)
@@ -194,11 +197,50 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         if (_openPages.TryAdd(physical, page))
         {
             _form?.PageLoaded(page);
-            _lossySpacing[physical] = PdfiumSpacing.FindLossy(handle, physical);
-            PdfiumSpacing.Split(handle, page, _lossySpacing[physical]);
+            _losses[physical] = PageLoss.Find(handle, physical, Pages[pageIndex]);
+            _losses[physical].Prevent(handle, page);
         }
 
-        return new PageContext(handle, physical, page, Pages[pageIndex], _lossySpacing.GetValueOrDefault(physical, []));
+        return new PageContext(handle, physical, page, Pages[pageIndex], _losses.GetValueOrDefault(physical, PageLoss.None));
+    }
+
+    /// <summary>
+    /// Trước khi mở trang đầu tiên để sửa: có phông trùng tên thì mở lại từ bản đã tách tên. Lúc này chưa giữ đối tượng nào của file,
+    /// các bước xoay, xếp trang đã làm vẫn hoàn tác được vì số thứ tự trang không đổi.
+    /// </summary>
+    private void SeparateFonts()
+    {
+        if (_fontsChecked)
+        {
+            return;
+        }
+
+        _fontsChecked = true;
+        if (_openPages.Count > 0 || FontTwins.Separate(handle, _size) is not { } content)
+        {
+            return;
+        }
+
+        var pin = GCHandle.Alloc(content, GCHandleType.Pinned);
+        var again = FPDF_LoadMemDocument64(pin.AddrOfPinnedObject(), (nuint)content.Length, password);
+        if (again == IntPtr.Zero || FPDF_GetPageCount(again) != FPDF_GetPageCount(handle))
+        {
+            if (again != IntPtr.Zero)
+            {
+                FPDF_CloseDocument(again);
+            }
+
+            pin.Free();
+            return;
+        }
+
+        _fonts.Close();
+        _form?.Close();
+        FPDF_CloseDocument(handle);
+        handle = again;
+        _separated = pin;
+        _fonts = new EmbeddedFonts(handle);
+        _form = PdfiumForm.Load(handle);
     }
 
     public Task<IReadOnlyList<PdfPageItem>> ReadItemsAsync(int pageIndex) => ReadAsync<IReadOnlyList<PdfPageItem>>(() =>
@@ -219,7 +261,7 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
             var edit = change(context);
             if (edit is not null)
             {
-                _lossySpacing.Remove(context.PhysicalPage);
+                _losses.Remove(context.PhysicalPage);
                 done = true;
             }
 
@@ -264,7 +306,7 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
                 first ??= items;
             }
 
-            done.ForEach(p => _lossySpacing.Remove(p));
+            done.ForEach(p => _losses.Remove(p));
             return edits.Count == 1 ? edits[0] : new EditGroup(edits);
         });
         return first;
@@ -531,6 +573,10 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
                 _form?.Close();
                 FPDF_CloseDocument(handle);
                 _data.Free();
+                if (_separated.IsAllocated)
+                {
+                    _separated.Free();
+                }
             }
         }
         finally

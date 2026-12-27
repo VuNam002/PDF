@@ -400,7 +400,7 @@ internal static class PdfiumItems
 
         try
         {
-            PdfiumSpacing.Split(extra, copy, context.LossySpacing);
+            context.Loss.Prevent(extra, copy);
             var keep = PdfiumTrial.Match(context.Page, copy, objects)?.ToHashSet() ?? throw new InvalidOperationException("Không tách được hình này ra khỏi trang.");
             foreach (var obj in Enumerable.Range(0, FPDFPage_CountObjects(copy)).Select(i => FPDFPage_GetObject(copy, i)).Where(o => !keep.Contains(o)).ToList())
             {
@@ -435,10 +435,10 @@ internal static class PdfiumItems
 }
 
 /// <summary>Trang đang sửa cùng những thứ cần để chạy thử trên bản sao.</summary>
-internal sealed record PageContext(IntPtr Document, int PhysicalPage, IntPtr Page, PdfPageSize Size, HashSet<int> LossySpacing)
+internal sealed record PageContext(IntPtr Document, int PhysicalPage, IntPtr Page, PdfPageSize Size, PageLoss Loss)
 {
     public bool IsSafe(Func<IntPtr, IntPtr, EmbeddedFonts, ChangeObjects?> create, IEnumerable<char> removed) =>
-        PdfiumTrial.Run(Document, PhysicalPage, Size, LossySpacing, create, removed, []);
+        PdfiumTrial.Run(Document, PhysicalPage, Size, Loss, create, removed, []);
 
     /// <summary>Thêm vào cuối thì PDFium không ghi lại nội dung cũ, nhưng vẫn thử với một khung nhỏ không màu để chắc trang còn nguyên.</summary>
     public bool CanAppend => IsSafe((_, target, _) => new ChangeObjects(target, [], [PdfiumItems.Speck()], []), []);

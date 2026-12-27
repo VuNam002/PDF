@@ -1,8 +1,15 @@
+using System.Text.RegularExpressions;
+
 namespace PdfTricc.Application.Common.Models;
 
 /// <param name="Size">Cỡ chữ thật trên trang (điểm).</param>
 /// <param name="Color">Màu 0xRRGGBB.</param>
-public sealed record PdfTextStyle(string Family, double Size, bool Bold, bool Italic, int Color);
+public sealed record PdfTextStyle(string Family, double Size, bool Bold, bool Italic, int Color)
+{
+    /// <summary>Phông mã cũ TCVN3 (.VnTime) hoặc VNI: gõ Unicode vào sẽ sai chữ. Phông tiếng Việt của LaTeX (VNR10, VNBX12) thì không phải.</summary>
+    public static bool IsLegacyFont(string name) =>
+        Regex.IsMatch(name, "^(\\.?Vn|VNI)", RegexOptions.IgnoreCase) && !Regex.IsMatch(name, "^VN[A-Z]+[0-9]+$", RegexOptions.IgnoreCase);
+}
 
 /// <summary>Phần kiểu chữ người dùng đổi; null là giữ nguyên, nên dòng có nhiều kiểu chữ không bị gộp thành một.</summary>
 public sealed record PdfTextChange(string? Family = null, double? Size = null, bool? Bold = null, bool? Italic = null, int? Color = null)

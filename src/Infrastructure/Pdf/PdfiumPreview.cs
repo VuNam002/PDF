@@ -162,7 +162,7 @@ internal sealed class PdfiumPreview : IDisposable
             return false;
         }
 
-        PdfiumSpacing.Split(_copy, _page, _context.LossySpacing);
+        _context.Loss.Prevent(_copy, _page);
         _copyRow = _block.Fresh is null ? PdfiumTextEditor.Twin(_page, _block.Lines) : _block.Whole;
         if (_copyRow is null)
         {
@@ -204,7 +204,8 @@ internal sealed class PdfiumPreview : IDisposable
         {
             var obj = FPDFText_GetTextObject(text, i);
             var unicode = FPDFText_GetUnicode(text, i);
-            if (FPDFText_IsGenerated(text, i) == 1 || !objects.Contains(obj) || unicode is 32 or 0xA0 or (> 2 and < 32) or 1)
+            var ligature = PdfiumPageText.Ligature(obj, unicode);
+            if (FPDFText_IsGenerated(text, i) == 1 || !objects.Contains(obj) || (ligature is null && unicode is (32 or 0xA0 or (> 2 and < 32) or 1)))
             {
                 continue;
             }
@@ -214,6 +215,7 @@ internal sealed class PdfiumPreview : IDisposable
             FPDFTextObj_GetFontSize(obj, out var size);
             FPDFFont_GetGlyphWidth(FPDFTextObj_GetFont(obj), unicode, size, out var width);
             var start = row.First.Along(x, y);
+            var stretch = Math.Sqrt(matrix.A * matrix.A + matrix.B * matrix.B);
             if (!glyphs.TryGetValue(obj, out var list))
             {
                 glyphs[obj] = list = [];
@@ -221,7 +223,17 @@ internal sealed class PdfiumPreview : IDisposable
 
             var across = -x * row.First.Direction.Y + y * row.First.Direction.X;
             var line = Enumerable.Range(0, baselines.Count).MinBy(n => Math.Abs(baselines[n] - across));
-            list.Add((start, start + width * Math.Sqrt(matrix.A * matrix.A + matrix.B * matrix.B), line, size * Math.Sqrt(matrix.C * matrix.C + matrix.D * matrix.D)));
+            var tall = size * Math.Sqrt(matrix.C * matrix.C + matrix.D * matrix.D);
+            foreach (var letter in ligature ?? " ")
+            {
+                if (ligature is not null && (FPDFFont_GetGlyphWidth(FPDFTextObj_GetFont(obj), letter, size, out width) == 0 || width <= 0))
+                {
+                    width = size * 0.29f;
+                }
+
+                list.Add((start, start + width * stretch, line, tall));
+                start += width * stretch;
+            }
         }
 
         FPDFText_ClosePage(text);
@@ -232,13 +244,13 @@ internal sealed class PdfiumPreview : IDisposable
         }
 
         var stops = new (double At, int Line, double Size)[shown.Length + 1];
-        var (last, line0, tall, next) = (row.First.Start, 0, (double)row.First.Height, 0);
+        var (last, line0, high, next) = (row.First.Start, 0, (double)row.First.Height, 0);
         for (var i = 0; i < shown.Length;)
         {
             if (shown[i] != ' ')
             {
-                (var begin, last, line0, tall) = letters[next++];
-                stops[i++] = (begin, line0, tall);
+                (var begin, last, line0, high) = letters[next++];
+                stops[i++] = (begin, line0, high);
                 continue;
             }
 
@@ -251,11 +263,11 @@ internal sealed class PdfiumPreview : IDisposable
             for (var from = i; i < end; i++)
             {
                 var ahead = letters[next].Line == line0 ? letters[next].Start - last : 0; 
-                stops[i] = (last + ahead * (i - from) / (end - from), line0, tall);
+                stops[i] = (last + ahead * (i - from) / (end - from), line0, high);
             }
         }
 
-        stops[^1] = (last, line0, tall);
+        stops[^1] = (last, line0, high);
         var space = 0.25 * row.First.Height;
         var carets = new List<PdfCaret>(typed.Length + 1);
         for (var i = 0; i <= typed.Length; i++)
@@ -266,7 +278,7 @@ internal sealed class PdfiumPreview : IDisposable
                 at = i == 0 ? 0 : char.IsHighSurrogate(typed[i - 1]) ? i - 1 : typed[..i].Normalize(NormalizationForm.FormC).Length;
             }
 
-            var stop = at < stops.Length ? stops[at] : (At: last + (at - shown.Length) * space, Line: line0, Size: tall);
+            var stop = at < stops.Length ? stops[at] : (At: last + (at - shown.Length) * space, Line: line0, Size: high);
             var up = baselines[stop.Line] - row.First.Across;
             var (x, y) = At(stop.At, up);
             carets.Add(new PdfCaret(x, y - 0.9 * stop.Size, y + 0.25 * stop.Size, stop.Line));

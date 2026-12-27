@@ -81,7 +81,7 @@ internal sealed partial class PdfiumTextEditor
             }
         }
 
-        if (!fresh && block.Whole.Runs.Any(r => Regex.IsMatch(r.FontName, "^(\\.?Vn|VNI)", RegexOptions.IgnoreCase)))
+        if (!fresh && block.Whole.Runs.Any(r => PdfTextStyle.IsLegacyFont(r.FontName)))
         {
             return new PdfTextResult(PdfTextStatus.LegacyFont);
         }
@@ -411,7 +411,8 @@ internal sealed partial class PdfiumTextEditor
     /// <summary>Tách chữ mới thành từng từ; mỗi từ gồm các phần cùng kiểu.</summary>
     private List<Word> Split(TextBlock block, TextRun[] level, string text, PdfTextChange?[] marks, ref string? substitute)
     {
-        var owner = Align(block.Whole.Runs, text).Now.SelectMany((t, i) => Enumerable.Repeat(i, t.Length)).ToArray();
+        var (before, now) = Align(block.Whole.Runs, text);
+        var owner = now.SelectMany((t, i) => Enumerable.Repeat(i, t.Length)).ToArray();
         var words = new List<Word>();
         foreach (Match match in Regex.Matches(text, "[^ ]+"))
         {
@@ -447,13 +448,26 @@ internal sealed partial class PdfiumTextEditor
                 }
 
                 var scale = change.Size is { } wanted ? wanted / look.Height : 1;
-                parts.Add(new Part(run, look, piece, font, scale, Measure(look, piece, font) * scale));
+                var kern = i < match.Index + match.Length && scale == 1 && font is null ? Kern(owner[i - 1], owner[i]) : 0;
+                parts.Add(new Part(run, look, piece, font, scale, Measure(look, piece, font) * scale + kern));
             }
 
             words.Add(new Word(match.Value, SpacesBefore(text, match.Index), parts, marked));
         }
 
         return words;
+
+        // Chỉ số trên, chỉ số dưới, chữ lồng nhau (LaTeX) không đứng sát mép chữ trước: hai cụm không đổi thì giữ đúng khoảng cũ.
+        double Kern(int left, int right)
+        {
+            if (block.Fresh is not null || right != left + 1 || before[left] != now[left] || before[right] != now[right])
+            {
+                return 0;
+            }
+
+            var gap = block.Whole.Runs[right].Start - block.Whole.Runs[left].End;
+            return Math.Abs(gap) < 0.6 * block.Whole.Runs[left].Height ? gap : 0;
+        }
     }
 
     /// <summary>Lề phải của đoạn, và đoạn có căn đều hai bên không.</summary>

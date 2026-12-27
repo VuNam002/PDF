@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
+using PdfTricc.Application.Common.Models;
 
 namespace PdfTricc.Infrastructure.Pdf;
 
@@ -60,6 +61,16 @@ internal sealed class SystemFont
                 : name.StartsWith("courier", StringComparison.Ordinal) ? "Courier New"
                 : null);
     });
+
+    /// <summary>Font Windows cùng kiểu với phông của LaTeX (CMR10, LMSans10, VNTT10, SFRM1000), null nếu không phải. Các phông này không khai có chân hay không.</summary>
+    public static string? LatexFamily(string pdfName) => Regex.Match(pdfName, "^(?:(?:CM|VN|SF|EC)(?<kind>[A-Z]+)[0-9]+$|LM(?<kind>Roman|Sans|Mono))", RegexOptions.IgnoreCase) is { Success: true } match
+        ? match.Groups["kind"].Value.ToUpperInvariant() switch
+        {
+            var kind when kind.StartsWith("TT", StringComparison.Ordinal) || kind.StartsWith("SLTT", StringComparison.Ordinal) || kind == "MONO" => "Courier New",
+            var kind when kind.StartsWith("SS", StringComparison.Ordinal) || kind == "SANS" => "Arial",
+            _ => "Times New Roman",
+        }
+        : null;
 
     public static SystemFont Get(string family, bool bold, bool italic)
     {
@@ -137,7 +148,7 @@ internal sealed class SystemFont
         var style = Read(file, tables["OS/2"].At, 64);
         var names = Read(file, tables["name"].At, tables["name"].Length);
         var family = FamilyName(names);
-        if ((U16(style, 8) & 0xF) == 2 || family is null || Regex.IsMatch(family, "^(\\.?Vn|VNI)", RegexOptions.IgnoreCase))
+        if ((U16(style, 8) & 0xF) == 2 || family is null || PdfTextStyle.IsLegacyFont(family))
         {
             return null; // cấm nhúng, hoặc font mã cũ TCVN3/VNI: gõ Unicode vào sẽ sai chữ
         }

@@ -161,7 +161,7 @@ internal sealed partial class PdfiumTextEditor
         try
         {
             var objects = spilled.Select(t => t.Object).ToList();
-            PdfiumItems.AddExtraPage(new PageContext(document, physicalPage, page, size, []), extra, objects, Down(at, top - (edges.High - margin)));
+            PdfiumItems.AddExtraPage(new PageContext(document, physicalPage, page, size, PageLoss.None), extra, objects, Down(at, top - (edges.High - margin)));
             var copy = FPDF_LoadPage(extra, 0);
             var same = PdfiumTrial.Letters(copy).OrderBy(p => p.Key).SequenceEqual(PdfiumTrial.Letters(page, objects.ToHashSet()).OrderBy(p => p.Key));
             FPDF_ClosePage(copy);

@@ -57,9 +57,9 @@ internal sealed class EmbeddedFonts(IntPtr document)
 /// <summary>
 /// Sửa và thêm chữ (UC02). Chỉ thay những cụm có chữ đổi, cụm phía sau trong cùng dòng dịch theo, các dòng khác giữ nguyên (BR04).
 /// </summary>
-/// <param name="lossySpacing">Kết quả <see cref="PdfiumSpacing.FindLossy"/> nếu nội dung trong file chưa được tách; rỗng nếu đã tách.</param>
+/// <param name="loss">Kết quả <see cref="PageLoss.Find"/> nếu nội dung trong file chưa được thay; rỗng nếu đã thay.</param>
 /// <param name="nearbyPages">Mở lần lượt các trang gần đó, để biết font nhúng đang có những ký tự nào.</param>
-internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage, IntPtr page, PdfPageSize size, EmbeddedFonts fonts, HashSet<int> lossySpacing, Func<IEnumerable<IntPtr>> nearbyPages)
+internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage, IntPtr page, PdfPageSize size, EmbeddedFonts fonts, PageLoss loss, Func<IEnumerable<IntPtr>> nearbyPages)
 {
     private const double LineSpacing = 1.2;
     private const double SlantRatio = 0.21; // xiên 12 độ
@@ -88,7 +88,7 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
             return new PdfTextResult(PdfTextStatus.Unchanged);
         }
 
-        if (row.Runs.Any(r => Regex.IsMatch(r.FontName, "^(\\.?Vn|VNI)", RegexOptions.IgnoreCase)))
+        if (row.Runs.Any(r => PdfTextStyle.IsLegacyFont(r.FontName)))
         {
             return new PdfTextResult(PdfTextStatus.LegacyFont);
         }
@@ -574,7 +574,7 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
             family = null; // có cài đúng font đó nhưng nó cũng thiếu ký tự: lấy font thông dụng cùng dáng
         }
 
-        family ??= ((flags & FontFixedPitch) != 0 ? "Courier New" : (flags & FontSerif) != 0 ? "Times New Roman" : "Arial");
+        family ??= SystemFont.LatexFamily(source.FontName) ?? ((flags & FontFixedPitch) != 0 ? "Courier New" : (flags & FontSerif) != 0 ? "Times New Roman" : "Arial");
         return Pick(family, bold, italic, text);
     }
 
@@ -649,7 +649,7 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
 
     // ---- Chạy thử trên bản sao ----
 
-    private bool IsSafe(TextPlan plan, IReadOnlyList<TextRow>? lines, string text) => PdfiumTrial.Run(document, physicalPage, size, lossySpacing, (copy, target, copyFonts) =>
+    private bool IsSafe(TextPlan plan, IReadOnlyList<TextRow>? lines, string text) => PdfiumTrial.Run(document, physicalPage, size, loss, (copy, target, copyFonts) =>
     {
         var same = lines is null ? null : Twin(target, lines);
         if (lines is not null && same is null)
@@ -663,6 +663,9 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
 }
 
 internal sealed class MissingGlyphException(string character) : Exception(character);
+
+/// <summary>Font gốc không nhận chữ, dù bảng ký tự của nó khai là có.</summary>
+internal sealed class TextRejectedException() : InvalidOperationException("PDFium không tạo được chữ mới.");
 
 /// <summary>Ảnh chụp một trang để so trước và sau khi sửa.</summary>
 internal sealed class PagePicture

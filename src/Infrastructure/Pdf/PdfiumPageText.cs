@@ -29,9 +29,9 @@ internal sealed record TextRun(IntPtr Object, int Index, IntPtr Font, string Fon
     /// <summary>Cỡ chữ thật trên trang (điểm).</summary>
     public double Height => FontSize * Math.Abs(-Matrix.C * Direction.Y + Matrix.D * Direction.X);
 
-    public bool Bold => Regex.IsMatch(FontName, "bold|black|heavy|demi", RegexOptions.IgnoreCase);
+    public bool Bold => Regex.IsMatch(FontName, "bold|black|heavy|demi|^(CM|VN|SF|EC)(BX|SSBX|B)[A-Z]*[0-9]+$", RegexOptions.IgnoreCase);
 
-    public bool Italic => Regex.IsMatch(FontName, "italic|oblique", RegexOptions.IgnoreCase) || (FPDFFont_GetFlags(Font) & FontItalic) != 0;
+    public bool Italic => Regex.IsMatch(FontName, "italic|oblique|^(CM|VN|SF|EC)(BX|SS)?(TI|SL|I)[0-9]+$", RegexOptions.IgnoreCase) || (FPDFFont_GetFlags(Font) & FontItalic) != 0;
 
     public double Along(double x, double y) => x * Direction.X + y * Direction.Y;
 
@@ -64,6 +64,9 @@ internal static class PdfiumPageText
     /// <summary>Khoảng hở (theo cỡ chữ) được coi là dấu cách.</summary>
     private const double SpaceGap = 0.17;
 
+    // Phông chữ thường của LaTeX; phông ký hiệu toán (CMSY, CMMI, CMEX) dùng các mã này cho hình khác.
+    private const string LatexText = "^((CM|VN|SF|EC)(R|B|BX|TI|SL|SS|CSC|DUNH|BXTI|BXSL|SSBX|SSI|SSDC|RM|SX|SI)[0-9]+$|LM(Roman|Sans)|TeXGyre)";
+
     public static string FontName(IntPtr font)
     {
         var length = FPDFFont_GetBaseFontName(font, null, 0);
@@ -74,7 +77,7 @@ internal static class PdfiumPageText
 
         var buffer = new byte[length];
         FPDFFont_GetBaseFontName(font, buffer, length);
-        return Regex.Replace(Encoding.UTF8.GetString(buffer, 0, (int)length - 1), "^[A-Z]{6}\\+", string.Empty);
+        return Regex.Replace(Encoding.UTF8.GetString(buffer, 0, (int)length - 1), "^[A-Z]{6}[+_]", string.Empty);
     }
 
     /// <summary>Các ký tự đọc được trên trang cùng đối tượng chứa nó, bỏ các dấu cách và xuống dòng do PDFium tự thêm.</summary>
@@ -88,7 +91,18 @@ internal static class PdfiumPageText
                 if (FPDFText_IsGenerated(text, i) != 1)
                 {
                     var unicode = FPDFText_GetUnicode(text, i);
-                    yield return (FPDFText_GetTextObject(text, i), unicode == 0xA0 ? '\u00A0' : Clean(unicode));
+                    var obj = FPDFText_GetTextObject(text, i);
+                    if (Ligature(obj, unicode) is { } letters)
+                    {
+                        foreach (var letter in letters)
+                        {
+                            yield return (obj, letter);
+                        }
+
+                        continue;
+                    }
+
+                    yield return (obj, unicode == 0xA0 ? '\u00A0' : Clean(unicode));
                 }
             }
         }
@@ -124,6 +138,23 @@ internal static class PdfiumPageText
     {
         FPDF_DeviceToPage(page, 0, 0, (int)(size.Width * DisplayScale), (int)(size.Height * DisplayScale), 0, (int)(x * DisplayScale), (int)(y * DisplayScale), out var pageX, out var pageY);
         return (pageX, pageY);
+    }
+
+    /// <summary>
+    /// Chữ ghép (fi, fl) trong phông LaTeX không khai Unicode: PDFium trả về mã trong phông, theo bảng mã OT1 hoặc T1. null nếu không phải.
+    /// </summary>
+    public static string? Ligature(IntPtr obj, uint unicode)
+    {
+        var letters = unicode switch
+        {
+            0x0B or 0x1B => "ff",
+            0x0C or 0x1C => "fi",
+            0x0D or 0x1D => "fl",
+            0x0E or 0x1E => "ffi",
+            0x0F or 0x1F => "ffl",
+            _ => null,
+        };
+        return letters is not null && obj != IntPtr.Zero && Regex.IsMatch(FontName(FPDFTextObj_GetFont(obj)), LatexText, RegexOptions.IgnoreCase) ? letters : null;
     }
 
     private static char Clean(uint unicode) => unicode switch
@@ -169,13 +200,20 @@ internal static class PdfiumPageText
 
             var obj = FPDFText_GetTextObject(text, i);
             var unicode = FPDFText_GetUnicode(text, i);
-            if (runs.TryGetValue(obj, out var run) && unicode is 0 or 2 or >= 32)
+            var ligature = Ligature(obj, unicode);
+            if (runs.TryGetValue(obj, out var run) && (ligature is not null || unicode is 0 or 2 or >= 32))
             {
-                run.Text += (space && last == obj && !run.Text.EndsWith(' ') ? " " : string.Empty) + Clean(unicode);
+                var isFirst = run.Text.Length == 0;
+                run.Text += (space && last == obj && !run.Text.EndsWith(' ') ? " " : string.Empty) + (ligature ?? Clean(unicode).ToString());
                 FPDFText_GetCharOrigin(text, i, out var x, out var y);
-                FPDFFont_GetGlyphWidth(run.Font, unicode, run.FontSize, out var width);
+                var width = (ligature ?? string.Empty).Sum(c => FPDFFont_GetGlyphWidth(run.Font, c, run.FontSize, out var part) != 0 && part > 0 ? part : run.FontSize * 0.29f);
+                if (ligature is null)
+                {
+                    FPDFFont_GetGlyphWidth(run.Font, unicode, run.FontSize, out width);
+                }
+
                 var end = run.Along(x, y) + width * run.Stretch;
-                run.End = run.Text.Length == 1 ? end : Math.Max(run.End, end);
+                run.End = isFirst ? end : Math.Max(run.End, end);
                 run.TextEnd = unicode is 32 or 0xA0 ? run.TextEnd : run.End;
             }
 
@@ -206,7 +244,12 @@ internal static class PdfiumPageText
             }
 
             Split(baseline, rows);
-            JoinRaised(rows);
+            do
+            {
+                JoinRaised(rows);
+            }
+            while (JoinAcross(rows));
+
             all.AddRange(rows);
         }
 
@@ -271,8 +314,38 @@ internal static class PdfiumPageText
         {
             var r = right.First;
             var height = Math.Max(l.Height, r.Height);
-            return Math.Abs(l.Across - r.Across) < 0.5 * height && r.Start - l.TextEnd > -0.1 * height && r.Start - l.TextEnd < 0.3 * height;
+            var (gap, raised) = (r.Start - l.TextEnd, Math.Abs(l.Across - r.Across));
+            // Chữ A và E trong chữ "LaTeX" lùi hẳn vào chữ đứng trước.
+            var nested = right.Runs.Count == 1 && r.Text.Trim().Length == 1 && raised < 0.3 * height && r.Start > l.Start;
+            return raised < 0.5 * height && gap > (nested ? -0.45 : -0.1) * height && gap < 0.3 * height;
         });
+    }
+
+    /// <summary>Nhập chỉ số vào dòng xong thì chỗ hở quanh công thức hẹp lại: hai nửa cùng đường chân chữ mà không còn cách xa thì là một dòng.</summary>
+    private static bool JoinAcross(List<TextRow> rows)
+    {
+        for (var i = 0; i < rows.Count; i++)
+        {
+            for (var j = 0; j < rows.Count; j++)
+            {
+                if (i != j && Follows(rows[i], rows[j]))
+                {
+                    rows[Math.Min(i, j)] = new TextRow([.. rows[i].Runs.Concat(rows[j].Runs).OrderBy(r => r.Start)]);
+                    rows.RemoveAt(Math.Max(i, j));
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool Follows(TextRow left, TextRow right)
+        {
+            var (first, end) = (right.First, left.End);
+            var height = left.Runs.Max(r => r.Height);
+            return left.Runs.Count > 1 && first.Start - end <= Math.Max(height, first.Height) && first.Start - end >= -0.1 * first.Height
+                && left.Runs.Any(l => Math.Abs(l.Across - first.Across) < 0.05 * first.Height && Math.Abs(l.Height - first.Height) < 0.2 * first.Height);
+        }
     }
 
     public static List<PdfTextLine> Lines(IntPtr page, PdfPageSize size, List<TextRow> rows) => [.. rows.Select((row, i) => ToLine(page, size, row, i))];

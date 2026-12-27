@@ -45,7 +45,7 @@ internal sealed class ChangeObjects : PdfiumEdit
             var obj = FPDFPageObj_CreateTextObj(document, piece.Font is null ? source!.Font : fonts.Get(piece.Font), piece.FontSize);
             if (obj == IntPtr.Zero || FPDFText_SetText(obj, piece.Text) == 0)
             {
-                throw new InvalidOperationException("PDFium không tạo được chữ mới.");
+                throw new TextRejectedException();
             }
 
             var matrix = piece.Matrix;

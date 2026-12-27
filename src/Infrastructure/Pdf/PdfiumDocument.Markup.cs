@@ -75,13 +75,13 @@ internal sealed partial class PdfiumDocument
             string? detail = null;
             if (id >= 0 && rows[id].Text == text) // dòng trước dài ra có thể đã dính vào dòng này
             {
-                var editor = new PdfiumTextEditor(handle, context.PhysicalPage, page, size, _fonts, _lossySpacing.GetValueOrDefault(context.PhysicalPage, []), () => NearbyPages(index));
+                var editor = new PdfiumTextEditor(handle, context.PhysicalPage, page, size, _fonts, _losses.GetValueOrDefault(context.PhysicalPage, PageLoss.None), () => NearbyPages(index));
                 (status, detail) = editor.Edit(PdfiumPageText.Lines(page, size, rows)[id], wanted!.Text, wanted.Change, fit, out var edit);
                 if (edit is not null)
                 {
                     edit.Apply(handle);
                     edits.Add(edit);
-                    _lossySpacing.Remove(context.PhysicalPage);
+                    _losses.Remove(context.PhysicalPage);
                     touched.UnionWith(((ChangeObjects)edit).Touched);
                     result = result with { Changed = result.Changed + 1 };
                     continue;
@@ -187,7 +187,7 @@ internal sealed partial class PdfiumDocument
             {
                 change.Apply(handle);
                 edits.Add(change);
-                _lossySpacing.Remove(context.PhysicalPage);
+                _losses.Remove(context.PhysicalPage);
                 touched.UnionWith(change.Added);
                 spilled |= editor.Spill is not null;
                 last = (editor, change.Added);
@@ -217,7 +217,7 @@ internal sealed partial class PdfiumDocument
         result = result with { Items = [.. PdfiumItems.Read(page, size).Where(i => i.Kind == PdfItemKind.Text && i.Objects.Any(o => touched.Contains(FPDFPage_GetObject(page, o))))] };
         return true;
 
-        PdfiumTextEditor Editor() => new(handle, context.PhysicalPage, page, size, _fonts, _lossySpacing.GetValueOrDefault(context.PhysicalPage, []), () => NearbyPages(index)) { Loose = groups.Count > 1 };
+        PdfiumTextEditor Editor() => new(handle, context.PhysicalPage, page, size, _fonts, _losses.GetValueOrDefault(context.PhysicalPage, PageLoss.None), () => NearbyPages(index)) { Loose = groups.Count > 1 };
 
         static PdfTextPlace PlaceOf(IReadOnlyList<PdfTextLine> group) => new(group, group[0].X, group[0].Y, group[0].Style);
     }
@@ -256,7 +256,7 @@ internal sealed partial class PdfiumDocument
             var edits = new List<PdfiumEdit>();
             foreach (var (item, to) in places.Where(p => p.To != p.Item.Bounds))
             {
-                if (PdfiumItems.Transform(context with { LossySpacing = _lossySpacing.GetValueOrDefault(context.PhysicalPage, []) }, [item], item.Bounds, to) is not { } edit)
+                if (PdfiumItems.Transform(context with { Loss = _losses.GetValueOrDefault(context.PhysicalPage, PageLoss.None) }, [item], item.Bounds, to) is not { } edit)
                 {
                     UndoAll(edits);
                     return null;
@@ -264,7 +264,7 @@ internal sealed partial class PdfiumDocument
 
                 edit.Apply(handle);
                 edits.Add(edit);
-                _lossySpacing.Remove(context.PhysicalPage);
+                _losses.Remove(context.PhysicalPage);
             }
 
             done = true;
@@ -312,7 +312,7 @@ internal sealed partial class PdfiumDocument
                 return null;
             }
 
-            changed.ForEach(p => _lossySpacing.Remove(p));
+            changed.ForEach(p => _losses.Remove(p));
             result = result with { Changed = edits.Count };
             return edits.Count == 0 ? null : new EditGroup(edits);
         });
@@ -418,7 +418,7 @@ internal sealed partial class PdfiumDocument
             }
 
             done = true;
-            _lossySpacing.Remove(context.PhysicalPage);
+            _losses.Remove(context.PhysicalPage);
             return new EditGroup([links, shapes]);
         });
         return done;
