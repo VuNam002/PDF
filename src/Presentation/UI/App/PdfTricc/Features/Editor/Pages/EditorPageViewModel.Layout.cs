@@ -189,7 +189,7 @@ public sealed partial class EditorPageViewModel
     private async Task ExtractPagesAsync()
     {
         var pages = SelectedPages;
-        if (pages.Count == 0 || IsBusy || !await CommitTextAsync() || !await EnsureCanCopyAsync() || Document is not { } document)
+        if (pages.Count == 0 || IsBusy || !await licenseDialog.AllowAsync() || !await CommitTextAsync() || !await EnsureCanCopyAsync() || Document is not { } document)
         {
             return;
         }
@@ -223,7 +223,7 @@ public sealed partial class EditorPageViewModel
 
     private async Task ExportAsync(Func<IPdfDocument, Task> export, string errorMessage)
     {
-        if (!IsBusy && await CommitTextAsync() && await EnsureCanCopyAsync() && Document is { } document)
+        if (!IsBusy && await licenseDialog.AllowAsync() && await CommitTextAsync() && await EnsureCanCopyAsync() && Document is { } document)
         {
             await RunBusyAsync(() => export(document), errorMessage);
         }

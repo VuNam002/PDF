@@ -96,6 +96,9 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Vừa kích hoạt: mở khoá các file đang mở sẵn.</summary>
+    public void OnLicenseChanged() => _items.ForEach(t => t.Editor?.OnLicenseChanged());
+
     // ---- Mở file ----
 
     /// <summary>true là file cuối trong danh sách đang hiện. File đã mở sẵn thì chỉ chuyển tới tab của nó.</summary>
@@ -141,7 +144,7 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
 
     public async Task NewFileAsync()
     {
-        if (await LeaveAsync())
+        if (await services.GetRequiredService<LicenseDialog>().AllowAsync() && await LeaveAsync())
         {
             await services.GetRequiredService<EditorPageViewModel>().NewFileAsync();
         }

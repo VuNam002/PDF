@@ -102,7 +102,7 @@ public sealed class HomePage : BaseView
         {
             Spacing = 4,
             VerticalOptions = LayoutOptions.End,
-            Children = { SideRow(LucideIcons.Settings, "Cài đặt", _viewModel.OpenSettingsCommand), SideRow(LucideIcons.Info, "Giới thiệu", _viewModel.AboutCommand) },
+            Children = { LicenseRow(), SideRow(LucideIcons.Settings, "Cài đặt", _viewModel.OpenSettingsCommand), SideRow(LucideIcons.Info, "Giới thiệu", _viewModel.AboutCommand) },
         };
         var grid = new Grid { Padding = new Thickness(16, 28, 16, 20), RowDefinitions = [new(GridLength.Star), new(GridLength.Auto)] };
         grid.Add(top, 0, 0);
@@ -112,6 +112,26 @@ public sealed class HomePage : BaseView
         var left = new Grid { Children = { grid, line } };
         left.SetToken(BackgroundColorProperty, ShadToken.Card);
         return left;
+    }
+
+    private View LicenseRow()
+    {
+        var state = Muted(string.Empty, 12);
+        state.SetBinding(Label.TextProperty, nameof(HomePageViewModel.LicenseText));
+        var row = Surface(new HorizontalStackLayout
+        {
+            Spacing = 12,
+            Children =
+            {
+                new ShadIcon { Glyph = LucideIcons.KeyRound, Size = 17 },
+                new VerticalStackLayout { Children = { new Label { Text = "Kích hoạt", FontSize = 14 }, state } },
+            },
+        }, 8, null);
+        row.Padding = new Thickness(12, 9);
+        row.BindingContext = _viewModel;
+        row.SetBinding(IsVisibleProperty, nameof(HomePageViewModel.ShowsLicense));
+        OnTap(row, () => _viewModel.ActivateCommand.Execute(null));
+        return row;
     }
 
     private static View SideRow(string icon, string text, System.Windows.Input.ICommand command)

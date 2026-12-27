@@ -146,7 +146,7 @@ public sealed partial class EditorPageViewModel
             var result = await document.RewriteTextAsync([selection.Page], items, (_, l) => rewrite(l), ask ? PdfTextFit.Ask : PdfTextFit.Shrink);
             if (result.Problem == PdfTextStatus.Overflow)
             {
-                var choice = await AppNavigator.ChooseAsync("Dòng chữ quá dài", "Có dòng chữ vượt lề phải. Thu nhỏ chữ hay tự tách dòng?", "Thu nhỏ chữ", "Tách dòng");
+                var choice = await AppNavigator.ChooseAsync("Dòng chữ quá dài", "Có dòng chữ vượt lề phải. Thu nhỏ chữ hay tự tách dòng?", "Thu nhỏ chữ", "Tách dòng", kind: MessageKind.LongText);
                 if (choice is null)
                 {
                     return;

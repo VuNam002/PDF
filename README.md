@@ -173,6 +173,22 @@ Giao diện lấy cảm hứng từ Adobe Acrobat, không dùng biểu tượng 
 
 Nhật ký nằm ở `%LOCALAPPDATA%\PDF\Logs`. Gỡ phần mềm không xoá nhật ký và bản sao lưu.
 
+## Bản quyền
+
+Dùng thử 14 ngày, sau đó cần mã kích hoạt cấp riêng cho từng máy; hết hạn thì chỉ còn xem và in. Không cần mạng.
+
+- Mã gồm mã máy, ngày cấp, ngày hết hạn và chữ ký ECDSA P-256 (`Shared/Licensing/LicenseCode.cs`). App chỉ có khoá công khai.
+- Tạo mã bằng `tools/TaoMa`. Khoá bí mật nằm ở `%USERPROFILE%\N_PDF-ban-quyen\khoa-bi-mat.pem`: phải sao lưu, không đưa lên GitHub, không gửi cho ai. Mất khoá thì phải đổi `LicenseCode.PublicKey` và cấp lại mọi mã.
+- Quy tắc hạn dùng ở `Infrastructure/Licensing`. Thông tin lưu ở hai nơi (file `ban-quyen.dat` và registry), chỉnh lùi giờ máy không kéo dài được hạn.
+- Chức năng mới có sửa hoặc xuất file thì chặn bằng `CanEdit` (màn chỉnh sửa) hoặc `LicenseDialog.AllowAsync()`.
+
+### Làm rối code
+
+Bản Release tự được làm rối bằng Obfuscar (`src/Directory.Build.targets`): đổi tên những gì không công khai và mã hoá chuỗi. Bản Debug giữ nguyên. Tắt tạm: `dotnet build -c Release -p:LamRoi=false`.
+
+- Kiểu `private`/`internal` được ghi ra JSON hoặc tìm theo tên thì phải khai báo trong `LamRoiGiuKieu` ở `PdfTricc.csproj`, không thì bản Release chạy sai.
+- Lỗi trong nhật ký của bản Release hiện tên đã rối. Tra lại tên gốc ở `obj/Release/.../lam-roi/ten-goc.txt` của từng dự án; giữ file này cho mỗi bản đã phát hành, đừng gửi kèm app.
+
 ## Sửa cho dự án của bạn
 
 - Tên ứng dụng: `PdfTricc.Common/Const/AppConstants.cs` (`AppName`, `Author`, `AppInitials`); tên gói và phiên bản: `PdfTricc.csproj`.

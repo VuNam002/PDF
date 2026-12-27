@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Công cụ tạo mã kích hoạt, chỉ người bán dùng. Không gửi cho khách, không đóng gói cùng app. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>PdfTricc.TaoMa</RootNamespace>
+    <AssemblyName>TaoMa</AssemblyName>
+    <Product>Tạo mã N_PDF</Product>
+    <ApplicationIcon>..\..\src\Presentation\UI\App\PdfTricc\Resources\AppIcon\appicon.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Common\Shared\Shared.csproj" />
+  </ItemGroup>
+
+</Project>

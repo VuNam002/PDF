@@ -450,8 +450,8 @@ public sealed partial class EditorPageViewModel
                     }
 
                     var choice = place.Cover is null
-                        ? await AppNavigator.ChooseAsync("Trang hết chỗ", "Chữ dài thêm nên phần cuối trang không còn chỗ. Thu nhỏ chữ vừa gõ hay đưa phần cuối sang trang mới?", "Thu nhỏ chữ", "Sang trang mới", "Sửa tiếp")
-                        : await AppNavigator.ChooseAsync("Dòng chữ quá dài", "Dòng chữ vượt lề phải. Thu nhỏ chữ hay tự tách dòng?", "Thu nhỏ chữ", "Tách dòng", "Sửa tiếp");
+                        ? await AppNavigator.ChooseAsync("Trang hết chỗ", "Chữ dài thêm nên phần cuối trang không còn chỗ. Thu nhỏ chữ vừa gõ hay đưa phần cuối sang trang mới?", "Thu nhỏ chữ", "Sang trang mới", "Sửa tiếp", MessageKind.PageFull)
+                        : await AppNavigator.ChooseAsync("Dòng chữ quá dài", "Dòng chữ vượt lề phải. Thu nhỏ chữ hay tự tách dòng?", "Thu nhỏ chữ", "Tách dòng", "Sửa tiếp", MessageKind.LongText);
                     if (choice is null)
                     {
                         return false;

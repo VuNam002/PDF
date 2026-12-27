@@ -412,7 +412,7 @@ public sealed partial class EditorPageViewModel
             if (!Preferences.Default.Get(SignatureNoticeKey, false))
             {
                 if (!await AppNavigator.ConfirmAsync("Chữ ký, dấu chỉ là hình ảnh",
-                    "Chữ ký hoặc dấu sao chép ở đây chỉ là hình ảnh, không có giá trị như chữ ký số. Bạn chịu trách nhiệm về quyền sử dụng chữ ký, con dấu đó.", "Tôi đã hiểu"))
+                    "Chữ ký hoặc dấu sao chép ở đây chỉ là hình ảnh, không có giá trị như chữ ký số. Bạn chịu trách nhiệm về quyền sử dụng chữ ký, con dấu đó.", "Tôi đã hiểu", kind: MessageKind.Signature))
                 {
                     return;
                 }

@@ -7,7 +7,7 @@ using PdfTricc.Features.Home.Services;
 namespace PdfTricc.Features.Editor.Pages;
 
 public sealed partial class EditorPageViewModel(
-    IAppNavigator appNavigator, IPdfEngine engine, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, AppTabs tabs, SettingsDialog settings) : BaseViewModel(appNavigator)
+    IAppNavigator appNavigator, IPdfEngine engine, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, AppTabs tabs, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog) : BaseViewModel(appNavigator)
 {
     private static readonly double[] ZoomSteps = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
@@ -92,11 +92,12 @@ public sealed partial class EditorPageViewModel(
 
     public bool IsViewOnly => HasDocument && !CanEdit;
 
-    public string ViewOnlyText => Document is { CanEdit: false }
+    public string ViewOnlyText => !license.CanUse ? $"{licenseDialog.Summary}. Chỉ còn xem và in."
+        : Document is { CanEdit: false }
         ? "File này không cho chỉnh sửa. Nhập mật khẩu chủ sở hữu để sửa."
         : "File này đã được ký số, đang ở chế độ chỉ xem.";
 
-    public string ViewOnlyAction => Document is { CanEdit: false } ? "Nhập mật khẩu" : "Cho phép sửa";
+    public string ViewOnlyAction => !license.CanUse ? "Kích hoạt" : Document is { CanEdit: false } ? "Nhập mật khẩu" : "Cho phép sửa";
 
     [RelayCommand]
     private Task OpenAsync() => IsBusy ? Task.CompletedTask : tabs.PickAndOpenAsync();
@@ -108,7 +109,7 @@ public sealed partial class EditorPageViewModel(
     {
         var folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         var path = PdfExporter.FreePath(folder, "Tài liệu mới", ".pdf");
-        for (var i = 2; tabs.Find(path) is not null; i++) // file mới ở tab khác chưa có trên đĩa
+        for (var i = 2; tabs.Find(path) is not null; i++) 
         {
             path = PdfExporter.FreePath(folder, $"Tài liệu mới {i}", ".pdf");
         }
@@ -150,7 +151,7 @@ public sealed partial class EditorPageViewModel(
         Tool = EditorTool.Select;
         SelectedPages = [page];
         CurrentPage = page;
-        CanEdit = document is { CanEdit: true, IsSigned: false };
+        CanEdit = license.CanUse && document is { CanEdit: true, IsSigned: false };
         Document = document;
         ForgetDocumentItems();
         NotifyViewOnly();
@@ -160,19 +161,25 @@ public sealed partial class EditorPageViewModel(
             await old.DisposeAsync();
         }
 
-        if (document is { CanEdit: true, IsSigned: true })
+        if (license.CanUse && document is { CanEdit: true, IsSigned: true })
         {
             await ConfirmSignedAsync();
         }
     }
 
     private async Task ConfirmSignedAsync() => CanEdit = await AppNavigator.ConfirmAsync(
-        "File đã ký số", "File này đã được ký số. Nếu bạn sửa, chữ ký số sẽ mất hiệu lực. Vẫn sửa?", "Vẫn sửa", "Chỉ xem");
+        "Sửa file đã ký số?", "Nếu bạn sửa, chữ ký số sẽ mất hiệu lực.", "Vẫn sửa", "Chỉ xem", kind: MessageKind.Signature);
 
     /// <summary>Nút trên dải "chỉ xem": nhập mật khẩu chủ sở hữu, hoặc đồng ý sửa file đã ký.</summary>
     [RelayCommand]
     private Task UnlockAsync() => RunBusyAsync(async () =>
     {
+        if (!license.CanUse)
+        {
+            await licenseDialog.ShowAsync();
+            return;
+        }
+
         if (Document is not { } current)
         {
             return;
@@ -227,6 +234,20 @@ public sealed partial class EditorPageViewModel(
             error = "Mật khẩu chủ sở hữu không đúng. Hãy nhập lại.";
         }
     }
+
+    /// <summary>Vừa kích hoạt: mở khoá luôn file đang xem.</summary>
+    public void OnLicenseChanged()
+    {
+        if (license.CanUse && Document is { CanEdit: true, IsSigned: false })
+        {
+            CanEdit = true;
+        }
+
+        NotifyViewOnly();
+    }
+
+    // Hết hạn giữa chừng thì phần đã sửa vẫn lưu được, không để ai mất công việc đang làm.
+    private async Task<bool> CanSaveAsync() => HasUnsavedChanges || await licenseDialog.AllowAsync();
 
     private void NotifyViewOnly()
     {
@@ -345,7 +366,7 @@ public sealed partial class EditorPageViewModel(
     [RelayCommand]
     private async Task SaveAsync()
     {
-        if (await CommitTextAsync())
+        if (await CommitTextAsync() && await CanSaveAsync())
         {
             await RunBusyAsync(SaveCoreAsync, "Không lưu được");
         }
@@ -354,7 +375,7 @@ public sealed partial class EditorPageViewModel(
     [RelayCommand]
     private async Task SaveAsAsync()
     {
-        if (await CommitTextAsync())
+        if (await CommitTextAsync() && await CanSaveAsync())
         {
             await RunBusyAsync(SaveNewCoreAsync, "Không lưu được");
         }
@@ -376,7 +397,7 @@ public sealed partial class EditorPageViewModel(
                 return await SaveNewCoreAsync();
             }
 
-            switch (await AppNavigator.ChooseAsync("Thay thế file gốc?", "Thay thế file gốc? Bạn sẽ không lấy lại được bản cũ.", "Lưu thành file mới", "Thay thế"))
+            switch (await AppNavigator.ChooseAsync("Thay thế file gốc?", "Bạn sẽ không lấy lại được bản cũ.", "Lưu thành file mới", "Thay thế", kind: MessageKind.Replace))
             {
                 case null:
                     return false;
@@ -415,7 +436,7 @@ public sealed partial class EditorPageViewModel(
                 continue;
             }
 
-            if (IsOriginal(path) && File.Exists(path) && !await AppNavigator.ConfirmAsync("Ghi đè file gốc", "Thay thế file gốc? Bạn sẽ không lấy lại được bản cũ.", "Thay thế", "Chọn tên khác", destructive: true))
+            if (IsOriginal(path) && File.Exists(path) && !await AppNavigator.ConfirmAsync("Thay thế file gốc?", "Bạn sẽ không lấy lại được bản cũ.", "Thay thế", "Chọn tên khác", destructive: true, kind: MessageKind.Replace))
             {
                 continue;
             }
@@ -486,7 +507,7 @@ public sealed partial class EditorPageViewModel(
         await RunBusyAsync(async () =>
         {
             var answer = await AppNavigator.ChooseAsync("Khôi phục file đang sửa?",
-                $"Lần trước phần mềm bị tắt khi “{Path.GetFileName(entry.OriginalPath)}” chưa được lưu. Bản sửa lúc {entry.Time:HH:mm dd/MM/yyyy} vẫn còn.", "Khôi phục", "Bỏ bản này", "Để sau");
+                $"Lần trước phần mềm bị tắt khi “{Path.GetFileName(entry.OriginalPath)}” chưa được lưu. Bản sửa lúc {entry.Time:HH:mm dd/MM/yyyy} vẫn còn.", "Khôi phục", "Bỏ bản này", "Để sau", MessageKind.Restore);
             if (answer == false)
             {
                 RecoveryStore.Delete(entry);
@@ -556,7 +577,7 @@ public sealed partial class EditorPageViewModel(
 
     /// <summary>Có thay đổi chưa lưu thì hỏi Lưu / Không lưu / Huỷ. true là được phép bỏ file đang mở.</summary>
     private async Task<bool> ConfirmDiscardAsync() =>
-        !HasUnsavedChanges || await AppNavigator.AskSaveAsync("Có thay đổi chưa lưu", $"Lưu thay đổi trong “{FileName}” trước khi đóng?") switch
+        !HasUnsavedChanges || await AppNavigator.AskSaveAsync("Lưu thay đổi trước khi đóng?", FileName) switch
         {
             true => await SaveCoreAsync(),
             false => true,

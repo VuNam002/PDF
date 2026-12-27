@@ -25,7 +25,7 @@ internal sealed class TileGrid : Grid
         var columns = Math.Max(1, (int)((Width + ColumnSpacing) / (_tileWidth + ColumnSpacing)));
         if (Width <= 0 || (!force && columns == _columns))
         {
-            return; // chưa biết bề rộng: SizeChanged sẽ gọi lại
+            return; 
         }
 
         _columns = columns;
