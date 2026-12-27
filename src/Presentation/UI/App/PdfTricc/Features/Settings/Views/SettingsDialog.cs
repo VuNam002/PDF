@@ -4,7 +4,7 @@ using PdfTricc.UI.Themes;
 namespace PdfTricc.Features.Settings.Views;
 
 /// <summary>Màn con Cài đặt: đổi giao diện sáng/tối, xem phiên bản và mở thư mục nhật ký.</summary>
-public sealed class SettingsDialog(IAppInfoService appInfo)
+public sealed class SettingsDialog(IAppInfoService appInfo, LicenseDialog license)
 {
     // Mỗi chế độ một icon và một màu riêng: mặt trời cam, mặt trăng chàm, màn hình xanh lơ.
     private static readonly (AppTheme Theme, string Icon, Color Color, string Tip)[] Themes =
@@ -18,6 +18,13 @@ public sealed class SettingsDialog(IAppInfoService appInfo)
     {
         var logs = IconButton(LucideIcons.FolderOpen, ShadcnColors.AccentAmber, "Mở thư mục nhật ký");
         logs.Clicked += (_, _) => appInfo.OpenLogFolder();
+        OverlayHandle? handle = null;
+        var activate = new ShadButton { Text = license.Summary, Size = ButtonSize.Sm, Variant = ButtonVariant.Outline };
+        activate.Clicked += (_, _) =>
+        {
+            handle?.Close();
+            license.ShowAsync().FireAndForget();
+        };
         var body = new Card
         {
             Padding = 0,
@@ -26,6 +33,8 @@ public sealed class SettingsDialog(IAppInfoService appInfo)
                 Children =
                 {
                     new SettingRow { Title = "Giao diện", Trailing = ThemeButtons() },
+                    new Separator(),
+                    new SettingRow { Title = "Bản quyền", Trailing = activate },
                     new Separator(),
                     new SettingRow { Title = "Tác giả", Trailing = new Label { Text = AppConstants.Author, FontFamily = ShadTheme.FontSemibold, FontSize = 14 } },
                     new Separator(),
@@ -36,7 +45,6 @@ public sealed class SettingsDialog(IAppInfoService appInfo)
             },
         };
 
-        OverlayHandle? handle = null;
         var close = new ShadButton { Text = "Đóng" };
         close.Clicked += (_, _) => handle?.Close();
         handle = ShadDialog.Show(body, "Cài đặt", null, close, width: 480);

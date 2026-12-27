@@ -14,22 +14,20 @@
             <DropGestureRecognizer AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" />
         </Grid.GestureRecognizers>
 
-        <!-- Dải công cụ kiểu Word: hàng thẻ, dưới là các nhóm lệnh -->
         <Grid Grid.Row="0" RowDefinitions="Auto,Auto,1" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
             <Grid ColumnDefinitions="Auto,*">
-            <HorizontalStackLayout Spacing="8" Padding="8,4,8,0" HorizontalOptions="Start">
-                <HorizontalStackLayout Spacing="0" VerticalOptions="Center">
-                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.FolderOpen}" Command="{Binding OpenCommand}" IsEnabled="{Binding IsNotBusy}" ToolTipProperties.Text="Mở file PDF (Ctrl+O)" HeightRequest="28" />
-                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Save}" Command="{Binding SaveCommand}" IsEnabled="{Binding HasUnsavedChanges}" ToolTipProperties.Text="Lưu (Ctrl+S)" HeightRequest="28" />
-                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Printer}" Command="{Binding PrintCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="In (Ctrl+P)" HeightRequest="28" />
-                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Undo2}" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTipProperties.Text="Hoàn tác (Ctrl+Z)" HeightRequest="28" />
-                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Redo2}" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTipProperties.Text="Làm lại (Ctrl+Y)" HeightRequest="28" />
+                <HorizontalStackLayout Spacing="8" Padding="8,4,8,0" HorizontalOptions="Start">
+                    <HorizontalStackLayout Spacing="0" VerticalOptions="Center">
+                        <controls:RibbonButton Icon="{x:Static themes:LucideIcons.FolderOpen}" Command="{Binding OpenCommand}" IsEnabled="{Binding IsNotBusy}" ToolTipProperties.Text="Mở file PDF (Ctrl+O)" HeightRequest="28" />
+                        <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Save}" Command="{Binding SaveCommand}" IsEnabled="{Binding HasUnsavedChanges}" ToolTipProperties.Text="Lưu (Ctrl+S)" HeightRequest="28" />
+                        <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Printer}" Command="{Binding PrintCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="In (Ctrl+P)" HeightRequest="28" />
+                        <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Undo2}" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTipProperties.Text="Hoàn tác (Ctrl+Z)" HeightRequest="28" />
+                        <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Redo2}" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTipProperties.Text="Làm lại (Ctrl+Y)" HeightRequest="28" />
+                    </HorizontalStackLayout>
+                    <BoxView WidthRequest="1" HeightRequest="16" VerticalOptions="Center" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
+                    <controls:RibbonTabs x:Name="Tabs" />
                 </HorizontalStackLayout>
-                <BoxView WidthRequest="1" HeightRequest="16" VerticalOptions="Center" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
-                <controls:RibbonTabs x:Name="Tabs" />
-            </HorizontalStackLayout>
-            <!-- Tên và thư mục của file như Excel. Hẹp thì thư mục bị cắt trước. -->
-            <Label Grid.Column="1" Margin="16,4,16,0" HorizontalOptions="Center" VerticalOptions="Center" LineBreakMode="TailTruncation" MaxLines="1" InputTransparent="True" IsVisible="{Binding HasDocument}">
+                <Label Grid.Column="1" Margin="16,4,16,0" HorizontalOptions="Center" VerticalOptions="Center" LineBreakMode="TailTruncation" MaxLines="1" InputTransparent="True" IsVisible="{Binding HasDocument}">
                 <Label.FormattedText>
                     <FormattedString>
                         <Span Text="{Binding FileName}" FontSize="13" FontFamily="{x:Static themes:ShadTheme.FontSemibold}" TextColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Foreground}, Dark={x:Static themes:ShadcnColors.DarkForeground}}" />
@@ -291,7 +289,6 @@
             <BoxView Grid.Row="2" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
         </Grid>
 
-        <!-- Dải báo chỉ xem: file cấm sửa hoặc đã ký số -->
         <Border Grid.Row="1" Margin="12,8" Padding="12,6" StrokeThickness="1" StrokeShape="RoundRectangle 6" IsVisible="{Binding IsViewOnly}"
                 Stroke="{x:Static themes:ShadcnColors.AccentAmber}"
                 BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
@@ -303,9 +300,7 @@
             </Grid>
         </Border>
 
-        <!-- Các khung bên trái và trang đang xem -->
         <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*" IsVisible="{Binding HasDocument}">
-            <!-- Nền của vùng xem, lộ ra trong lúc trang trượt sang bên -->
             <BoxView Grid.Column="1" Grid.ColumnSpan="2" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Secondary}, Dark={x:Static themes:ShadcnColors.DarkMuted}}" />
             <controls:RibbonRail Grid.Column="0" ZIndex="2" WidthRequest="48" Padding="0,8" Spacing="4" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
                 <controls:RibbonButton x:Name="PagesSide" Icon="{x:Static themes:LucideIcons.Files}" IconSize="19" WidthRequest="38" HeightRequest="38" Padding="0" HorizontalOptions="Center" Command="{Binding ShowSideCommand}" CommandParameter="{x:Static vm:SidePanel.Pages}" ToolTipProperties.Text="Các trang" />
@@ -321,7 +316,6 @@
                                 IsTwoPages="{Binding IsTwoPages}" IsContinuous="{Binding IsContinuous}" AutoScroll="{Binding AutoScroll}"
                                 BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Secondary}, Dark={x:Static themes:ShadcnColors.DarkMuted}}" />
 
-            <!-- Thanh công cụ nhanh nổi bên trái trang -->
             <Border Grid.Column="2" x:Name="QuickBar" IsVisible="{Binding CanEdit}" HorizontalOptions="Start" VerticalOptions="Start" Margin="14,8,0,0" Padding="4" StrokeThickness="1" StrokeShape="RoundRectangle 24"
                     Stroke="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}"
                     BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
@@ -329,8 +323,7 @@
                     <Shadow Brush="Black" Opacity="0.18" Radius="14" Offset="0,3" />
                 </Border.Shadow>
                 <VerticalStackLayout Spacing="2">
-                <!-- Thu gọn thì chỉ còn nút này, mang hình công cụ đang dùng -->
-                <controls:RibbonButton x:Name="QuickToggle" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Clicked="OnToggleQuickBar" />
+                    <controls:RibbonButton x:Name="QuickToggle" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Clicked="OnToggleQuickBar" />
                 <controls:RibbonRail x:Name="QuickRail" Spacing="2">
                     <controls:RibbonButton x:Name="QuickSelect" Icon="{x:Static themes:LucideIcons.MousePointer2}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Select}" ToolTipProperties.Text="Chọn chữ và hình" />
                     <controls:RibbonButton x:Name="QuickNote" Icon="{x:Static themes:LucideIcons.MessageSquarePlus}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Note}" ToolTipProperties.Text="Ghi chú" />
@@ -343,7 +336,6 @@
                 </VerticalStackLayout>
             </Border>
 
-            <!-- Lời nhắc của công cụ đang dùng -->
             <Border Grid.Column="2" x:Name="HintBar" InputTransparent="True" VerticalOptions="Start" HorizontalOptions="Center" Margin="8" Padding="16,7" StrokeThickness="1" StrokeShape="RoundRectangle 16"
                     Stroke="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}"
                     BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
@@ -352,7 +344,6 @@
             <views:FindBar x:Name="Finder" Grid.Column="2" HorizontalOptions="End" VerticalOptions="Start" Margin="0,8,20,0" IsVisible="{Binding IsFinding}" />
         </Grid>
 
-        <!-- Màn xếp trang (ghép, tách), màn chuyển sang Word phủ lên, tạo khi mở lần đầu -->
         <Grid x:Name="OrganizeHost" Grid.Row="2" IsVisible="False" />
 
         <VerticalStackLayout Grid.Row="2" Spacing="12" HorizontalOptions="Center" VerticalOptions="Center" IsVisible="{Binding HasNoDocument}">
@@ -361,7 +352,6 @@
             <Label Text="hoặc kéo file vào đây" Style="{StaticResource Muted}" FontSize="13" HorizontalOptions="Center" />
         </VerticalStackLayout>
 
-        <!-- Thanh dưới: chuyển trang, tên file, kiểu xem, thu phóng -->
         <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Padding="8,2" IsVisible="{Binding HasDocument}" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
             <HorizontalStackLayout Spacing="2" VerticalOptions="Center">
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ChevronFirst}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding TurnPageCommand}" CommandParameter="first" ToolTipProperties.Text="Trang đầu (Ctrl+Home)" />

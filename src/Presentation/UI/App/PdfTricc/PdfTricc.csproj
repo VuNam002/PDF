@@ -55,4 +55,9 @@
     <ProjectReference Include="..\PdfTricc.Utils\PdfTricc.Utils.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Bản sao lưu ghi ra JSON theo tên tham số của kiểu này, không được đổi tên. -->
+    <LamRoiGiuKieu Include="PdfTricc.Features.Editor.Services.RecoveryStore/Details" />
+  </ItemGroup>
+
 </Project>

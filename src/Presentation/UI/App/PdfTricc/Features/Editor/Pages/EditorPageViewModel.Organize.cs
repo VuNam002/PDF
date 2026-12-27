@@ -56,7 +56,7 @@ public sealed partial class EditorPageViewModel
             return;
         }
 
-        if (Document is null || IsBusy || !await CommitTextAsync() || (mode == OrganizeMode.Word && !await EnsureCanCopyAsync()))
+        if (Document is null || IsBusy || !await licenseDialog.AllowAsync() || !await CommitTextAsync() || (mode == OrganizeMode.Word && !await EnsureCanCopyAsync()))
         {
             return;
         }

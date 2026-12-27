@@ -28,7 +28,7 @@ public sealed record RecentRow(RecentFile File, long? Size)
 
 /// <summary>Trang chủ: các công cụ làm một lần rồi xong (chuyển đổi), file gần đây, và lối vào màn chỉnh sửa.</summary>
 public sealed partial class HomePageViewModel(
-    IAppNavigator appNavigator, AppTabs tabs, PdfOpener opener, PdfExporter exporter, RecentFiles recent, IAppInfoService appInfo, SettingsDialog settings)
+    IAppNavigator appNavigator, AppTabs tabs, PdfOpener opener, PdfExporter exporter, RecentFiles recent, IAppInfoService appInfo, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog)
     : BaseViewModel(appNavigator)
 {
     private IReadOnlyList<RecentRow> _all = [];
@@ -48,9 +48,28 @@ public sealed partial class HomePageViewModel(
 
     partial void OnSearchChanged(string value) => Filter();
 
+    // ---- Bản quyền ----
+
+    public string LicenseText => licenseDialog.Summary;
+
+    /// <summary>Còn dài hạn thì không nhắc.</summary>
+    public bool ShowsLicense => license.State is { Kind: not LicenseKind.Licensed } or { Until: not null, DaysLeft: <= 15 };
+
+    [RelayCommand]
+    private Task ActivateAsync() => licenseDialog.ShowAsync();
+
+    private void OnLicenseChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(LicenseText));
+        OnPropertyChanged(nameof(ShowsLicense));
+    }
+
     public override async Task OnAppearingAsync()
     {
         await base.OnAppearingAsync();
+        license.Changed -= OnLicenseChanged;
+        license.Changed += OnLicenseChanged;
+        OnLicenseChanged(this, EventArgs.Empty);
         recent.Changed -= OnRecentChanged;
         recent.Changed += OnRecentChanged;
         await LoadRecentAsync();
@@ -121,7 +140,7 @@ public sealed partial class HomePageViewModel(
     private void OpenSettings() => settings.Show();
 
     [RelayCommand]
-    private Task AboutAsync() => AppNavigator.ShowAlertAsync(AppConstants.AppName, $"Tác giả: {AppConstants.Author}\nPhần mềm chỉnh sửa PDF, phiên bản {appInfo.Version}", "Đóng");
+    private Task AboutAsync() => AppNavigator.ShowAlertAsync(AppConstants.AppName, $"Tác giả: {AppConstants.Author}\nPhần mềm chỉnh sửa PDF, phiên bản {appInfo.Version}", "Đóng", MessageKind.About);
 
     // ---- Lấy nội dung ra khỏi PDF ----
 
@@ -149,6 +168,11 @@ public sealed partial class HomePageViewModel(
 
     private async Task WorkAsync(Func<Task> work, string errorMessage)
     {
+        if (!await licenseDialog.AllowAsync())
+        {
+            return;
+        }
+
         await RunBusyAsync(async () =>
         {
             try
@@ -232,7 +256,7 @@ public sealed partial class HomePageViewModel(
 
     private async Task EditWithAsync(Action<EditorPageViewModel> start)
     {
-        if (!IsBusy && await PdfOpener.PickAsync() is { } path && await tabs.OpenFilesAsync([path]) && tabs.Active?.Editor is { } editor)
+        if (!IsBusy && await licenseDialog.AllowAsync() && await PdfOpener.PickAsync() is { } path && await tabs.OpenFilesAsync([path]) && tabs.Active?.Editor is { } editor)
         {
             start(editor);
         }

@@ -1,5 +1,7 @@
+using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Home.Services;
+using PdfTricc.Infrastructure.Licensing;
 using PdfTricc.UI.Controls;
 
 namespace PdfTricc;
@@ -22,6 +24,9 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<PdfOpener>();
         builder.Services.AddSingleton<PdfExporter>();
         builder.Services.AddSingleton<IAppInfoService, AppInfoService>();
+        builder.Services.AddSingleton<ILicenseService>(sp => new LicenseService(
+            sp.GetRequiredService<IDateTime>(), Path.Combine(FileSystem.AppDataDirectory, "ban-quyen.dat"), @"Software\Vu Ha Nam\PDF\License"));
+        builder.Services.AddSingleton<LicenseDialog>();
         builder.Services.AddSingleton<SettingsDialog>();
 
         return builder;

@@ -529,7 +529,7 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
 
         var spans = bands[first].Select(c => Around(c)).Select(b => (From: b.X, To: b.Right)).ToList();
         var rows = new List<List<List<Item>>> { bands[first] };
-        var waiting = 0; // số hàng một cột ở cuối, chỉ giữ nếu sau đó còn hàng nhiều cột
+        var waiting = 0; 
         for (var i = first + 1; i < bands.Count; i++)
         {
             var (above, here) = (Around(rows[^1].SelectMany(c => c)), Around(bands[i].SelectMany(c => c)));
@@ -545,7 +545,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
             waiting = bands[i].Count < 2 ? waiting + 1 : 0;
         }
 
-        // Hàng một cột sát ngay dưới trong cùng cột vẫn thuộc bảng nếu nó không bắt đầu từ lề trái (chữ dưới của cột phải).
         if (waiting > 0 && Around(rows[^waiting][0]).X < spans[0].To && !RunsOn(rows, waiting))
         {
             rows.RemoveRange(rows.Count - waiting, waiting);
@@ -590,7 +589,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
                 continue;
             }
 
-            // Cột không khung thì không biết mép, chỉ biết các dòng có thẳng tâm hoặc thẳng mép phải với nhau không.
             var middle = own.Average(b => b.X + b.Width / 2);
             var half = Math.Min(middle - x[c], x[c + 1] - middle);
             var center = Spread(own.Select(b => b.X + b.Width / 2)) < 5;
@@ -619,16 +617,12 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
     }
 
     private static double Spread(IEnumerable<double> values) => values.Max() - values.Min();
-
-    /// <summary>Phần đuôi chỉ còn cột trái là do cột trái dài hơn, khi nó liền mạch với chữ phía trên.</summary>
     private bool RunsOn(List<List<List<Item>>> rows, int waiting)
     {
         var (above, below) = (rows[^(waiting + 1)][0].FindLast(i => i.Text is not null)?.Text, rows[^waiting][0].Find(i => i.Text is not null)?.Text);
         return above is not null && below is not null && below.Base - above.Base < 1.3 * spacing * PdfParagraphFormat.Single * above.Size
             && rows[^waiting..].All(r => Around(r[0]).Right < right - 0.2 * (right - left));
     }
-
-    /// <summary>Hai, ba cột rộng ngang nhau, chữ kín cột: trang chia cột như báo chứ không phải bảng.</summary>
     private WordColumns? AsColumns(List<List<List<Item>>> rows, List<(double From, double To)> spans)
     {
         if (spans.Count is < 2 or > 3 || spans.Max(s => s.To - s.From) > 1.25 * spans.Min(s => s.To - s.From))
@@ -651,7 +645,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
             [.. parts.Zip(spans, (p, s) => new WordColumn(s.From, s.To, Region(p, [], s.From, s.To, inCell: false)))]);
     }
 
-    /// <summary>Mở rộng các cột cho vừa hàng mới; null nếu hàng này chia cột khác hẳn.</summary>
     private static List<(double From, double To)>? Grow(List<(double From, double To)> spans, List<List<Item>> band)
     {
         var result = spans.ToList();
@@ -677,7 +670,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
         return sorted.Zip(sorted.Skip(1), (a, b) => b.From - a.To).Any(gap => gap < 5) ? null : result;
     }
 
-    /// <summary>Đoạn văn trong một cột chạy qua nhiều hàng thì các hàng đó là một (trang chia cột như báo).</summary>
     private void MergeRows(List<List<List<Item>>> table, List<double> x)
     {
         for (var c = 0; c < x.Count - 1; c++)
@@ -704,7 +696,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
         }
     }
 
-    /// <summary>Vài cụm chữ trên cùng một dòng, cách nhau bằng khoảng trống: một đoạn có điểm dừng tab.</summary>
     private WordParagraph Tabbed(List<List<Item>> cells)
     {
         var lines = cells.Select(c => c[0].Text!).ToList();
@@ -757,14 +748,13 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
                 continue;
             }
 
-            // Dòng trên còn thừa chỗ cho từ kế tiếp thì người viết đã tự xuống dòng: hai đoạn khác nhau.
             bool Fits(List<Line> own, int at)
             {
                 var (last, next) = (own[at - 1], own[at]);
                 var start = next.Source.Text.TrimStart().Split(' ')[0];
                 if (start.Length > 3 && !start.Any(char.IsLetterOrDigit))
                 {
-                    return true; // dãy gạch, hoa văn ngăn cách
+                    return true; 
                 }
 
                 var word = start.Length + 1;
@@ -802,7 +792,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
 
         return [.. blocks.OrderBy(b => b is WordParagraph p ? p.Baseline - 0.75 * p.Style.Size : b.Bounds.Y)];
 
-        // Từ đầu của dòng dưới không còn chỗ ở dòng trên nên mới phải xuống dòng: vẫn là một đoạn.
         bool Wraps(List<Line> own, Line next)
         {
             var last = own[^1];
@@ -827,8 +816,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
     }
 
     private static bool HasLeader(Line line) => LeaderLine().IsMatch(line.Source.Text.TrimEnd());
-
-    /// <summary>Dòng mục lục: "Chương 1 ......... 3" thành chữ, tab có dãy chấm, số trang.</summary>
     private WordParagraph Leader(Line line)
     {
         var text = string.Concat(line.Runs.Select(r => r.Text)).TrimEnd();
@@ -911,7 +898,7 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
 
         if (lines.Count == 1 && marker is null && !inCell && first.Source.X - from > 60 && align is PdfAlign.Left or PdfAlign.Justify)
         {
-            (from, align) = (first.Source.X, PdfAlign.Left); // dòng đẩy sang phải như ngày tháng, chữ ký: cả đoạn lùi vào chứ không phải thụt đầu dòng
+            (from, align) = (first.Source.X, PdfAlign.Left); 
         }
 
         var aside = align is PdfAlign.Center or PdfAlign.Right;
@@ -927,7 +914,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
         };
     }
 
-    /// <summary>Tách dấu đầu dòng ra khỏi chữ, để Word tự đánh số.</summary>
     private static WordMarker? MarkerOf(Line line, ref List<IReadOnlyList<WordRun>> runs)
     {
         string text;
@@ -976,11 +962,10 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
         return int.TryParse(value, out var number)
             ? new WordMarker(text, "decimal", number, source.Source.X, source.Runs[0].Style) { Pattern = pattern }
             : value[0] is 'đ' or 'Đ'
-                ? new WordMarker(text, "bullet", 0, source.Source.X, source.Runs[0].Style) // Word không đếm "đ" sau "d"
+                ? new WordMarker(text, "bullet", 0, source.Source.X, source.Runs[0].Style) 
                 : new WordMarker(text, char.IsLower(value[0]) ? "lowerLetter" : "upperLetter", char.ToLowerInvariant(value[0]) - 'a' + 1, source.Source.X, source.Runs[0].Style) { Pattern = pattern };
     }
 
-    /// <summary>Tính khoảng trống phía trên mỗi khối.</summary>
     private static List<WordBlock> Space(List<WordBlock> blocks, bool inCell)
     {
         for (var i = 0; i < blocks.Count; i++)
@@ -991,7 +976,6 @@ internal sealed partial class PageReader(PdfPageLayout layout, int page, double 
                 continue;
             }
 
-            // Giãn dòng của Word thêm khoảng trống ở dưới chữ, không phải ở trên.
             const double rise = 0.91;
             var bottom = blocks[i - 1] is WordParagraph above ? above.LastBaseline + (above.Spacing * PdfParagraphFormat.Single - rise) * above.Style.Size : blocks[i - 1].Bounds.Bottom;
             var top = block is WordParagraph p ? p.Baseline - rise * p.Style.Size : block.Bounds.Y;

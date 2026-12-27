@@ -15,7 +15,7 @@ public sealed partial class EditorPageViewModel
 
     public Task SaveWordAsync(WordDraft draft) => RunBusyAsync(async () =>
     {
-        if (Document is not { } document
+        if (!await licenseDialog.AllowAsync() || Document is not { } document
             || await SavePdfDialog.ShowAsync(Path.GetDirectoryName(document.Path)!, $"{Path.GetFileNameWithoutExtension(FileName)}.docx", "Tài liệu Word (*.docx)\0*.docx\0", "docx") is not { } path)
         {
             return;

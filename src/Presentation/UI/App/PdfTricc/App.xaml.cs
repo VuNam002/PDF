@@ -1,3 +1,4 @@
+using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Editor.Views;
@@ -14,6 +15,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         InitializeComponent();
         _services = services;
         ThemeSetting.Apply();
+        services.GetRequiredService<ILicenseService>().Changed += (_, _) => services.GetRequiredService<AppTabs>().OnLicenseChanged();
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
@@ -201,6 +203,11 @@ public partial class App : Microsoft.Maui.Controls.Application
         var none = global::Windows.System.VirtualKeyModifiers.None;
         Add(global::Windows.System.VirtualKey.Escape, none, () =>
         {
+            if (ShadDialog.CancelQuestion())
+            {
+                return true;
+            }
+
             if (FormDialog.IsOpen)
             {
                 FormDialog.Cancel();

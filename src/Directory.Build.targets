@@ -1,0 +1,61 @@
+<Project>
+
+  <!--
+    Làm rối code của bản Release: đổi tên mọi thứ không công khai và mã hoá chuỗi. Bản Debug giữ nguyên để tìm lỗi.
+    Tắt khi cần so sánh: dotnet build -c Release -p:LamRoi=false
+
+    Tên công khai giữ lại vì các dự án gọi nhau và XAML ({Binding}) tìm theo tên; tên thuộc tính giữ lại vì JSON ghi theo tên.
+    File đã rối nằm riêng ở obj\...\lam-roi rồi mới chép ra ngoài, nên build lại nhiều lần không bị rối chồng lên nhau.
+  -->
+  <PropertyGroup>
+    <LamRoi Condition="'$(LamRoi)' == '' and '$(Configuration)' == 'Release'">true</LamRoi>
+  </PropertyGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)..\Directory.Build.targets" Condition="Exists('$(MSBuildThisFileDirectory)..\Directory.Build.targets')" />
+
+  <ItemGroup>
+    <PackageReference Include="Obfuscar" PrivateAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <Target Name="ChuanBiLamRoi" Condition="'$(LamRoi)' == 'true'" BeforeTargets="CopyFilesToOutputDirectory;ComputeResolvedFilesToPublishList">
+    <PropertyGroup>
+      <LamRoiDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)lam-roi\</LamRoiDir>
+      <LamRoiGoc>@(IntermediateAssembly->'%(FullPath)')</LamRoiGoc>
+      <LamRoiXong>$(LamRoiDir)ra\$(TargetFileName)</LamRoiXong>
+      <LamRoiCauHinh>$(LamRoiDir)obfuscar.xml</LamRoiCauHinh>
+    </PropertyGroup>
+    <ItemGroup>
+      <LamRoiThuMuc Include="@(ReferencePath->'%(RootDir)%(Directory)')" />
+      <LamRoiThuMucRieng Include="@(LamRoiThuMuc->Distinct())" />
+      <LamRoiDong Include="&lt;Obfuscator&gt;" />
+      <LamRoiDong Include="&lt;Var name=&quot;InPath&quot; value=&quot;$([System.IO.Path]::GetDirectoryName($(LamRoiGoc)))&quot; /&gt;" />
+      <LamRoiDong Include="&lt;Var name=&quot;OutPath&quot; value=&quot;$(LamRoiDir)ra&quot; /&gt;" />
+      <LamRoiDong Include="&lt;Var name=&quot;LogFile&quot; value=&quot;$(LamRoiDir)ten-goc.txt&quot; /&gt;" />
+      <LamRoiDong Include="&lt;Var name=&quot;KeepPublicApi&quot; value=&quot;true&quot; /&gt;" />
+      <LamRoiDong Include="&lt;Var name=&quot;HidePrivateApi&quot; value=&quot;true&quot; /&gt;" />
+      <LamRoiDong Include="&lt;Var name=&quot;RenameProperties&quot; value=&quot;false&quot; /&gt;" />
+      <LamRoiDong Include="&lt;Var name=&quot;HideStrings&quot; value=&quot;true&quot; /&gt;" />
+      <LamRoiDong Include="@(LamRoiThuMucRieng->'&lt;AssemblySearchPath path=&quot;%(Identity)&quot; /&gt;')" />
+      <LamRoiDong Include="&lt;Module file=&quot;$(LamRoiGoc)&quot;&gt;" />
+      <LamRoiDong Include="@(LamRoiGiuKieu->'&lt;SkipType name=&quot;%(Identity)&quot; skipMethods=&quot;true&quot; skipFields=&quot;true&quot; skipProperties=&quot;true&quot; /&gt;')" />
+      <LamRoiDong Include="&lt;/Module&gt;" />
+      <LamRoiDong Include="&lt;/Obfuscator&gt;" />
+    </ItemGroup>
+    <MakeDir Directories="$(LamRoiDir)ra" />
+    <WriteLinesToFile File="$(LamRoiCauHinh)" Lines="@(LamRoiDong)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="utf-8" />
+  </Target>
+
+  <Target Name="ChayLamRoi" Condition="'$(LamRoi)' == 'true'" AfterTargets="ChuanBiLamRoi" Inputs="$(LamRoiGoc);$(LamRoiCauHinh)" Outputs="$(LamRoiXong)">
+    <Exec Command="&quot;$(PkgObfuscar)\tools\Obfuscar.Console.exe&quot; &quot;$(LamRoiCauHinh)&quot;" StandardOutputImportance="low" />
+    <Touch Files="$(LamRoiXong)" />
+  </Target>
+
+  <!-- Từ đây về sau, build và publish đều chép file đã rối thay cho file gốc. -->
+  <Target Name="DungBanLamRoi" Condition="'$(LamRoi)' == 'true'" AfterTargets="ChayLamRoi">
+    <ItemGroup>
+      <IntermediateAssembly Remove="@(IntermediateAssembly)" />
+      <IntermediateAssembly Include="$(LamRoiXong)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

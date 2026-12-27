@@ -6,20 +6,14 @@ public enum FormAnswer
 {
     Cancel,
     Accept,
-
-    /// <summary>Nút phụ, ví dụ "Bỏ số trang".</summary>
     Remove,
 }
 
-/// <summary>Hộp thoại gồm các ô nhập xếp dọc, dùng chung cho các chức năng cần hỏi vài thông tin.</summary>
 internal static class FormDialog
 {
-    /// <summary>Đang hiện: phím tắt của màn chỉnh sửa phải để yên cho ô nhập.</summary>
     public static bool IsOpen => _open is not null;
 
     private static OverlayHandle? _open;
-
-    /// <summary>Phím Esc.</summary>
     public static void Cancel() => _open?.Close();
 
     public static async Task<FormAnswer> ShowAsync(string title, string? description, string accept, string? remove, params (string Label, View Input)[] fields)
@@ -48,7 +42,7 @@ internal static class FormDialog
             first.Loaded += (_, _) =>
             {
                 first.Focus();
-                if (first is Entry { Text.Length: > 0 } filled) // gõ là thay luôn giá trị có sẵn
+                if (first is Entry { Text.Length: > 0 } filled) 
                 {
                     filled.CursorPosition = 0;
                     filled.SelectionLength = filled.Text.Length;
@@ -62,7 +56,7 @@ internal static class FormDialog
             footer.Children.Add(Button(remove, ButtonVariant.Outline, FormAnswer.Remove));
         }
 
-        if (accept != "Đóng") // hộp chỉ để xem thì một nút là đủ
+        if (accept != "Đóng")
         {
             footer.Children.Add(Button("Huỷ", ButtonVariant.Outline, FormAnswer.Cancel));
         }
