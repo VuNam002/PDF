@@ -10,6 +10,7 @@ public partial class App : MauiWinUIApplication
         // Không có mã riêng thì taskbar nhận app theo đường dẫn file .exe và có lúc giữ mãi biểu tượng trống. Phải gọi trước khi có cửa sổ.
         _ = SetCurrentProcessExplicitAppUserModelID(AppConstants.TaskbarId);
         InitializeComponent();
+        UiErrors.Install();
         UnhandledException += OnUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             Serilog.Log.Fatal(e.ExceptionObject as Exception, "AppDomain unhandled exception");
@@ -24,7 +25,10 @@ public partial class App : MauiWinUIApplication
 
     private static void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        Serilog.Log.Fatal(e.Exception, "UI unhandled exception: {Message}", e.Message);
-        Serilog.Log.CloseAndFlush();
+        e.Handled = UiErrors.Handle(e.Exception, e.Message);
+        if (!e.Handled)
+        {
+            Serilog.Log.CloseAndFlush();
+        }
     }
 }

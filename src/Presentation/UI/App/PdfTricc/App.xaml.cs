@@ -29,6 +29,11 @@ public partial class App : Microsoft.Maui.Controls.Application
             MinimumWidth = 760,
             MinimumHeight = 600
         };
+        var info = _services.GetRequiredService<IAppInfoService>();
+        var toast = _services.GetRequiredService<IToastService>();
+        MemoryGuard.Start(toast);
+        SessionLog.Start(info.LogFolder, info.Version, _services.GetRequiredService<AppTabs>().Describe, toast, info.OpenLogFolder);
+        window.Destroying += (_, _) => SessionLog.End();
 #if WINDOWS
         window.HandlerChanged += (_, _) =>
         {

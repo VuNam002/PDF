@@ -141,7 +141,7 @@ internal sealed partial class TextEditOverlay
             while (_stale && !_viewModel.IsBusy && _viewModel.Editing is { } editing)
             {
                 _stale = false;
-                var preview = await _viewModel.PreviewTextAsync(editing, _viewer.PagePixels(editing.Page));
+                var preview = await _viewModel.PreviewTextAsync(editing, await FitAsync(editing.Page));
                 if (ReferenceEquals(_viewModel.Editing, editing) && !_viewModel.IsBusy)
                 {
                     if (preview is not null && !_stale)
@@ -157,6 +157,22 @@ internal sealed partial class TextEditOverlay
         {
             _refreshing = false;
         }
+    }
+
+    // Thiếu bộ nhớ thì vẽ còn một nửa, một phần tư: bề rộng không đổi theo từng phím nên hình không chớp.
+    private async Task<int> FitAsync(int page)
+    {
+        var pixels = _viewer.PagePixels(page);
+        if (pixels > 0 && _viewModel.Document?.Pages.ElementAtOrDefault(page) is { Width: > 0 } size)
+        {
+            var fit = await MemoryGuard.FitAsync(pixels, size.Height / size.Width, isQuiet: true);
+            while (pixels > fit)
+            {
+                pixels /= 2;
+            }
+        }
+
+        return pixels;
     }
 
     private void Show(TextEditSession editing, PdfTextPreview? preview)

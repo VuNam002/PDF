@@ -88,8 +88,25 @@ public sealed class PdfPagesView : ContentView
         _canvas.SizeChanged += (_, _) => Dispatcher.Dispatch(ApplyPendingScroll);
         _canvas.BackgroundColor = Colors.Transparent; 
         Content = _scroll;
-        Unloaded += (_, _) => AutoScroll = 0;
-        Loaded += (_, _) => GoToPage(CurrentPage); 
+        Unloaded += (_, _) =>
+        {
+            AutoScroll = 0;
+            WatchMemory(false);
+            if (!IsLoaded) // đóng tab: trả ngay bộ nhớ của các hình trang
+            {
+                _slots.Keys.ToList().ForEach(RemoveSlot);
+            }
+            else
+            {
+                WatchMemory(true);
+            }
+        };
+        Loaded += (_, _) =>
+        {
+            WatchMemory(true);
+            GoToPage(CurrentPage);
+            UpdateSlots();
+        };
 #if WINDOWS
         _canvas.HandlerChanged += (_, _) =>
         {
@@ -952,6 +969,70 @@ public sealed class PdfPagesView : ContentView
 
     private void OnZoomChanged() => RedrawAll();
 
+    private void WatchMemory(bool isOn)
+    {
+        MemoryGuard.LevelChanged -= OnMemoryChanged;
+        MemoryGuard.CanRetry -= OnCanSharpen;
+        if (isOn)
+        {
+            MemoryGuard.LevelChanged += OnMemoryChanged;
+            MemoryGuard.CanRetry += OnCanSharpen;
+        }
+    }
+
+    private void OnCanSharpen(object? sender, EventArgs e)
+    {
+        foreach (var (index, slot) in _slots.Where(s => s.Value.IsReduced))
+        {
+            RenderAsync(index, slot, isRetry: true).FireAndForget();
+        }
+    }
+
+    private void OnMemoryChanged(object? sender, EventArgs e)
+    {
+        if (MemoryGuard.Level == MemoryGuard.MemoryLevel.Normal)
+        {
+            UpdateSlots();
+        }
+        else if (HiddenBy() is { } hidden)
+        {
+            // Tab đang khuất: bỏ hình, quay lại thì vẽ lại.
+            _slots.Keys.ToList().ForEach(RemoveSlot);
+            hidden.PropertyChanged -= OnShownAgain;
+            hidden.PropertyChanged += OnShownAgain;
+        }
+        else
+        {
+            UpdateSlots();
+            if (MemoryGuard.Level == MemoryGuard.MemoryLevel.Critical && !IsThumbnails)
+            {
+                RedrawAll();
+            }
+        }
+    }
+
+    private void OnShownAgain(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IsVisible) && sender is VisualElement { IsVisible: true } shown)
+        {
+            shown.PropertyChanged -= OnShownAgain;
+            UpdateSlots();
+        }
+    }
+
+    private VisualElement? HiddenBy()
+    {
+        for (Element? at = this; at is not null; at = at.Parent)
+        {
+            if (at is VisualElement { IsVisible: false } hidden)
+            {
+                return hidden;
+            }
+        }
+
+        return null;
+    }
+
     private void RedrawAll()
     {
         Arrange(keepPosition: true);
@@ -1182,7 +1263,7 @@ public sealed class PdfPagesView : ContentView
         }
 
         var top = _pendingY ?? _scroll.ScrollY;
-        var margin = _scroll.Height / 2;
+        var margin = MemoryGuard.Level == MemoryGuard.MemoryLevel.Normal ? _scroll.Height / 2 : 0;
         var first = PageAt(top - margin);
         var last = Math.Min(_rects.Length, PageAt(top + _scroll.Height + margin) + Columns) - 1;
         var near = Enumerable.Range(first, last - first + 1).Select(PageIn).ToHashSet();
@@ -1226,7 +1307,7 @@ public sealed class PdfPagesView : ContentView
         if (_slots.Remove(index, out var slot))
         {
             slot.Rendering?.Cancel();
-            slot.Image.Source = null;
+            slot.Clear();
             _canvas.Children.Remove(slot.Paper);
             if (slot.Number is not null)
             {
@@ -1294,23 +1375,67 @@ public sealed class PdfPagesView : ContentView
         slot.Paper.SetTokenBrush(Border.StrokeProperty, selected ? ShadToken.Primary : ShadToken.Border);
     }
 
-    private async Task RenderAsync(int index, Slot slot)
+    /// <summary>Vẽ và đưa lên màn hình từng trang một: trang phóng to tốn cả trăm MB, vài trang cùng lúc là máy ít RAM không chịu nổi.</summary>
+    private static readonly SemaphoreSlim Drawing = new(1, 1);
+
+    private async Task RenderAsync(int index, Slot slot, bool isRetry = false)
     {
         slot.Rendering?.Cancel();
         var rendering = slot.Rendering = new CancellationTokenSource();
         var pixels = PagePixels(index);
+        var isDrawing = false;
         try
         {
-            var bmp = await Document!.RenderAsync(index, pixels, rendering.Token);
+            if (!IsThumbnails)
+            {
+                await Drawing.WaitAsync(rendering.Token);
+                isDrawing = true;
+            }
+
+            var fit = IsThumbnails ? pixels : await MemoryGuard.FitAsync(pixels, _rects[index].Height / _rects[index].Width, isRetry);
+            rendering.Token.ThrowIfCancellationRequested();
+            slot.IsReduced = fit < pixels;
+            if (isRetry && slot.IsReduced && fit < slot.Pixels * 1.3)
+            {
+                return; // chưa nét hơn bao nhiêu, để lần sau
+            }
+
+            if (isRetry)
+            {
+                Log.Information("Đủ bộ nhớ hơn: trang {Page} vẽ lại rộng {Fit} thay vì {Old} điểm ảnh", index + 1, fit, slot.Pixels);
+            }
+
+            slot.Pixels = fit;
+            var bmp = await Document!.RenderAsync(index, fit, rendering.Token);
             if (bmp is not null && !rendering.IsCancellationRequested)
             {
-                slot.Image.Source = ImageSource.FromStream(() => new MemoryStream(bmp));
+                if (IsThumbnails)
+                {
+                    slot.Image.Source = ImageSource.FromStream(() => new MemoryStream(bmp)); // hình nhỏ, và lúc kéo trang còn hiện thêm ở chỗ khác
+                }
+                else
+                {
+                    await slot.ShowAsync(bmp, rendering.Token);
+                }
+
                 PageDrawn?.Invoke(this, index);
             }
         }
         catch (OperationCanceledException)
         {
             // Trang đã cuộn qua hoặc đã đổi mức phóng.
+        }
+        catch (OutOfMemoryException ex)
+        {
+            (slot.IsReduced, slot.Pixels) = (true, 0);
+            MemoryGuard.OnFailed(ex, $"vẽ trang rộng {pixels} điểm ảnh");
+        }
+        finally
+        {
+            if (isDrawing)
+            {
+                Drawing.Release();
+            }
         }
     }
 
@@ -1323,5 +1448,67 @@ public sealed class PdfPagesView : ContentView
         public Label? Number { get; set; }
 
         public CancellationTokenSource? Rendering { get; set; }
+
+        /// <summary>Đang hiện bản mờ, hoặc chưa hiện được, vì thiếu bộ nhớ.</summary>
+        public bool IsReduced { get; set; }
+
+        /// <summary>Bề rộng của hình đang hiện.</summary>
+        public int Pixels { get; set; }
+
+#if WINDOWS
+        private Microsoft.UI.Xaml.Media.Imaging.SoftwareBitmapSource? _shown;
+
+        /// <summary>
+        /// Đưa thẳng điểm ảnh vào hình của Windows và trả bộ nhớ của hình cũ ngay. Dùng ImageSource thì hình cũ phải chờ bộ dọn rác,
+        /// mà bộ dọn rác không thấy phần bộ nhớ này: cuộn, phóng một lúc là hết bộ nhớ và app tự tắt.
+        /// </summary>
+        public async Task ShowAsync(byte[] bmp, CancellationToken cancellationToken)
+        {
+            var header = BitConverter.ToInt32(bmp, 10);
+            using var bitmap = new global::Windows.Graphics.Imaging.SoftwareBitmap(
+                global::Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, BitConverter.ToInt32(bmp, 18), -BitConverter.ToInt32(bmp, 22), global::Windows.Graphics.Imaging.BitmapAlphaMode.Ignore);
+            bitmap.CopyFromBuffer(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bmp, header, bmp.Length - header));
+            var source = new Microsoft.UI.Xaml.Media.Imaging.SoftwareBitmapSource();
+            try
+            {
+                await source.SetBitmapAsync(bitmap);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (Image.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.Image image)
+                {
+                    throw new OperationCanceledException();
+                }
+
+                image.Source = source;
+            }
+            catch
+            {
+                source.Dispose();
+                throw;
+            }
+
+            _shown?.Dispose();
+            _shown = source;
+        }
+
+        public void Clear()
+        {
+            Image.Source = null;
+            if (Image.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.Image image)
+            {
+                image.Source = null;
+            }
+
+            _shown?.Dispose();
+            _shown = null;
+        }
+#else
+        public Task ShowAsync(byte[] bmp, CancellationToken cancellationToken)
+        {
+            Image.Source = ImageSource.FromStream(() => new MemoryStream(bmp));
+            return Task.CompletedTask;
+        }
+
+        public void Clear() => Image.Source = null;
+#endif
     }
 }

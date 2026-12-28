@@ -19,6 +19,11 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
     /// <summary>Thêm, bớt tab hoặc đổi tab đang xem.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>Đang mở gì, để ghi nhật ký; không có tên file vì nhật ký được gửi đi.</summary>
+    public string Describe() => Active is not { } tab ? "chưa có tab" : tab.Editor is { Document: { } document } editor
+        ? $"{_items.Count} tab, đang xem trang {editor.CurrentPage + 1}/{document.Pages.Count}, phóng {editor.Zoom * 100:0}%, công cụ {editor.Tool}"
+        : $"{_items.Count} tab, đang ở {tab.Route}";
+
     // ---- Chuyển ----
 
     /// <summary>false là chưa rời tab đang xem được, vì chữ đang gõ chưa ghi vào trang được.</summary>
@@ -121,8 +126,17 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
                     continue;
                 }
 
+                var size = File.Exists(path) ? new FileInfo(path).Length : 0;
+                if (!MemoryGuard.HasRoomFor(size))
+                {
+                    Log.Warning("Không mở file {Size} byte vì thiếu bộ nhớ; {Memory}", size, MemoryGuard.Describe());
+                    services.GetRequiredService<IToastService>().Warning("Không đủ bộ nhớ để mở thêm file", "Hãy đóng bớt tab hoặc phần mềm khác rồi mở lại.");
+                    return shown;
+                }
+
                 var editor = services.GetRequiredService<EditorPageViewModel>();
                 await editor.OpenFileAsync(path);
+                Log.Information("Mở file {Size} byte, {Pages} trang", size, editor.Document?.Pages.Count ?? 0);
                 shown = editor.HasDocument;
             }
 
