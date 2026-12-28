@@ -71,7 +71,7 @@ public sealed partial class ConvertItem(string path) : ObservableObject
         ConvertState.Locked => LucideIcons.LockKeyhole,
         ConvertState.Reading or ConvertState.Running => LucideIcons.LoaderCircle,
         ConvertState.Waiting => LucideIcons.Clock,
-        _ => string.Empty,
+        _ => LucideIcons.CircleDashed,
     };
 
     public Color StatusColor => State switch
@@ -79,6 +79,7 @@ public sealed partial class ConvertItem(string path) : ObservableObject
         ConvertState.Done => ShadcnColors.AccentEmerald,
         ConvertState.Failed => ShadcnColors.AccentRed,
         ConvertState.Locked => ShadcnColors.AccentAmber,
+        ConvertState.Ready => ShadTheme.Current(ShadToken.MutedForeground),
         _ => ShadcnColors.AccentSky,
     };
 

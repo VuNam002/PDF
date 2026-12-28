@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.Maui.Controls.Shapes;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Editor.Views;
@@ -12,25 +11,28 @@ public sealed class ConvertPage : BaseView
 {
     private const double SideWidth = 230;
     private const double RangeWidth = 176;
+    private const int Radius = 6; // góc vuông hơi bo như shadcn, khớp với ô nhập và ô chọn
     private const double Roomy = 900; // hẹp hơn thì tự thu thanh bên, nhường chỗ cho danh sách
 
     private readonly ConvertPageViewModel _viewModel;
     private readonly View _side;
     private readonly ColumnDefinition _sideColumn = new(new GridLength(SideWidth));
-    private readonly List<(ConvertTool Tool, Border Row)> _tools = [];
+    private readonly List<(ConvertTool Tool, SideItem Row)> _tools = [];
     private readonly Label _title = new() { FontSize = 18, FontFamily = ShadTheme.FontSemibold, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation };
+    private readonly Label _emptyTitle = new() { FontSize = 16, FontFamily = ShadTheme.FontSemibold, HorizontalOptions = LayoutOptions.Center };
+    private readonly Label _emptyHint = Muted(string.Empty, 13);
     private readonly View _empty;
     private readonly View _table;
     private readonly View _topButtons;
     private readonly CollectionView _list = new() { SelectionMode = SelectionMode.None };
-    private readonly ShadCheckbox _all = new() { HorizontalOptions = LayoutOptions.Center };
+    private readonly ShadCheckbox _all = CheckBox();
     private readonly Label _pagesHeader = Header("Số trang");
     private readonly Label _rangeHeader = Header("Khoảng trang");
     private readonly Select _format = new();
     private readonly Select _dpi = FormDialog.Choice(1, "Xem trên màn hình (96 dpi)", "Vừa (150 dpi)", "In ấn (300 dpi)");
     private readonly View _dpiField;
     private readonly Select _folder = new();
-    private readonly ShadButton _convert = new() { HeightRequest = 44, CornerRadius = 22, WidthRequest = 150, VerticalOptions = LayoutOptions.End };
+    private readonly ShadButton _convert = new() { HeightRequest = 36, CornerRadius = Radius, WidthRequest = 150, VerticalOptions = LayoutOptions.End };
     private readonly Label _progress = Muted(string.Empty, 12);
     private bool _isUpdating;
     private bool? _wasRoomy;
@@ -116,7 +118,7 @@ public sealed class ConvertPage : BaseView
 
     private View BuildSide()
     {
-        var groups = new VerticalStackLayout { Spacing = 14, Padding = new Thickness(12, 16) };
+        var groups = new VerticalStackLayout { Spacing = 16, Padding = new Thickness(10, 14) };
         AddGroup("Chuyển từ PDF", _viewModel.Tools.Where(t => t.Office is null).Select(ToolRow));
         if (_viewModel.Tools.Any(t => t.Office is not null))
         {
@@ -125,8 +127,8 @@ public sealed class ConvertPage : BaseView
 
         AddGroup("Công cụ khác",
         [
-            SideRow(AppIcons.Merge, "Ghép PDF", () => _viewModel.EditAsync(OrganizeMode.Merge).FireAndForget(), "Chọn một file, rồi ghép thêm file vào chỗ cần trong màn chỉnh sửa"),
-            SideRow(AppIcons.Split, "Tách PDF", () => _viewModel.EditAsync(OrganizeMode.Split).FireAndForget(), "Chọn một file, rồi bấm vào chỗ cần cắt trong màn chỉnh sửa"),
+            new SideItem(LucideIcons.Combine, "Ghép PDF", () => _viewModel.EditAsync(OrganizeMode.Merge).FireAndForget(), "Chọn một file, rồi ghép thêm file vào chỗ cần trong màn chỉnh sửa"),
+            new SideItem(LucideIcons.Scissors, "Tách PDF", () => _viewModel.EditAsync(OrganizeMode.Split).FireAndForget(), "Chọn một file, rồi bấm vào chỗ cần cắt trong màn chỉnh sửa"),
         ]);
 
         var line = new BoxView { WidthRequest = 1, HorizontalOptions = LayoutOptions.End, InputTransparent = true };
@@ -143,9 +145,11 @@ public sealed class ConvertPage : BaseView
                 list.Children.Add(row);
             }
 
-            var arrow = new ShadIcon { Glyph = LucideIcons.ChevronDown, Size = 14 };
+            var arrow = new ShadIcon { Glyph = LucideIcons.ChevronDown, Size = 14, Token = ShadToken.MutedForeground };
+            var name = Muted(title, 12);
+            name.FontFamily = ShadTheme.FontSemibold;
             var head = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], Padding = new Thickness(8, 6), BackgroundColor = Colors.Transparent };
-            head.Add(new Label { Text = title, FontSize = 13, FontFamily = ShadTheme.FontSemibold, VerticalOptions = LayoutOptions.Center }, 0);
+            head.Add(name, 0);
             head.Add(arrow, 1);
             OnTap(head, () =>
             {
@@ -158,57 +162,19 @@ public sealed class ConvertPage : BaseView
 
     private View ToolRow(ConvertTool tool)
     {
-        var row = SideRow(tool.Icon, tool.Title, () => _viewModel.Tool = tool, null);
+        var row = new SideItem(Glyph(tool.Kind), tool.Title, () => _viewModel.Tool = tool, null);
         _tools.Add((tool, row));
         return row;
     }
 
-    private Border SideRow(string icon, string text, Action action, string? tip)
+    private static string Glyph(ConvertKind kind) => kind switch
     {
-        var row = new Border
-        {
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 8 },
-            Padding = new Thickness(10, 8),
-            BackgroundColor = Colors.Transparent,
-            Content = new HorizontalStackLayout
-            {
-                Spacing = 10,
-                Children =
-                {
-                    new Image { Source = icon, WidthRequest = 24, HeightRequest = 24, VerticalOptions = LayoutOptions.Center },
-                    new Label { Text = text, FontSize = 14, VerticalOptions = LayoutOptions.Center },
-                },
-            },
-        };
-        var pointer = new PointerGestureRecognizer();
-        pointer.PointerEntered += (_, _) => PaintRow(row, hover: true);
-        pointer.PointerExited += (_, _) => PaintRow(row, hover: false);
-        row.GestureRecognizers.Add(pointer);
-        OnTap(row, action);
-        if (tip is not null)
-        {
-            ToolTipProperties.SetText(row, tip);
-        }
-
-        return row;
-    }
-
-    private void PaintRow(Border row, bool hover)
-    {
-        if (_tools.Any(t => t.Row == row && t.Tool == _viewModel.Tool))
-        {
-            row.SetToken(BackgroundColorProperty, ShadToken.Accent);
-        }
-        else if (hover)
-        {
-            row.SetToken(BackgroundColorProperty, ShadToken.Hover);
-        }
-        else
-        {
-            row.SetTransparent(BackgroundColorProperty);
-        }
-    }
+        ConvertKind.PdfToWord or ConvertKind.WordToPdf => LucideIcons.FileText,
+        ConvertKind.PdfToExcel or ConvertKind.ExcelToPdf => LucideIcons.FileSpreadsheet,
+        ConvertKind.PdfToImages => LucideIcons.FileImage,
+        ConvertKind.PowerPointToPdf => LucideIcons.Presentation,
+        _ => LucideIcons.FileType,
+    };
 
     private void ShowSide(bool show)
     {
@@ -231,22 +197,22 @@ public sealed class ConvertPage : BaseView
 
     private View BuildTopButtons()
     {
-        var clear = new ShadButton { Text = "Xoá danh sách", Variant = ButtonVariant.Ghost };
+        var clear = TextButton(LucideIcons.ListX, "Xoá danh sách", ButtonVariant.Ghost);
         ToolTipProperties.SetText(clear, "Chỉ bỏ khỏi danh sách, file vẫn còn trên máy");
         clear.Clicked += (_, _) => _viewModel.Clear();
-        return new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center, Children = { AddFilesButton(36), AddFolderButton(36), clear } };
+        return new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center, Children = { clear, AddFolderButton(), AddFilesButton() } };
     }
 
-    private ShadButton AddFilesButton(double height)
+    private ShadButton AddFilesButton()
     {
-        var button = new ShadButton { Text = "Thêm file", HeightRequest = height, CornerRadius = (int)height / 2 };
+        var button = TextButton(LucideIcons.FilePlus, "Thêm file", ButtonVariant.Default);
         button.Clicked += (_, _) => _viewModel.PickFilesAsync().FireAndForget();
         return button;
     }
 
-    private ShadButton AddFolderButton(double height)
+    private ShadButton AddFolderButton()
     {
-        var button = new ShadButton { Text = "Thêm thư mục", Variant = ButtonVariant.Outline, HeightRequest = height, CornerRadius = (int)height / 2 };
+        var button = TextButton(LucideIcons.FolderPlus, "Thêm thư mục", ButtonVariant.Outline);
         ToolTipProperties.SetText(button, "Thêm mọi file phù hợp nằm ngay trong thư mục, không tính thư mục con");
         button.Clicked += (_, _) => _viewModel.PickFolderAsync().FireAndForget();
         return button;
@@ -256,17 +222,23 @@ public sealed class ConvertPage : BaseView
 
     private View BuildEmpty()
     {
-        var hint = Muted("Hoặc kéo thả file, thư mục vào đây", 13);
-        hint.HorizontalOptions = LayoutOptions.Center;
-        var (files, folder) = (AddFilesButton(44), AddFolderButton(44));
-        files.WidthRequest = folder.WidthRequest = 180;
+        var tile = new Border
+        {
+            WidthRequest = 48, HeightRequest = 48, StrokeThickness = 1, HorizontalOptions = LayoutOptions.Center,
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+            Content = new ShadIcon { Glyph = LucideIcons.Upload, Size = 22, HorizontalOptions = LayoutOptions.Center },
+        };
+        tile.SetToken(BackgroundColorProperty, ShadToken.Muted);
+        tile.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
+        _emptyHint.HorizontalOptions = LayoutOptions.Center;
+        var buttons = new HorizontalStackLayout { Spacing = 8, Margin = new Thickness(0, 12, 0, 0), HorizontalOptions = LayoutOptions.Center, Children = { AddFilesButton(), AddFolderButton() } };
         var box = new Border
         {
             Margin = new Thickness(24, 0, 24, 20),
             StrokeThickness = 1,
             StrokeDashArray = [5, 4],
-            StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            Content = new VerticalStackLayout { Spacing = 12, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, Children = { files, folder, hint } },
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+            Content = new VerticalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, Children = { tile, _emptyTitle, _emptyHint, buttons } },
         };
         box.SetToken(BackgroundColorProperty, ShadToken.Card);
         box.SetTokenBrush(Border.StrokeProperty, ShadToken.Input);
@@ -275,14 +247,17 @@ public sealed class ConvertPage : BaseView
 
     private View BuildTable()
     {
-        var header = Row(_all, Header("Tên file"), _pagesHeader, _rangeHeader, Header("Trạng thái"), Header("Thao tác"));
+        _all.TranslationX = 6; // ô của Windows ở đầu bảng nằm lệch trái chừng này so với ô trong danh sách
+        var actions = Header("Thao tác");
+        (actions.HorizontalOptions, actions.Margin) = (LayoutOptions.End, new Thickness(0, 0, 12, 0));
+        var header = Row(_all, Header("Tên file"), _pagesHeader, _rangeHeader, Header("Trạng thái"), actions);
         header.HeightRequest = 40;
-        header.SetToken(BackgroundColorProperty, ShadToken.Muted);
+        header.Add(RowLine());
         _list.ItemTemplate = new DataTemplate(BuildRow);
         var table = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Star)] };
         table.Add(header, 0, 0);
         table.Add(_list, 0, 1);
-        var box = new Border { Margin = new Thickness(24, 0, 24, 20), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 12 }, Content = table };
+        var box = new Border { Margin = new Thickness(24, 0, 24, 20), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 8 }, Content = table };
         box.SetToken(BackgroundColorProperty, ShadToken.Card);
         box.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
         return box;
@@ -290,7 +265,7 @@ public sealed class ConvertPage : BaseView
 
     private View BuildRow()
     {
-        var check = new ShadCheckbox { HorizontalOptions = LayoutOptions.Center };
+        var check = CheckBox();
         check.SetBinding(ShadCheckbox.IsCheckedProperty, nameof(ConvertItem.IsChecked), BindingMode.TwoWay);
         check.SetBinding(IsEnabledProperty, nameof(ConvertItem.IsIdle));
 
@@ -307,7 +282,6 @@ public sealed class ConvertPage : BaseView
         var icon = new Label { FontFamily = ShadTheme.FontIcon, FontSize = 16, Margin = new Thickness(0, 0, 6, 0), VerticalOptions = LayoutOptions.Center };
         icon.SetBinding(Label.TextProperty, nameof(ConvertItem.StatusIcon));
         icon.SetBinding(Label.TextColorProperty, nameof(ConvertItem.StatusColor));
-        icon.SetBinding(IsVisibleProperty, new Binding(nameof(ConvertItem.StatusIcon), converter: NotEmpty.Instance));
         var text = new Label { FontSize = 13, MaxLines = 2, LineBreakMode = LineBreakMode.TailTruncation, VerticalOptions = LayoutOptions.Center };
         text.SetBinding(Label.TextProperty, nameof(ConvertItem.StatusText));
         text.SetBinding(ToolTipProperties.TextProperty, nameof(ConvertItem.StatusText));
@@ -317,11 +291,13 @@ public sealed class ConvertPage : BaseView
 
         var actions = new HorizontalStackLayout
         {
+            HorizontalOptions = LayoutOptions.End,
+            Margin = new Thickness(0, 0, 4, 0),
             VerticalOptions = LayoutOptions.Center,
             Children =
             {
                 Action(LucideIcons.LockKeyhole, "Nhập mật khẩu", nameof(ConvertItem.IsLocked), IsVisibleProperty, i => _viewModel.UnlockAsync(i).FireAndForget()),
-                Action(LucideIcons.FileText, "Mở kết quả", nameof(ConvertItem.IsDone), IsVisibleProperty, i => _viewModel.OpenOutputAsync(i).FireAndForget()),
+                Action(LucideIcons.ExternalLink, "Mở kết quả", nameof(ConvertItem.IsDone), IsVisibleProperty, i => _viewModel.OpenOutputAsync(i).FireAndForget()),
                 Action(LucideIcons.FolderOpen, "Mở thư mục chứa kết quả", nameof(ConvertItem.IsDone), IsVisibleProperty, _viewModel.ShowOutput),
                 Action(LucideIcons.Trash2, "Bỏ khỏi danh sách", nameof(ConvertItem.IsIdle), IsEnabledProperty, _viewModel.Remove),
             },
@@ -330,12 +306,19 @@ public sealed class ConvertPage : BaseView
         var row = Row(check, name, pages, range, status, actions);
         row.HeightRequest = 52;
         pages.IsVisible = range.IsVisible = _viewModel.Tool.Office is null;
+        row.Add(RowLine());
+        return row;
+    }
+
+    private static BoxView RowLine()
+    {
         var line = new BoxView { HeightRequest = 1, VerticalOptions = LayoutOptions.End, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         Grid.SetColumnSpan(line, 6);
-        row.Add(line);
-        return row;
+        return line;
     }
+
+    private static ShadCheckbox CheckBox() => new() { WidthRequest = 36, HorizontalOptions = LayoutOptions.Center };
 
     private static Input PageInput(string property, string tip)
     {
@@ -449,7 +432,9 @@ public sealed class ConvertPage : BaseView
     {
         var tool = _viewModel.Tool;
         _title.Text = tool.Title;
-        _tools.ForEach(t => PaintRow(t.Row, hover: false));
+        _emptyTitle.Text = tool.Office is null ? "Thêm file PDF cần chuyển" : $"Thêm file {tool.Title.Split(' ')[0]} cần chuyển";
+        _emptyHint.Text = $"Kéo thả file hoặc thư mục vào đây ({string.Join(", ", tool.Inputs)})";
+        _tools.ForEach(t => t.Row.IsSelected = t.Tool == tool);
         _isUpdating = true;
         Fill(_format, tool.Formats.Select(f => f.Name).ToList(), Array.IndexOf(tool.Formats, tool.Format));
         _isUpdating = false;
@@ -480,6 +465,7 @@ public sealed class ConvertPage : BaseView
         var busy = _viewModel.IsBusy;
         _convert.Text = busy ? "Dừng" : "Chuyển đổi";
         _convert.Variant = busy ? ButtonVariant.Outline : ButtonVariant.Default;
+        SetIcon(_convert, busy ? LucideIcons.CircleStop : LucideIcons.RefreshCw);
         _convert.IsEnabled = busy || _viewModel.CanConvert;
         _progress.Text = _viewModel.Progress;
         _progress.IsVisible = busy;
@@ -494,7 +480,12 @@ public sealed class ConvertPage : BaseView
         select.SelectedIndex = selected;
     }
 
-    private static Label Header(string text) => new() { Text = text, FontSize = 13, FontFamily = ShadTheme.FontSemibold, VerticalOptions = LayoutOptions.Center };
+    private static Label Header(string text)
+    {
+        var label = Muted(text, 13);
+        label.FontFamily = ShadTheme.FontSemibold;
+        return label;
+    }
 
     private static Label Muted(string text, double size)
     {
@@ -503,12 +494,26 @@ public sealed class ConvertPage : BaseView
         return label;
     }
 
+    private static ShadButton TextButton(string icon, string text, ButtonVariant variant)
+    {
+        var button = new ShadButton { Text = text, Variant = variant, HeightRequest = 36, CornerRadius = Radius, Padding = new Thickness(14, 0) };
+        SetIcon(button, icon);
+        return button;
+    }
+
+    private static void SetIcon(ShadButton button, string icon)
+    {
+        var image = new FontImageSource { FontFamily = ShadTheme.FontIcon, Glyph = icon, Size = 16 };
+        image.SetToken(FontImageSource.ColorProperty, button.Variant == ButtonVariant.Default ? ShadToken.PrimaryForeground : ShadToken.Foreground);
+        (button.ImageSource, button.ContentLayout) = (image, new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Left, 8));
+    }
+
     private static ShadButton IconButton(string icon, string tip)
     {
         var button = new ShadButton
         {
             Text = icon, FontFamily = ShadTheme.FontIcon, FontSize = 16, Variant = ButtonVariant.Ghost,
-            WidthRequest = 34, HeightRequest = 34, MinimumHeightRequest = 34, Padding = 0,
+            WidthRequest = 34, HeightRequest = 34, MinimumHeightRequest = 34, CornerRadius = Radius, Padding = 0,
         };
         ToolTipProperties.SetText(button, tip);
         SemanticProperties.SetDescription(button, tip);
@@ -522,12 +527,61 @@ public sealed class ConvertPage : BaseView
         view.GestureRecognizers.Add(tap);
     }
 
-    private sealed class NotEmpty : IValueConverter
+    /// <summary>Một dòng ở thanh bên: biểu tượng nét mảnh, sáng lên khi đang chọn.</summary>
+    private sealed class SideItem : Border
     {
-        public static readonly NotEmpty Instance = new();
+        private readonly ShadIcon _icon;
+        private readonly Label _text;
+        private bool _hover;
+        private bool _isSelected;
 
-        public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is string { Length: > 0 };
+        public SideItem(string icon, string text, Action action, string? tip)
+        {
+            _icon = new ShadIcon { Glyph = icon, Size = 16 };
+            _text = new Label { Text = text, FontSize = 14, VerticalOptions = LayoutOptions.Center };
+            (StrokeThickness, StrokeShape, Padding, HeightRequest) = (0, new RoundRectangle { CornerRadius = Radius }, new Thickness(10, 0), 36);
+            Content = new HorizontalStackLayout { Spacing = 10, Children = { _icon, _text } };
+            var pointer = new PointerGestureRecognizer();
+            pointer.PointerEntered += (_, _) => Hover(true);
+            pointer.PointerExited += (_, _) => Hover(false);
+            GestureRecognizers.Add(pointer);
+            OnTap(this, action);
+            if (tip is not null)
+            {
+                ToolTipProperties.SetText(this, tip);
+            }
 
-        public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+            Paint();
+        }
+
+        public bool IsSelected
+        {
+            set
+            {
+                _isSelected = value;
+                Paint();
+            }
+        }
+
+        private void Hover(bool hover)
+        {
+            _hover = hover;
+            Paint();
+        }
+
+        private void Paint()
+        {
+            _icon.Token = _isSelected ? ShadToken.AccentForeground : ShadToken.MutedForeground;
+            _text.SetToken(Label.TextColorProperty, _isSelected ? ShadToken.AccentForeground : ShadToken.Foreground);
+            _text.FontFamily = _isSelected ? ShadTheme.FontSemibold : ShadTheme.FontRegular;
+            if (_isSelected || _hover)
+            {
+                this.SetToken(BackgroundColorProperty, _isSelected ? ShadToken.Accent : ShadToken.Hover);
+            }
+            else
+            {
+                this.SetTransparent(BackgroundColorProperty);
+            }
+        }
     }
 }

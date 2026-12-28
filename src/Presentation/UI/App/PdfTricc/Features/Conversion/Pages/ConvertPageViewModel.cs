@@ -478,6 +478,13 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
         {
             return await pick();
         }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            // Hộp chọn của Windows không trả được file nằm trong thư mục ẩn, ví dụ AppData.
+            Log.Warning(ex, "Hộp chọn không trả được file");
+            Toast.Warning("Không lấy được file đã chọn", "Có thể file nằm trong thư mục ẩn. Hãy chép sang thư mục khác rồi thêm lại.");
+            return null;
+        }
         finally
         {
             _picking = false;
