@@ -8,7 +8,7 @@
     <Company>Vũ Hà Nam</Company>
     <Copyright>Tác giả: Vũ Hà Nam</Copyright>
     <Product>PDF</Product>
-    <Version>1.1.0</Version>
+    <Version>1.1.2</Version>
   </PropertyGroup>
 
   <PropertyGroup Condition="$(Configuration.Contains('Release'))">
