@@ -20,6 +20,8 @@ public static class ToolTints
         [LucideIcons.FolderOpen] = Orange,
         [LucideIcons.Save] = Blue,
         [LucideIcons.SaveAll] = Blue,
+        [LucideIcons.LockKeyhole] = Green,
+        [LucideIcons.Shrink] = Teal,
 
         // Sửa
         [LucideIcons.ClipboardPaste] = Orange,
@@ -57,6 +59,7 @@ public static class ToolTints
         [LucideIcons.Trash2] = Red,
         [LucideIcons.FileOutput] = Blue,
         [LucideIcons.SquareSplitVertical] = Orange,
+        [LucideIcons.ScanText] = Purple,
     };
 
     public static void Apply(BindableObject target, BindableProperty property, string glyph)

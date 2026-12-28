@@ -61,13 +61,14 @@ PDF/
 | 8 | Giao diện kiểu Word, bộ cài đặt | Xong, chưa thử cài trên máy khác, chưa ký số |
 | 9 | Các chức năng quen thuộc của Word (bảng dưới) | Xong, chưa thử file thật của khách |
 | 10 | Trang chủ, chuyển đổi hàng loạt qua lại Word, Excel, PowerPoint, ảnh, chữ | Đã biên dịch; phần lõi đã thử trên file mẫu, chưa bấm thử hết trên giao diện |
+| 11 | Nhận dạng chữ trong bản scan (OCR), ảnh sang PDF | Phần lõi đã thử trên file mẫu và bản scan thật, chưa bấm thử trên giao diện |
 
 ## Chức năng theo thẻ
 
 | Thẻ | Có gì |
 |---|---|
-| Tệp | Mở, lưu, lưu thành, in, xuất ra ảnh PNG/JPG, Word, Excel và .txt (chỉ phần chữ), thông tin file và đếm từ |
-| Trang chủ | Cắt, sao chép, dán (cả ảnh chụp màn hình), font, cỡ, đậm, nghiêng, gạch chân, gạch ngang, tô sáng, đổi hoa/thường, màu chữ, chổi định dạng, căn lề đoạn (trái, giữa, phải, đều), giãn dòng, gạch đầu dòng, đánh số, sửa chữ, thêm chữ, chữ ký/dấu, che và gõ đè, tìm, thay thế, chọn tất cả, tay kéo, chụp vùng thành ảnh |
+| Tệp | Mở, lưu, lưu thành, giảm dung lượng, đặt/đổi/gỡ mật khẩu và giới hạn quyền, in, xuất ra ảnh PNG/JPG, Word, Excel và .txt (chỉ phần chữ), thông tin file và đếm từ |
+| Trang chủ | Cắt, sao chép, dán (cả ảnh chụp màn hình), font, cỡ, đậm, nghiêng, gạch chân, gạch ngang, tô sáng, đổi hoa/thường, màu chữ, chổi định dạng, căn lề đoạn (trái, giữa, phải, đều), giãn dòng, gạch đầu dòng, đánh số, sửa chữ, thêm chữ, chữ ký/dấu (dấu có sẵn, tự tạo dấu chữ và ngày hoặc dấu hình, quản lý dấu đã lưu, lấy từ trang), che và gõ đè, nhận dạng chữ trên trang scan, tìm, thay thế, chọn tất cả, tay kéo, chụp vùng thành ảnh |
 | Chèn | Trang trắng, hình ảnh, bảng, khung, elip, đường thẳng, mũi tên, bút vẽ, ghi chú, liên kết, ngày tháng, ký hiệu |
 | Bố trí | Số trang, đầu/chân trang, hình mờ, viền trang, căn chỉnh, dàn đều, xoay mục |
 | Trang | Ghép thêm file, tách thành nhiều file (cũng có ở thẻ Trang chủ), trang trắng, xoay, xoá, nhân đôi, lưu trang ra file riêng |
@@ -108,11 +109,13 @@ Phím khai báo ở `App.xaml.cs` (`RegisterShortcuts`). Thêm phím thì thêm 
 Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa chỉ hiện khi mở một file (`EditorPageViewModel.ShowAsync` tự chuyển sang). Sửa PDF luôn mở hộp chọn file; về trang chủ mà file còn mở thì có nút Quay lại file đang mở. Đóng file thì về trang chủ.
 
 - Mọi ô chuyển đổi ở trang chủ mở tab Chuyển đổi (`Features/Conversion`) với công cụ chọn sẵn. `FileConverter` chuyển một file mà không hỏi gì; `ConvertPageViewModel` chạy lần lượt cả danh sách, lỗi ghi ở dòng của file. File ra không bao giờ đè lên file có sẵn. Thêm công cụ thì thêm một `ConvertTool`, thêm loại file ra thì thêm `ConvertFormat` và nhánh xử lý trong `FileConverter`.
+- Ảnh sang PDF (`ConvertKind.PicturesToPdf`): gộp mọi ảnh thành một file hoặc mỗi ảnh một file. Khi gộp mà một ảnh hỏng thì không tạo file.
 - PDF sang Word có xem trước và chọn từng khối vẫn ở màn chỉnh sửa, thẻ Tệp, nút Word.
 - Ghép và tách chỉ nằm trong màn chỉnh sửa: `OrganizeView` phủ lưới các trang (`PdfPagesView` với `CellWidth`) lên vùng xem; bấm khe giữa hai trang là chọn chỗ chèn hoặc chỗ cắt. Trạng thái ở `EditorPageViewModel.Organize.cs`.
 - PDF sang Excel (`ExcelExport`): cột đoán từ các ô thẳng nhau, mỗi trang một sheet. Số không chắc cách đọc, như "1.234", để nguyên thành chữ.
 - Word, Excel, PowerPoint sang PDF (`OfficeToPdf`) gọi Office đã cài trên máy qua COM, máy không có phần mềm nào thì trang chủ ẩn ô đó. Không dùng Word để mở PDF: nó đứng chờ ở cửa sổ ẩn.
 - Không có thanh bên chung: trang chủ mở bằng nút + ở hàng tab, Cài đặt là màn con mở từ thẻ Tệp hoặc trang chủ.
+- Dấu đã lưu nằm ở thư mục `con-dau` trong dữ liệu của app (`StampLibrary`): `con-dau.json` và mỗi dấu hình một file PNG. Dấu chữ được vẽ lại lúc đóng (`StampRenderer`, Win2D) nên ngày giờ luôn là lúc đóng; lên trang là một hình trong suốt.
 - File gần đây lưu ở `gan-day.json` trong dữ liệu của app, chỉ có đường dẫn và giờ mở.
 
 Phần đọc PDF: interface `IPdfEngine` ở Application, cài đặt bằng PDFium ở `Infrastructure/Pdf`. Màn hình ở `Features/Editor`. PDFium không an toàn đa luồng nên mọi lời gọi phải giữ `PdfiumEngine.Gate`.
@@ -150,7 +153,22 @@ Các chức năng kiểu Word:
 - Tìm và thay thế (`PdfFind`) chỉ xét trong từng dòng, vì PDF không lưu đoạn văn. Chữ thay dài hơn thì được thu lại cho vừa, không tự xuống dòng.
 - Gạch chân, gạch ngang, tô sáng là hình vẽ đặt cạnh chữ, sửa chữ sau đó thì chúng không tự dài ra.
 - Số trang, đầu/chân trang, hình mờ, viền (`PdfiumMarks`) được đánh dấu riêng để lần sau thay hoặc bỏ được; chỉ bỏ được thứ do phần mềm này đặt.
-- PDFium không mã hoá được nên chưa có chức năng đặt mật khẩu.
+- PDFium không mã hoá được: đặt mật khẩu (`PdfEncryptor`, AES-256) mã hoá lại bản không bảo vệ mà PDFium vừa ghi. Luôn lưu ra file khác, vì file đang mở vẫn giữ mật khẩu cũ và lần Lưu sau sẽ ghi theo mật khẩu cũ.
+
+Nhận dạng chữ (`Infrastructure/Ocr`, `OcrPages`, `PdfiumHiddenText`): Tesseract 5 chạy ngay trên máy, không cần mạng. Kết quả là lớp chữ ẩn nằm trên ảnh: tìm, chép, xuất ra được nhưng không sửa được; hình trang không đổi.
+
+- Gọi thẳng DLL của Tesseract. Dữ liệu ngôn ngữ nạp qua bộ nhớ, vì Tesseract không mở được file trong thư mục có dấu tiếng Việt. DLL của Visual C++ đi kèm vì máy khách có thể chưa cài.
+- Dữ liệu `vie` dùng một mình đọc được cả tiếng Anh, và đo được là đúng hơn `vie+eng`. Nền giấy được làm phẳng trước khi đọc (`PagePaper`), nhờ vậy ảnh chụp sáng tối không đều vẫn đọc được.
+- Trang nằm ngang hoặc lộn ngược: hướng đang có mà đọc không chắc thì thử các hướng còn lại, nên những trang đó chậm hơn.
+- `HollowFont` dựng font cho lớp chữ ẩn, chỉ nặng vài KB. Mỗi ký tự phải có khung, nếu không PDFium bỏ qua chữ trên trang xoay.
+- Không đọc được chữ viết tay; chữ quá nhỏ trên bản vẽ và con dấu đè lên chữ thì hay sai. Trang PDFium không ghi lại nguyên vẹn được thì để nguyên và báo ra.
+
+Giảm dung lượng (`PdfCompressor`, `PdfImageShrinker`): làm trên bản không mã hoá mà PDFium vừa ghi, luôn lưu ra file khác.
+
+- Ảnh nét hơn mức chọn thì thu lại và nén JPEG bằng `JpegEncoder` của Windows. Ảnh màu in ấn (CMYK), đen trắng 1 bit, JPEG 2000, bảng màu, trong suốt theo màu và ảnh chụp màn hình thì để nguyên.
+- Luồng dữ liệu được nén lại, luồng giống nhau gộp làm một, đối tượng không ai dùng thì bỏ, đối tượng nhỏ gói vào object stream.
+- Bản vẽ toàn nét vector gần như không giảm được. Giảm dưới 3% thì không tạo file.
+- Lưu tiếp bản nhẹ bằng phần mềm thì PDFium tháo các gói ra nên file nặng lên một chút.
 
 Che và gõ đè: chỉ phủ một hình chữ nhật màu giấy lên nội dung cũ, nội dung cũ vẫn còn trong file (BR06).
 

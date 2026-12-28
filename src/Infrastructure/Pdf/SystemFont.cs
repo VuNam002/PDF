@@ -40,6 +40,13 @@ internal sealed class SystemFont
     public static IReadOnlyList<string> Families { get; } =
         [.. Faces.OrderByDescending(g => g.Any(f => f.Vietnamese)).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => g.Key)];
 
+    /// <summary>Font chỉ có bề rộng ký tự, không có hình; dùng cho lớp chữ ẩn trên ảnh scan.</summary>
+    public static SystemFont Hollow => _hollow ??= MakeHollow(Get("Arial", false, false));
+
+    private static SystemFont? _hollow;
+
+    private static SystemFont MakeHollow(SystemFont widths) => new(HollowFont.Name, HollowFont.Build(widths.Data, c => GlyphOf(widths._cmap, c)), slant: false);
+
     public string Family { get; }
 
     public byte[] Data { get; }
@@ -214,7 +221,9 @@ internal sealed class SystemFont
     }
 
     /// <summary>Tra bảng Unicode (kiểu 4) của font.</summary>
-    private static bool HasGlyph(byte[] cmap, int c)
+    private static bool HasGlyph(byte[] cmap, int c) => GlyphOf(cmap, c) != 0;
+
+    private static int GlyphOf(byte[] cmap, int c)
     {
         for (var i = 0; i < U16(cmap, 2); i++)
         {
@@ -236,17 +245,19 @@ internal sealed class SystemFont
                 var start = U16(cmap, table + 16 + twice + s);
                 if (start > c)
                 {
-                    return false;
+                    return 0;
                 }
 
                 var offsetAt = table + 16 + 3 * twice + s;
                 var offset = U16(cmap, offsetAt);
                 var glyphAt = offsetAt + offset + (c - start) * 2;
-                return offset == 0 ? ((c + U16(cmap, table + 16 + 2 * twice + s)) & 0xFFFF) != 0 : glyphAt + 1 < cmap.Length && U16(cmap, glyphAt) != 0;
+                var delta = U16(cmap, table + 16 + 2 * twice + s);
+                var glyph = offset == 0 ? c : glyphAt + 1 < cmap.Length ? U16(cmap, glyphAt) : 0;
+                return offset != 0 && glyph == 0 ? 0 : (glyph + delta) & 0xFFFF;
             }
         }
 
-        return false;
+        return 0;
     }
 
     private static byte[] Read(FileStream file, int at, int length)

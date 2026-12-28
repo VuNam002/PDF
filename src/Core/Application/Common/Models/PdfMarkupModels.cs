@@ -86,7 +86,11 @@ public sealed record PdfTextRewrite(string Text, PdfTextChange Change);
 public sealed record PdfRewriteResult(int Changed, int Failed, PdfTextStatus? Problem, string? Detail, IReadOnlyList<PdfPageItem> Items);
 
 /// <summary>Một chỗ tìm thấy.</summary>
-public sealed record PdfTextMatch(int Page, int LineId, int Start, int Length, PdfRect Bounds);
+public sealed record PdfTextMatch(int Page, int LineId, int Start, int Length, PdfRect Bounds)
+{
+    /// <summary>Nằm trong ảnh scan: tìm thấy nhưng không thay được.</summary>
+    public bool IsHidden => LineId >= PdfPageText.FirstHidden;
+}
 
 /// <summary>Ghi chú dán trên trang.</summary>
 /// <param name="CanChange">Do phần mềm này tạo nên sửa, xoá và hoàn tác được.</param>

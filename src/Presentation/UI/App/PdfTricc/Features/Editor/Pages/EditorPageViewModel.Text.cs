@@ -9,6 +9,7 @@ public enum EditorTool
     EditText,
     AddText,
     Signature,
+    Stamp,
     Cover,
     Rectangle,
     Ellipse,
@@ -83,6 +84,7 @@ public sealed partial class EditorPageViewModel
         EditorTool.AddText when Snippet is { } text => $"Bấm vào chỗ cần đặt “{text}”.",
         EditorTool.AddText => "Bấm vào chỗ trống trên trang để gõ chữ mới.",
         EditorTool.Signature => "Kéo khung quanh chữ ký hoặc con dấu cần lấy.",
+        EditorTool.Stamp => "Bấm vào chỗ cần đóng dấu. Esc để thôi.",
         EditorTool.Cover => "Kéo khung quanh chữ cũ rồi gõ chữ mới. Chữ cũ chỉ bị che, vẫn còn trong file: đừng dùng để giấu thông tin mật.",
         EditorTool.Rectangle or EditorTool.Ellipse or EditorTool.Table => "Kéo khung trên trang để vẽ. Esc để thôi.",
         EditorTool.Line or EditorTool.Arrow => "Kéo từ điểm đầu tới điểm cuối. Esc để thôi.",
@@ -171,7 +173,7 @@ public sealed partial class EditorPageViewModel
     {
         if (kind == PdfPageTextKind.Scan)
         {
-            Toast.Info("Trang scan", "Trang này là ảnh scan nên không có chữ để sửa. Bạn có thể dùng “Che và gõ đè”.");
+            Toast.Info("Trang scan", "Trang này là ảnh scan nên không có chữ để sửa. Bạn có thể dùng “Che và gõ đè”, hoặc “Nhận dạng chữ” để tìm và chép được.");
         }
         else if (kind == PdfPageTextKind.Locked)
         {

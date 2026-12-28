@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using PdfTricc.Application.Common.Models;
 using static PdfTricc.Infrastructure.Pdf.PdfiumNative;
 
@@ -20,7 +21,19 @@ public sealed class PdfiumEngine : IPdfEngine
         return result;
     }
 
-    public Task<IPdfDocument> CreateAsync(string path) => Task.Run(async () =>
+    public Task<PdfSaveStatus> WriteAsync(string path, byte[] content) => Task.Run(() => PdfiumWriter.Save(path, output => output.Write(content)));
+
+    public Task<IPdfDocument> CreateAsync(string path) => CreateAsync(path, blank => FPDF_ClosePage(FPDFPage_New(blank, 0, 595.276, 841.89))); // A4
+
+    public Task<IPdfDocument> CreateAsync(string path, IReadOnlyList<PdfPicture> pictures) => CreateAsync(path, blank =>
+    {
+        for (var i = 0; i < pictures.Count; i++)
+        {
+            PdfiumItems.AddPicturePage(blank, i, pictures[i]);
+        }
+    });
+
+    private static Task<IPdfDocument> CreateAsync(string path, Action<IntPtr> fill) => Task.Run(async () =>
     {
         await Gate.WaitAsync();
         try
@@ -29,7 +42,7 @@ public sealed class PdfiumEngine : IPdfEngine
             var blank = FPDF_CreateNewDocument();
             try
             {
-                FPDF_ClosePage(FPDFPage_New(blank, 0, 595.276, 841.89)); // A4
+                fill(blank);
                 using var content = new MemoryStream();
                 PdfiumWriter.WriteDocument(blank, content);
                 return Open(path, content.ToArray(), null).Document ?? throw new IOException("PDFium không tạo được file mới.");
@@ -100,6 +113,13 @@ public sealed class PdfiumEngine : IPdfEngine
         // PDFium đọc thẳng từ vùng nhớ này trong suốt thời gian file mở nên phải ghim lại.
         var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
         var handle = FPDF_LoadMemDocument64(pin.AddrOfPinnedObject(), (nuint)data.Length, password);
+        if (handle == IntPtr.Zero && FPDF_GetLastError() == ErrorPassword && password?.Normalize(NormalizationForm.FormKC) is { } normal && normal != password)
+        {
+            // Bộ gõ có thể tách dấu khỏi chữ; mật khẩu trong file luôn ở dạng chuẩn hoá.
+            password = normal;
+            handle = FPDF_LoadMemDocument64(pin.AddrOfPinnedObject(), (nuint)data.Length, password);
+        }
+
         if (handle == IntPtr.Zero)
         {
             var error = FPDF_GetLastError();
@@ -128,6 +148,8 @@ public sealed class PdfiumEngine : IPdfEngine
             CanCopy = (permissions & PermissionCopy) != 0,
             CanPrint = (permissions & PermissionPrint) != 0,
             IsSigned = HasSignature(handle),
+            IsProtected = FPDF_GetSecurityHandlerRevision(handle) >= 0,
+            CanChangeProtection = (permissions & AllPermissions) == AllPermissions, // không mã hoá, hoặc mở bằng mật khẩu có đủ quyền
         });
     }
 

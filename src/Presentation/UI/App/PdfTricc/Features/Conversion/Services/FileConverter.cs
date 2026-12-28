@@ -3,6 +3,7 @@ using System.Text;
 using PdfTricc.Application.Common.Export;
 using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
+using PdfTricc.Application.Common.Ocr;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Home.Services;
 
@@ -18,10 +19,11 @@ public sealed class ConvertException(string message, bool isLocked = false) : Ex
 /// <param name="Office">Phần mềm dùng để chuyển sang PDF; null là lấy nội dung từ PDF ra.</param>
 /// <param name="Extension">Loại file ra, có dấu chấm.</param>
 /// <param name="Folder">null là cùng thư mục với file gốc.</param>
-public sealed record ConvertOptions(OfficeApp? Office, string Extension, int Dpi, string? Folder);
+/// <param name="Ocr">Nhận dạng chữ khi chuyển ảnh sang PDF; null là không.</param>
+public sealed record ConvertOptions(OfficeApp? Office, string Extension, int Dpi, string? Folder, OcrLanguage? Ocr = null);
 
 /// <summary>Chuyển một file mà không hỏi gì giữa chừng, để chạy được cả danh sách. Không bao giờ đè lên file có sẵn.</summary>
-public sealed class FileConverter(IPdfEngine engine)
+public sealed class FileConverter(IPdfEngine engine, IOcrEngine ocr)
 {
     /// <summary>Mở file để lấy nội dung. Sai hoặc thiếu mật khẩu thì là <see cref="ConvertException.IsLocked"/>.</summary>
     public async Task<IPdfDocument> OpenAsync(string path, string? password)
@@ -102,12 +104,12 @@ public sealed class FileConverter(IPdfEngine engine)
         {
             cancel.ThrowIfCancellationRequested();
             progress($"Đang đọc trang {i - first + 1}/{last - first + 1}");
-            texts.Add(await document.ReadTextAsync(i));
+            texts.Add((await document.ReadTextAsync(i)).WithHidden());
         }
 
         if (texts.All(t => t.Lines.Count == 0))
         {
-            throw new ConvertException("Không có chữ để lấy, có thể là file scan");
+            throw new ConvertException("Không có chữ để lấy, có thể là file scan. Mở file rồi bấm Nhận dạng chữ ở thẻ Trang chủ");
         }
 
         return await Task.Run(() => PdfExporter.TextFile(texts, extension.TrimStart('.'), first + 1), cancel);
@@ -149,6 +151,51 @@ public sealed class FileConverter(IPdfEngine engine)
             }
 
             throw;
+        }
+    }
+
+    /// <summary>Ghép các ảnh theo thứ tự thành một file PDF, mỗi ảnh một trang; ảnh TIFF nhiều trang thì ra đủ các trang.</summary>
+    /// <param name="reading">Bắt đầu đọc ảnh thứ mấy.</param>
+    /// <returns>File vừa tạo, đặt tên theo ảnh đầu tiên.</returns>
+    public async Task<string> PicturesToPdfAsync(IReadOnlyList<string> sources, ConvertOptions options, Action<int> reading, Action<string> progress, CancellationToken cancel)
+    {
+        var pictures = new List<PdfPicture>();
+        for (var i = 0; i < sources.Count; i++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            reading(i);
+            pictures.AddRange(await Task.Run(() => ReadPicturesAsync(sources[i]), cancel));
+        }
+
+        var folder = options.Folder ?? Path.GetDirectoryName(sources[0])!;
+        var name = Path.GetFileNameWithoutExtension(sources[0]);
+        progress("Đang tạo file PDF…");
+        await using var document = await engine.CreateAsync(Path.Combine(folder, name + ".pdf"), pictures);
+        if (options.Ocr is { } language)
+        {
+            var count = document.Pages.Count;
+            progress(count == 1 ? "Đang nhận dạng chữ…" : $"Đang nhận dạng chữ 0/{count}");
+            var read = await OcrPages.ReadAsync(document, [.. Enumerable.Range(0, count)], ocr, language, n => MainThread.BeginInvokeOnMainThread(() => progress($"Đang nhận dạng chữ {n}/{count}")), cancel);
+            await document.SetHiddenTextAsync([.. read.Where(p => p.Lines.Count > 0)], cancellationToken: cancel);
+        }
+
+        cancel.ThrowIfCancellationRequested();
+        CreateFolder(folder);
+        var path = PdfExporter.FreePath(folder, name, ".pdf");
+        var status = await document.SaveAsync(path);
+        return status == PdfSaveStatus.Success ? path : throw new ConvertException($"Không ghi được file. {PdfExporter.Reason(status)}");
+    }
+
+    private static async Task<IReadOnlyList<PdfPicture>> ReadPicturesAsync(string path)
+    {
+        try
+        {
+            return await ImageFiles.LoadPagesAsync(path);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or ArgumentException)
+        {
+            Log.Warning(ex, "Không đọc được ảnh");
+            throw new ConvertException($"“{Path.GetFileName(path)}” hỏng hoặc máy không đọc được loại ảnh này");
         }
     }
 

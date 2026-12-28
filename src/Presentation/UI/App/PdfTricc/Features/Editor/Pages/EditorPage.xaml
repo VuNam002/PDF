@@ -49,6 +49,12 @@
                             <HorizontalStackLayout Spacing="2">
                                 <controls:RibbonButton Text="Lưu" Icon="{x:Static themes:LucideIcons.Save}" IsLarge="True" Command="{Binding SaveCommand}" IsEnabled="{Binding HasUnsavedChanges}" ToolTipProperties.Text="Lưu (Ctrl+S)" />
                                 <controls:RibbonButton Text="Lưu thành" Icon="{x:Static themes:LucideIcons.SaveAll}" IsLarge="True" Command="{Binding SaveAsCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Lưu thành file mới (Ctrl+Shift+S)" />
+                                <controls:RibbonButton Text="Giảm dung lượng" Icon="{x:Static themes:LucideIcons.Shrink}" IsLarge="True" Command="{Binding CompressCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Lưu một bản nhẹ hơn để gửi email, Zalo" />
+                            </HorizontalStackLayout>
+                        </controls:RibbonGroup>
+                        <controls:RibbonGroup Title="Bảo mật">
+                            <HorizontalStackLayout Spacing="2">
+                                <controls:RibbonButton Text="Mật khẩu" Icon="{x:Static themes:LucideIcons.LockKeyhole}" IsLarge="True" Command="{Binding ProtectCommand}" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Đặt, đổi, gỡ mật khẩu; cấm in, sao chép, chỉnh sửa" />
                             </HorizontalStackLayout>
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="In">
@@ -135,9 +141,10 @@
                             </HorizontalStackLayout>
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Chữ ký và scan" ShortTitle="Chữ ký">
-                            <VerticalStackLayout Spacing="4">
-                                <controls:RibbonButton x:Name="SignatureTool" Text="Chữ ký/Dấu" Icon="{x:Static themes:LucideIcons.Stamp}" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Signature}" IsEnabled="{Binding CanSelect}" ToolTipProperties.Text="Kéo khung quanh chữ ký hoặc con dấu để sao chép" />
+                            <VerticalStackLayout Spacing="1">
+                                <controls:RibbonButton x:Name="SignatureTool" Text="Chữ ký/Dấu ▾" Icon="{x:Static themes:LucideIcons.Stamp}" Clicked="OnStamp" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Đóng dấu có sẵn, tạo dấu riêng, hoặc lấy chữ ký, dấu từ trang" />
                                 <controls:RibbonButton x:Name="CoverTool" Text="Che và gõ đè" Icon="{x:Static themes:LucideIcons.Eraser}" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Cover}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Che chữ cũ trên trang scan rồi gõ chữ mới. Chỉ che bằng mắt, không dùng để giấu thông tin mật" />
+                                <controls:RibbonButton Text="Nhận dạng chữ" Icon="{x:Static themes:LucideIcons.ScanText}" Command="{Binding RecognizeTextCommand}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Đọc chữ trong ảnh scan để tìm, chép và xuất chữ được (OCR)" />
                             </VerticalStackLayout>
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Ghép, tách">
@@ -331,7 +338,7 @@
                     <controls:RibbonButton x:Name="QuickPen" Icon="{x:Static themes:LucideIcons.Pencil}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Pen}" ToolTipProperties.Text="Vẽ tự do" />
                     <controls:RibbonButton x:Name="QuickEdit" Icon="{x:Static themes:LucideIcons.SquarePen}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.EditText}" ToolTipProperties.Text="Sửa chữ có sẵn" />
                     <controls:RibbonButton x:Name="QuickText" Icon="{x:Static themes:LucideIcons.Type}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.AddText}" ToolTipProperties.Text="Thêm chữ (Ctrl+T)" />
-                    <controls:RibbonButton x:Name="QuickSign" Icon="{x:Static themes:LucideIcons.Stamp}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Signature}" ToolTipProperties.Text="Chữ ký, dấu" />
+                    <controls:RibbonButton x:Name="QuickSign" Icon="{x:Static themes:LucideIcons.Stamp}" IconSize="19" WidthRequest="38" HeightRequest="38" CornerRadius="19" Padding="0" HorizontalOptions="Center" Clicked="OnStamp" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Đóng dấu có sẵn, tạo dấu riêng, hoặc lấy chữ ký, dấu từ trang" />
                 </controls:RibbonRail>
                 </VerticalStackLayout>
             </Border>

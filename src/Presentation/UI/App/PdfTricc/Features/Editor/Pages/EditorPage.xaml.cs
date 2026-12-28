@@ -237,7 +237,7 @@ public partial class EditorPage : BaseView
         SelectTool.IsActive = ViewModel.Tool == EditorTool.Select && ViewModel.HasDocument;
         EditTextTool.IsActive = ViewModel.Tool == EditorTool.EditText;
         AddTextTool.IsActive = ViewModel.Tool == EditorTool.AddText;
-        SignatureTool.IsActive = ViewModel.Tool == EditorTool.Signature;
+        SignatureTool.IsActive = ViewModel.Tool is EditorTool.Signature or EditorTool.Stamp;
         CoverTool.IsActive = ViewModel.Tool == EditorTool.Cover;
         RectangleTool.IsActive = ViewModel.Tool == EditorTool.Rectangle;
         EllipseTool.IsActive = ViewModel.Tool == EditorTool.Ellipse;
@@ -325,6 +325,8 @@ public partial class EditorPage : BaseView
         entry.Clicked += (_, _) => i.Run();
         return entry;
     }).ToList(), new OverlayOptions { Anchor = (View)button!, Placement = OverlayPlacement.Bottom, Offset = 4 }, 260);
+
+    private void OnStamp(object? sender, EventArgs e) => StampMenu.Show((View)sender!, ViewModel);
 
     private void OnHighlight(object? sender, EventArgs e) => OpenColors(sender, HighlightColors, "Bỏ tô sáng", color => ViewModel.HighlightAsync(color).FireAndForget());
 

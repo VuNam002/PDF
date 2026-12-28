@@ -356,11 +356,12 @@ public sealed class PdfPagesView : ContentView
     }
 
     /// <summary>Bề rộng (điểm ảnh thật của màn hình) mà trang đang được vẽ.</summary>
-    public int PagePixels(int page)
-    {
-        var density = Window?.DisplayDensity is > 0 and var d ? d : DeviceDisplay.MainDisplayInfo.Density;
-        return page < _rects.Length ? (int)Math.Ceiling(_rects[page].Width * density) : 0;
-    }
+    public int PagePixels(int page) => page < _rects.Length ? (int)Math.Round(_rects[page].Width * PixelDensity) : 0;
+
+    private double PixelDensity => Window?.DisplayDensity is > 0 and var d ? d : DeviceDisplay.MainDisplayInfo.Density is > 0 and var main ? main : 1;
+
+    /// <summary>Làm tròn tới điểm ảnh thật của màn hình. Hình của trang lệch hay co đi dù chỉ một điểm ảnh là chữ bị nhoè.</summary>
+    private double Snap(double length) => Math.Round(length * PixelDensity) / PixelDensity;
 
     /// <summary>Đặt một dải ngang khớp từng điểm ảnh với hình của trang; vị trí tính theo phần của chiều cao trang.</summary>
     public void PlaceBand(View view, int page, double top, double height)
@@ -371,10 +372,7 @@ public sealed class PdfPagesView : ContentView
             return;
         }
 
-        // Hình của trang nằm bên trong nét viền.
-        var inset = _slots.TryGetValue(page, out var slot) ? Math.Clamp(slot.Image.Frame.X, 0, 2) : 0;
-        var (width, tall) = (_rects[page].Width - 2 * inset, _rects[page].Height - 2 * inset);
-        PlaceOverlay(view, page, new Rect(inset, inset + top * tall, width, height * tall));
+        PlaceOverlay(view, page, new Rect(0, top * _rects[page].Height, _rects[page].Width, height * _rects[page].Height));
     }
 
     /// <summary>Cuộn ngang vừa đủ để thấy lớp phủ, khi trang rộng hơn vùng xem.</summary>
@@ -984,7 +982,10 @@ public sealed class PdfPagesView : ContentView
         var scale = IsThumbnails
             ? Math.Min(ThumbnailWidth / page.Width, ThumbnailWidth * 1.63 / page.Height)
             : UnitsPerPoint * Zoom;
-        return (page.Width * scale, page.Height * scale);
+
+        // Chiều cao tính từ bề rộng đã làm tròn, đúng như lúc vẽ hình.
+        var width = Math.Max(1, Math.Round(page.Width * scale * PixelDensity));
+        return (width / PixelDensity, Math.Max(1, Math.Round(width * page.Height / page.Width)) / PixelDensity);
     }
 
     /// <summary>Tính lại chỗ của mọi trang. Giữ nguyên chỗ đang đọc khi phóng to hoặc đổi cỡ cửa sổ.</summary>
@@ -1053,7 +1054,7 @@ public sealed class PdfPagesView : ContentView
             for (var i = 0; i < rows[row].Length; i++)
             {
                 var size = rows[row][i];
-                rects[PageIn(row * Columns + i)] = new Rect(IsThumbnails ? i * cell + (cell - size.Width) / 2 : left, top, size.Width, size.Height);
+                rects[PageIn(row * Columns + i)] = new Rect(Snap(IsThumbnails ? i * cell + (cell - size.Width) / 2 : left), Snap(top), size.Width, size.Height);
                 left += size.Width + PageGap;
             }
 
@@ -1101,8 +1102,8 @@ public sealed class PdfPagesView : ContentView
 
     private void ScrollTo(double x, double y)
     {
-        _pendingX = Math.Clamp(x, 0, Math.Max(0, _canvas.WidthRequest - _scroll.Width));
-        _pendingY = Math.Clamp(y, 0, Math.Max(0, _canvas.HeightRequest - _scroll.Height));
+        _pendingX = Snap(Math.Clamp(x, 0, Math.Max(0, _canvas.WidthRequest - _scroll.Width)));
+        _pendingY = Snap(Math.Clamp(y, 0, Math.Max(0, _canvas.HeightRequest - _scroll.Height)));
         _pinnedY = _pendingY.Value;
         UpdateSlots();
         Dispatcher.Dispatch(ApplyPendingScroll);
@@ -1237,7 +1238,7 @@ public sealed class PdfPagesView : ContentView
     private void Place(Slot slot, int index, bool animate = false)
     {
         var rect = _rects[index];
-        MoveTo(slot.Paper, rect, animate);
+        MoveTo(slot.Paper, rect.Inflate(slot.Paper.StrokeThickness, slot.Paper.StrokeThickness), animate); // nét viền nằm ngoài, không lấn vào hình
         if (slot.Number is not null)
         {
             slot.Number.Text = ((_order is null ? index : Array.IndexOf(_order, index)) + 1).ToString();
@@ -1282,7 +1283,14 @@ public sealed class PdfPagesView : ContentView
         }
 
         slot.Paper.Opacity = selected && _ghost is not null ? 0.3 : 1; // chỗ sẽ thả vào
-        slot.Paper.StrokeThickness = selected ? 2 : 1;
+        var stroke = Math.Max(1, Math.Round((selected ? 2 : 1) * PixelDensity)) / PixelDensity;
+        if (Math.Abs(stroke - slot.Paper.StrokeThickness) > 0.01)
+        {
+            var grow = stroke - slot.Paper.StrokeThickness;
+            slot.Paper.StrokeThickness = stroke;
+            AbsoluteLayout.SetLayoutBounds(slot.Paper, AbsoluteLayout.GetLayoutBounds(slot.Paper).Inflate(grow, grow));
+        }
+
         slot.Paper.SetTokenBrush(Border.StrokeProperty, selected ? ShadToken.Primary : ShadToken.Border);
     }
 

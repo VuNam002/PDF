@@ -42,7 +42,7 @@ public sealed partial class EditorPageViewModel
 
     public bool HasMatches => Matches.Count > 0;
 
-    public bool CanReplace => HasMatches && CanEdit;
+    public bool CanReplace => CanEdit && Matches.Any(m => !m.IsHidden);
 
     public string FindStatus => FindText.Length == 0 ? string.Empty : HasMatches ? $"{MatchIndex + 1}/{Matches.Count}" : "Không thấy";
 
@@ -154,6 +154,13 @@ public sealed partial class EditorPageViewModel
         }
 
         var (match, query, by) = (Matches[MatchIndex], Query, ReplaceText);
+        if (match.IsHidden)
+        {
+            Toast.Info("Chữ này nằm trong ảnh scan", "Không thay được. Hãy dùng “Che và gõ đè” ở thẻ Trang chủ.");
+            Step(1);
+            return Task.CompletedTask;
+        }
+
         return ReplaceAsync([match.Page], (_, l) => l.Id == match.LineId ? new PdfTextRewrite(query.Replace(l.Text, by, match.Start), PdfTextChange.None) : null,
             (match.Page, match.LineId, match.Start + by.Length), all: false);
     }
@@ -167,7 +174,7 @@ public sealed partial class EditorPageViewModel
         }
 
         var (query, by) = (Query, ReplaceText);
-        return ReplaceAsync([.. Matches.Select(m => m.Page).Distinct()], (_, l) => query.In(l.Text).Any() ? new PdfTextRewrite(query.Replace(l.Text, by), PdfTextChange.None) : null, null, all: true);
+        return ReplaceAsync([.. Matches.Where(m => !m.IsHidden).Select(m => m.Page).Distinct()], (_, l) => query.In(l.Text).Any() ? new PdfTextRewrite(query.Replace(l.Text, by), PdfTextChange.None) : null, null, all: true);
     }
 
     private Task ReplaceAsync(IReadOnlyList<int> pages, Func<int, PdfTextLine, PdfTextRewrite?> rewrite, (int, int, int)? then, bool all) => RunBusyAsync(async () =>
@@ -177,7 +184,7 @@ public sealed partial class EditorPageViewModel
             return;
         }
 
-        var count = Matches.Count;
+        var count = Matches.Count(m => !m.IsHidden);
         var result = await document.RewriteTextAsync(pages, null, rewrite, PdfTextFit.Shrink);
         ExplainFailed(result);
         if (result.Changed > 0)

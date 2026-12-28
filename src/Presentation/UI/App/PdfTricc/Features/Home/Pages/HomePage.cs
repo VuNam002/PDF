@@ -178,6 +178,7 @@ public sealed class HomePage : BaseView
             ConvertKind.PdfToExcel => "Lấy chữ và số của nhiều file ra .xlsx, mỗi trang một sheet",
             ConvertKind.PdfToImages => "Mỗi trang thành một ảnh PNG hoặc JPG, chuyển được nhiều file",
             ConvertKind.PdfToText => "Lấy phần chữ của nhiều file ra .txt",
+            ConvertKind.PicturesToPdf => "Ghép ảnh chụp, ảnh scan thành PDF, đọc luôn chữ trong ảnh để tìm và chép được",
             ConvertKind.WordToPdf => "Chuyển nhiều file bằng Microsoft Word trên máy",
             ConvertKind.ExcelToPdf => "Chuyển nhiều file bằng Microsoft Excel trên máy",
             _ => "Chuyển nhiều file bằng Microsoft PowerPoint trên máy",

@@ -11,11 +11,26 @@ public static class TextExport
 {
     private const string Word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-    /// <summary>Xếp các dòng từ trên xuống; các ô cùng hàng của bảng đứng chung một hàng, từ trái sang.</summary>
-    public static IReadOnlyList<IReadOnlyList<PdfTextLine>> Rows(PdfPageText page)
+    /// <summary>Xếp các dòng từ trên xuống; các ô cùng hàng của bảng đứng chung một hàng, từ trái sang. Chữ nằm ngang, lộn ngược thì xếp riêng, theo chiều đọc của nó.</summary>
+    public static IReadOnlyList<IReadOnlyList<PdfTextLine>> Rows(PdfPageText page) =>
+        [.. page.Lines.GroupBy(l => l.Turn).OrderBy(g => g.Key).SelectMany(g => UprightRows(g.Key == 0 ? g : Upright([.. g], g.Key, page.Lines.Min(l => l.X))))];
+
+    private static IEnumerable<PdfTextLine> Upright(List<PdfTextLine> lines, int turn, double left)
+    {
+        var turned = lines.ConvertAll(l => turn switch
+        {
+            1 => l with { X = -l.Y - l.Height, Y = l.X, Width = l.Height, Height = l.Width },
+            2 => l with { X = -l.X - l.Width, Y = -l.Y - l.Height },
+            _ => l with { X = l.Y, Y = -l.X - l.Width, Width = l.Height, Height = l.Width },
+        });
+        var (x, y) = (turned.Min(l => l.X), turned.Min(l => l.Y));
+        return turned.Select(l => l with { X = l.X - x + left, Y = l.Y - y });
+    }
+
+    private static List<IReadOnlyList<PdfTextLine>> UprightRows(IEnumerable<PdfTextLine> lines)
     {
         var rows = new List<List<PdfTextLine>>();
-        foreach (var line in page.Lines.OrderBy(l => l.Y + l.Height))
+        foreach (var line in lines.OrderBy(l => l.Y + l.Height))
         {
             // So với đáy dòng vì chữ cỡ khác nhau trên cùng hàng vẫn chung đường chân.
             if (rows.Count > 0 && rows[^1][0] is var first && Math.Abs(first.Y + first.Height - line.Y - line.Height) < 0.4 * Math.Min(first.Height, line.Height))

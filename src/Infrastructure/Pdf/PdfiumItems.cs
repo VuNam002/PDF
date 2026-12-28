@@ -188,12 +188,36 @@ internal static class PdfiumItems
     }
 
     /// <summary>Hình có phần trong suốt (chữ ký, dấu) thành nội dung dán được.</summary>
-    public static unsafe PdfiumClip FromPicture(PdfPicture picture, int sourcePage)
+    public static PdfiumClip FromPicture(PdfPicture picture, int sourcePage)
     {
         var bounds = picture.Bounds;
         var extra = FPDF_CreateNewDocument();
-        var page = FPDFPage_New(extra, 0, bounds.Width, bounds.Height);
-        var image = FPDFPageObj_NewImageObj(extra);
+        try
+        {
+            AddPicturePage(extra, 0, picture);
+        }
+        catch
+        {
+            FPDF_CloseDocument(extra);
+            throw;
+        }
+
+        return new PdfiumClip
+        {
+            Bounds = bounds,
+            SourcePage = sourcePage,
+            ToDisplay = new Matrix(1, 0, 0, -1, (float)bounds.X, (float)bounds.Bottom),
+            Extra = extra,
+            Parts = [(PdfItemKind.Image, bounds, [], 0)],
+        };
+    }
+
+    /// <summary>Thêm một trang vừa khít hình.</summary>
+    public static unsafe void AddPicturePage(IntPtr document, int index, PdfPicture picture)
+    {
+        var bounds = picture.Bounds;
+        var page = FPDFPage_New(document, index, bounds.Width, bounds.Height);
+        var image = FPDFPageObj_NewImageObj(document);
         fixed (byte* pixels = picture.Pixels)
         {
             int ok;
@@ -210,8 +234,8 @@ internal static class PdfiumItems
 
             if (ok == 0)
             {
+                FPDFPageObj_Destroy(image);
                 FPDF_ClosePage(page);
-                FPDF_CloseDocument(extra);
                 throw new InvalidOperationException("PDFium không nhận được hình.");
             }
         }
@@ -221,14 +245,6 @@ internal static class PdfiumItems
         FPDFPage_InsertObjectAtIndex(page, image, 0);
         FPDFPage_GenerateContent(page);
         FPDF_ClosePage(page);
-        return new PdfiumClip
-        {
-            Bounds = bounds,
-            SourcePage = sourcePage,
-            ToDisplay = new Matrix(1, 0, 0, -1, (float)bounds.X, (float)bounds.Bottom),
-            Extra = extra,
-            Parts = [(PdfItemKind.Image, bounds, [], 0)],
-        };
     }
 
     // Giữ nguyên ảnh nén JPEG, không thì một tấm ảnh chụp làm file nặng thêm hàng chục MB.

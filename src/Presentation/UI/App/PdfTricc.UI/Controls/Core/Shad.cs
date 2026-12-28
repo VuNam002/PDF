@@ -3,7 +3,7 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace PdfTricc.UI.Controls;
 
-internal static class Shad
+public static class Shad
 {
     public static Label Text(string? text, double size = 14, bool semibold = false, ShadToken color = ShadToken.Foreground)
     {

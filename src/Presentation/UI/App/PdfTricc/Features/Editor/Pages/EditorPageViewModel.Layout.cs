@@ -255,7 +255,7 @@ public sealed partial class EditorPageViewModel
             [
                 ("Tên file", FileName),
                 ("Thư mục", file.DirectoryName ?? string.Empty),
-                ("Dung lượng", !file.Exists ? "Không còn trên đĩa" : file.Length < 1_000_000 ? (file.Length / 1000.0).ToString("0.# KB", Vietnamese) : (file.Length / 1_000_000.0).ToString("0.## MB", Vietnamese)),
+                ("Dung lượng", !file.Exists ? "Không còn trên đĩa" : SizeText(file.Length)),
                 ("Số trang", $"{document.Pages.Count}"),
                 ("Khổ trang đang xem", string.Create(Vietnamese, $"{size.Width / 72 * 2.54:0.#} × {size.Height / 72 * 2.54:0.#} cm")),
                 ("Số từ", words.ToString("N0", Vietnamese)),

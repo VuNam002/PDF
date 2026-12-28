@@ -11,6 +11,15 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
   </ItemGroup>
 
+  <!-- Nhận dạng chữ. Chỉ lấy DLL gốc trong gói: phần C# của gói kéo theo thư viện .NET mới hơn bản đang dùng. -->
+  <ItemGroup>
+    <PackageDownload Include="TesseractOCR" Version="[5.5.11]" />
+    <Content Include="$(NuGetPackageRoot)tesseractocr/5.5.11/runtimes/win-x64/native/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <!-- Tesseract cần bộ Visual C++, máy khách chưa chắc đã có. -->
+    <Content Include="Ocr/VisualC/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Ocr/Data/*.traineddata" Link="tessdata/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="PdfTricc.Infrastructure.Tests" />
   </ItemGroup>
