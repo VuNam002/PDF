@@ -14,11 +14,12 @@ dotnet run --project src\Presentation\UI\App\PdfTricc
 .\scripts\installer.ps1
 ```
 
-`installer.ps1` xuất bản rồi đóng gói thành `artifacts\installer\PDF-<phiên bản>.msi`. Máy dựng cần WiX 5 (cài một lần):
+`installer.ps1` xuất bản rồi đóng gói thành `artifacts\installer\PDF-<phiên bản>.exe` (bọc file `.msi` cùng tên), kèm `PDF-<phiên bản>.zip` (bộ cài và hướng dẫn) để gửi cho người dùng. Máy dựng cần WiX 5 (cài một lần):
 
 ```powershell
 dotnet tool install --global wix --version 5.0.2
 wix extension add -g WixToolset.UI.wixext/5.0.2
+wix extension add -g WixToolset.Bal.wixext/5.0.2
 ```
 
 Bộ cài dành cho từng tài khoản Windows, không cần quyền quản trị, máy khách không cần cài thêm gì. Ra bản mới thì tăng `Version` trong `Directory.Build.props`; bản mới tự thay bản cũ. Không đổi `UpgradeCode` trong `installer/PdfTricc.wxs`. Bộ cài chưa ký số nên Windows có thể cảnh báo khi mở file tải từ mạng.

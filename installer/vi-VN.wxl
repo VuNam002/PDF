@@ -68,7 +68,7 @@
   <String Id="UserExitDescription2" Overridable="yes" Value="Bấm Xong để đóng cửa sổ này." />
   <String Id="WaitForCostingDlgReturn" Overridable="yes" Value="&amp;Quay lại" />
   <String Id="WaitForCostingDlgText" Overridable="yes" Value="Đang tính dung lượng cần có, xin chờ một chút." />
-  <String Id="WelcomeDlgDescription" Overridable="yes" Value="Tác giả: Vũ Hà Nam. [ProductName] sẽ được cài cho tài khoản Windows của bạn. Bấm Tiếp tục để cài, bấm Huỷ để thoát." />
+  <String Id="WelcomeDlgDescription" Overridable="yes" Value="Tác giả: Vũ Hà Nam. Bấm Tiếp tục là phần mềm tự cài, khoảng một phút. Cài xong có biểu tượng [ProductName] ngoài màn hình." />
   <String Id="WelcomeUpdateDlgDescriptionUpdate" Overridable="yes" Value="[ProductName] sẽ được cập nhật. Bấm Tiếp tục để làm, bấm Huỷ để thoát." />
   <String Id="WelcomeDlgTitle" Overridable="yes" Value="{\WixUI_Font_Bigger}Cài đặt [ProductName]" />
   <String Id="UITextNewFolder" Overridable="yes" Value="ThuMuc|Thư mục mới" />

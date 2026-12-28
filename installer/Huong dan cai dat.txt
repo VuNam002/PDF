@@ -1,0 +1,20 @@
+﻿HƯỚNG DẪN CÀI ĐẶT PDF
+
+1. Bấm đúp vào file "Cai dat PDF".
+
+2. Nếu Windows hiện bảng xanh "Windows protected your PC"
+   (Windows đã bảo vệ máy tính của bạn):
+   bấm "More info" (Thông tin thêm), rồi bấm "Run anyway" (Vẫn chạy).
+   Bảng này hiện ra vì phần mềm chưa đăng ký chữ ký số với Microsoft.
+
+3. Bấm "Tiếp tục" rồi chờ khoảng một phút.
+
+4. Bấm "Xong". Phần mềm tự mở.
+   Lần sau, mở bằng biểu tượng PDF ngoài màn hình.
+
+Máy cần Windows 10 hoặc 11, loại 64 bit. Không cần cài thêm gì khác.
+
+Gỡ phần mềm: mở Settings > Apps > Installed apps, tìm "PDF", chọn Uninstall.
+Có bản mới: cài đè lên, không cần gỡ bản cũ.
+
+Tác giả: Vũ Hà Nam

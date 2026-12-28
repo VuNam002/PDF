@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bọc file .msi thành một file .exe cho quen mắt người dùng. Màn hình cài vẫn là của .msi. Dựng bằng scripts/installer.ps1. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+  <!-- UpgradeCode phải giữ nguyên mãi, và khác với mã trong PdfTricc.wxs. -->
+  <Bundle Name="PDF" Manufacturer="Vũ Hà Nam" Version="$(Version)" UpgradeCode="{7E0B1B52-93C1-4F0C-A4D3-5A1C64C0F2E8}" IconSourceFile="!(bindpath.icon)appicon.ico" DisableModify="yes">
+    <BootstrapperApplication>
+      <bal:WixInternalUIBootstrapperApplication Theme="standard" LogoFile="!(bindpath.icon)appicon.png" />
+    </BootstrapperApplication>
+    <Chain>
+      <MsiPackage Id="PDF" SourceFile="$(Msi)" bal:PrimaryPackageType="default" />
+    </Chain>
+  </Bundle>
+</Wix>
