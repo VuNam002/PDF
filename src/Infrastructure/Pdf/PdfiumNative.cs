@@ -28,6 +28,7 @@ internal static class PdfiumNative
     [DllImport(Dll)] public static extern IntPtr FPDF_LoadMemDocument64(IntPtr data, nuint size, [MarshalAs(UnmanagedType.LPUTF8Str)] string? password);
     [DllImport(Dll)] public static extern void FPDF_CloseDocument(IntPtr document);
     [DllImport(Dll)] public static extern uint FPDF_GetDocPermissions(IntPtr document);
+    [DllImport(Dll)] public static extern int FPDF_GetSecurityHandlerRevision(IntPtr document); // -1 là không mã hoá
     [DllImport(Dll)] public static extern int FPDF_GetPageCount(IntPtr document);
     [DllImport(Dll)] public static extern int FPDF_GetPageSizeByIndexF(IntPtr document, int index, out SizeF size);
     [DllImport(Dll)] public static extern IntPtr FPDF_LoadPage(IntPtr document, int index);
@@ -86,6 +87,7 @@ internal static class PdfiumNative
     public const int ObjectForm = 5;
     public const int BitmapBgra = 4;
     public const uint PermissionPrint = 1 << 2;
+    public const uint AllPermissions = 0xF3C;
 
     [DllImport(Dll)] public static extern IntPtr FPDFPage_New(IntPtr document, int index, double width, double height);
     [DllImport(Dll)] public static extern void FPDFPageObj_TransformClipPath(IntPtr obj, double a, double b, double c, double d, double e, double f);
@@ -174,6 +176,9 @@ internal static class PdfiumNative
 
     [DllImport(Dll)] public static extern int FPDFImageObj_GetImagePixelSize(IntPtr image, out uint width, out uint height);
     [DllImport(Dll)] public static extern IntPtr FPDFImageObj_GetRenderedBitmap(IntPtr document, IntPtr page, IntPtr image);
+    [DllImport(Dll)] public static extern IntPtr FPDFImageObj_GetBitmap(IntPtr image); // điểm ảnh gốc, không tính lớp trong suốt
+    [DllImport(Dll)] public static extern int FPDFFormObj_CountObjects(IntPtr form);
+    [DllImport(Dll)] public static extern IntPtr FPDFFormObj_GetObject(IntPtr form, uint index);
     [DllImport(Dll)] public static extern uint FPDFImageObj_GetImageDataRaw(IntPtr image, [Out] byte[]? buffer, uint length);
     [DllImport(Dll)] public static extern int FPDFImageObj_GetImageFilterCount(IntPtr image);
     [DllImport(Dll)] public static extern uint FPDFImageObj_GetImageFilter(IntPtr image, int index, [Out] byte[] buffer, uint length);
@@ -222,6 +227,7 @@ internal static class PdfiumNative
 
     // Lưu file (fpdf_save.h)
     public const uint SaveNoIncremental = 2;
+    public const uint SaveRemoveSecurity = 3; // ghi lại cả file, bỏ mật khẩu
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public delegate int WriteBlock(IntPtr self, IntPtr data, uint size);

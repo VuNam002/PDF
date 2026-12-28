@@ -18,9 +18,10 @@ internal sealed partial class PdfiumDocument
 
         try
         {
-            var rows = PdfiumPageText.Rows(page);
-            return [.. rows.SelectMany((row, id) => find.In(row.Text).Select(at =>
-                new PdfTextMatch(pageIndex, id, at, find.Length, PdfiumPageText.PartOf(page, Pages[pageIndex], row, at, find.Length))))];
+            var rows = PdfiumPageText.Rows(page).Select((row, i) => (Row: row, Id: i))
+                .Concat(PdfiumPageText.HiddenRows(page).Select((row, i) => (Row: row, Id: PdfPageText.FirstHidden + i)));
+            return [.. rows.SelectMany(r => find.In(r.Row.Text).Select(at =>
+                new PdfTextMatch(pageIndex, r.Id, at, find.Length, PdfiumPageText.PartOf(page, Pages[pageIndex], r.Row, at, find.Length))))];
         }
         finally
         {

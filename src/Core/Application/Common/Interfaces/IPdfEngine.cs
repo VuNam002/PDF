@@ -12,6 +12,12 @@ public interface IPdfEngine
     /// <summary>File mới có một trang A4 trắng, chưa ghi ra đĩa. <paramref name="path"/> là tên sẽ gợi ý khi lưu.</summary>
     Task<IPdfDocument> CreateAsync(string path);
 
+    /// <summary>File mới, mỗi ảnh một trang vừa khít ảnh, chưa ghi ra đĩa. <see cref="PdfPicture.Bounds"/> là cỡ trang.</summary>
+    Task<IPdfDocument> CreateAsync(string path, IReadOnlyList<PdfPicture> pictures);
+
+    /// <summary>Ghi file an toàn: hỏng giữa chừng không làm mất file cũ cùng tên.</summary>
+    Task<PdfSaveStatus> WriteAsync(string path, byte[] content);
+
     /// <summary>Mở bản sao lưu do <see cref="IPdfDocument.BackupAsync"/> ghi (F15). File mở ra mang tên file gốc và đang có thay đổi chưa lưu.</summary>
     Task<PdfOpenResult> OpenBackupAsync(string backup, string originalPath, string? password = null);
 }
@@ -35,6 +41,12 @@ public interface IPdfDocument : IAsyncDisposable
 
     /// <summary>File đã được ký số (BR03).</summary>
     bool IsSigned { get; }
+
+    /// <summary>File đang có mật khẩu hoặc giới hạn quyền.</summary>
+    bool IsProtected { get; }
+
+    /// <summary>File không được bảo vệ, hoặc đã mở bằng mật khẩu chủ sở hữu: được đặt, đổi, gỡ bảo vệ.</summary>
+    bool CanChangeProtection { get; }
 
     bool CanUndo { get; }
 
@@ -135,6 +147,12 @@ public interface IPdfDocument : IAsyncDisposable
     /// <summary>Đặt số trang, đầu/chân trang, hình mờ hoặc viền; nội dung cùng loại đã đặt trước đó được thay. Trang nào nhận null thì chỉ bỏ nội dung cũ.</summary>
     Task<PdfMarkResult> MarkPagesAsync(PdfMarkKind kind, IReadOnlyList<int> pages, Func<int, PdfPageSize, PdfPageMark?> create);
 
+    /// <summary>
+    /// Đặt lớp chữ ẩn đọc được từ ảnh lên các trang, thay lớp chữ ẩn cũ; tính là một bước hoàn tác. Trả về các trang không đặt được.
+    /// Huỷ giữa chừng thì không trang nào bị đổi.
+    /// </summary>
+    Task<IReadOnlyList<int>> SetHiddenTextAsync(IReadOnlyList<(int Page, IReadOnlyList<OcrLine> Lines)> pages, Action<int>? done = null, CancellationToken cancellationToken = default);
+
     Task InsertBlankPageAsync(int position, PdfPageSize size);
 
     /// <summary>Chép các trang rồi đặt bản sao vào trước trang ở <paramref name="position"/>.</summary>
@@ -179,6 +197,17 @@ public interface IPdfDocument : IAsyncDisposable
 
     /// <summary>Ghi ra <paramref name="path"/>, đè lên nếu đã có. Không ném lỗi khi không ghi được; file cũ ở đó và các thay đổi đang có vẫn còn nguyên.</summary>
     Task<PdfSaveStatus> SaveAsync(string path);
+
+    /// <summary>
+    /// Ghi một bản có mật khẩu và quyền mới; <paramref name="protection"/> là null thì ghi bản không bảo vệ. File đang mở không đổi
+    /// và vẫn tính là chưa lưu, nên không được ghi vào đúng file đang mở. Chữ ký số trong bản ghi ra mất hiệu lực.
+    /// </summary>
+    Task<PdfSaveStatus> SaveProtectedAsync(string path, PdfProtection? protection);
+
+    /// <summary>
+    /// Tạo một bản nhẹ hơn, gồm cả thay đổi chưa lưu; file đang mở không đổi. Bản này không có mật khẩu và chữ ký số mất hiệu lực.
+    /// </summary>
+    Task<PdfCompressed> CompressAsync(PdfCompression level, IJpegEncoder encoder, IProgress<double>? progress = null, CancellationToken cancellationToken = default);
 
     /// <summary>Ghi bản sao lưu để khôi phục khi máy tắt đột ngột; không tính là đã lưu.</summary>
     Task<PdfSaveStatus> BackupAsync(string path);

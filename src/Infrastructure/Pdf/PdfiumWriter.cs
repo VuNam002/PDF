@@ -63,6 +63,21 @@ internal static class PdfiumWriter
         WriteReordered(buffer, order, password, output);
     }
 
+    /// <summary>Như <see cref="WriteDocument(IntPtr, int[], string?, Stream)"/> nhưng bỏ mật khẩu và quyền của file gốc.</summary>
+    public static byte[] WriteUnprotected(IntPtr document, int[] order)
+    {
+        using var buffer = new MemoryStream();
+        WriteDocument(document, buffer, SaveRemoveSecurity);
+        if (IsNaturalOrder(document, order))
+        {
+            return buffer.ToArray();
+        }
+
+        using var ordered = new MemoryStream();
+        WriteReordered(buffer, order, null, ordered);
+        return ordered.ToArray();
+    }
+
     /// <summary>Các trang vẫn đúng như trong PDFium, không phải sắp xếp lại khi ghi.</summary>
     public static bool IsNaturalOrder(IntPtr document, int[] order) =>
         order.Length == FPDF_GetPageCount(document) && order.Select((page, i) => page == i).All(same => same);
@@ -99,7 +114,7 @@ internal static class PdfiumWriter
         }
     }
 
-    internal static void WriteDocument(IntPtr document, Stream output)
+    internal static void WriteDocument(IntPtr document, Stream output, uint flags = SaveNoIncremental)
     {
         Exception? error = null;
         WriteBlock block = (_, data, size) =>
@@ -121,7 +136,7 @@ internal static class PdfiumWriter
         };
 
         var writer = new FileWrite { Version = 1, WriteBlock = Marshal.GetFunctionPointerForDelegate(block) };
-        var ok = FPDF_SaveAsCopy(document, ref writer, SaveNoIncremental);
+        var ok = FPDF_SaveAsCopy(document, ref writer, flags);
         GC.KeepAlive(block);
         if (error is not null)
         {

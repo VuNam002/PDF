@@ -1,4 +1,5 @@
 using Microsoft.Maui.Controls.Shapes;
+using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Editor.Views;
 using PdfTricc.UI.Controls;
@@ -31,6 +32,8 @@ public sealed class ConvertPage : BaseView
     private readonly Select _format = new();
     private readonly Select _dpi = FormDialog.Choice(1, "Xem trên màn hình (96 dpi)", "Vừa (150 dpi)", "In ấn (300 dpi)");
     private readonly View _dpiField;
+    private readonly Select _ocr = FormDialog.Choice(0, "Tiếng Việt (có lẫn tiếng Anh)", "Chỉ tiếng Anh", "Không nhận dạng");
+    private readonly View _ocrField;
     private readonly Select _folder = new();
     private readonly ShadButton _convert = new() { HeightRequest = 36, CornerRadius = Radius, WidthRequest = 150, VerticalOptions = LayoutOptions.End };
     private readonly Label _progress = Muted(string.Empty, 12);
@@ -45,6 +48,8 @@ public sealed class ConvertPage : BaseView
         _table = BuildTable();
         _topButtons = BuildTopButtons();
         _dpiField = Field("Độ nét", _dpi);
+        _ocrField = Field("Nhận dạng chữ (OCR)", _ocr);
+        ToolTipProperties.SetText(_ocr, "Đọc chữ trong ảnh để tìm và chép được trong file PDF.");
 
         var body = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)] };
         body.Add(BuildTop(), 0, 0);
@@ -85,6 +90,7 @@ public sealed class ConvertPage : BaseView
             }
         };
         _dpi.SelectedIndexChanged += (_, _) => viewModel.Dpi = ConvertPageViewModel.Sharpness[Math.Max(0, _dpi.SelectedIndex)];
+        _ocr.SelectedIndexChanged += (_, _) => viewModel.Ocr = _ocr.SelectedIndex switch { 1 => OcrLanguage.English, 2 => null, _ => OcrLanguage.Vietnamese };
         _folder.SelectedIndexChanged += (_, _) => PickFolderAsync().FireAndForget();
         _convert.Clicked += (_, _) =>
         {
@@ -119,11 +125,8 @@ public sealed class ConvertPage : BaseView
     private View BuildSide()
     {
         var groups = new VerticalStackLayout { Spacing = 16, Padding = new Thickness(10, 14) };
-        AddGroup("Chuyển từ PDF", _viewModel.Tools.Where(t => t.Office is null).Select(ToolRow));
-        if (_viewModel.Tools.Any(t => t.Office is not null))
-        {
-            AddGroup("Chuyển sang PDF", _viewModel.Tools.Where(t => t.Office is not null).Select(ToolRow));
-        }
+        AddGroup("Chuyển từ PDF", _viewModel.Tools.Where(t => t.IsFromPdf).Select(ToolRow));
+        AddGroup("Chuyển sang PDF", _viewModel.Tools.Where(t => !t.IsFromPdf).Select(ToolRow));
 
         AddGroup("Công cụ khác",
         [
@@ -171,7 +174,7 @@ public sealed class ConvertPage : BaseView
     {
         ConvertKind.PdfToWord or ConvertKind.WordToPdf => LucideIcons.FileText,
         ConvertKind.PdfToExcel or ConvertKind.ExcelToPdf => LucideIcons.FileSpreadsheet,
-        ConvertKind.PdfToImages => LucideIcons.FileImage,
+        ConvertKind.PdfToImages or ConvertKind.PicturesToPdf => LucideIcons.FileImage,
         ConvertKind.PowerPointToPdf => LucideIcons.Presentation,
         _ => LucideIcons.FileType,
     };
@@ -305,7 +308,7 @@ public sealed class ConvertPage : BaseView
 
         var row = Row(check, name, pages, range, status, actions);
         row.HeightRequest = 52;
-        pages.IsVisible = range.IsVisible = _viewModel.Tool.Office is null;
+        pages.IsVisible = range.IsVisible = _viewModel.Tool.IsFromPdf;
         row.Add(RowLine());
         return row;
     }
@@ -346,7 +349,7 @@ public sealed class ConvertPage : BaseView
     private Grid Row(View check, View name, View pages, View range, View status, View actions)
     {
         // Office chỉ chuyển cả file, nên không có số trang và khoảng trang; bỏ hai cột đó đi.
-        var fromPdf = _viewModel.Tool.Office is null;
+        var fromPdf = _viewModel.Tool.IsFromPdf;
         var row = new Grid
         {
             ColumnDefinitions =
@@ -379,6 +382,7 @@ public sealed class ConvertPage : BaseView
         bottom.Add(Field("Lưu thành", _format), 0);
         bottom.Add(Field("Thư mục xuất", _folder), 1);
         bottom.Add(_dpiField, 2);
+        bottom.Add(_ocrField, 2);
         bottom.Add(new VerticalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.End, WidthRequest = 170, Children = { _progress, _convert } }, 3);
         var line = new BoxView { HeightRequest = 1, VerticalOptions = LayoutOptions.Start, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
@@ -432,15 +436,16 @@ public sealed class ConvertPage : BaseView
     {
         var tool = _viewModel.Tool;
         _title.Text = tool.Title;
-        _emptyTitle.Text = tool.Office is null ? "Thêm file PDF cần chuyển" : $"Thêm file {tool.Title.Split(' ')[0]} cần chuyển";
+        _emptyTitle.Text = tool.IsFromPdf ? "Thêm file PDF cần chuyển" : $"Thêm file {tool.Title.Split(' ')[0].Replace("Ảnh", "ảnh")} cần chuyển";
         _emptyHint.Text = $"Kéo thả file hoặc thư mục vào đây ({string.Join(", ", tool.Inputs)})";
         _tools.ForEach(t => t.Row.IsSelected = t.Tool == tool);
         _isUpdating = true;
         Fill(_format, tool.Formats.Select(f => f.Name).ToList(), Array.IndexOf(tool.Formats, tool.Format));
         _isUpdating = false;
         _dpiField.IsVisible = tool.Kind == ConvertKind.PdfToImages;
+        _ocrField.IsVisible = tool.Kind == ConvertKind.PicturesToPdf;
 
-        var fromPdf = tool.Office is null;
+        var fromPdf = tool.IsFromPdf;
         _pagesHeader.IsVisible = _rangeHeader.IsVisible = fromPdf;
         var columns = ((Grid)_pagesHeader.Parent).ColumnDefinitions;
         (columns[2].Width, columns[3].Width) = (new GridLength(fromPdf ? 70 : 0), new GridLength(fromPdf ? RangeWidth : 0));

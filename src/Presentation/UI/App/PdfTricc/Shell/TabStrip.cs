@@ -6,7 +6,8 @@ using PdfTricc.UI.Themes;
 namespace PdfTricc;
 
 /// <summary>
-/// Hàng tab ở mép trên cửa sổ và nút + mở trang chủ. Tab đang xem liền một mảng với dải công cụ bên dưới, các tab khác ngăn nhau bằng vạch mảnh.
+/// Hàng tab ở mép trên cửa sổ và nút + mở trang chủ. Mỗi tab là một viên bo tròn nằm giữa hàng: tab đang xem có nền sáng và viền mảnh, các tab khác ngăn nhau bằng vạch.
+/// Tab trang chủ chỉ rộng vừa tên.
 /// Nhiều tab thì tab hẹp lại, hẹp hết mức mới phải cuộn.
 /// </summary>
 internal sealed class TabStrip : Grid
@@ -16,14 +17,17 @@ internal sealed class TabStrip : Grid
     private const double Widest = 220;
     private const double Narrowest = 96;
     private const double Roomy = 130; // hẹp hơn thì chỉ tab đang xem có nút đóng, chừa chỗ cho tên
-    private const double TabHeight = 34;
-    private const double Curve = 8; // bo góc trên, và chỗ loe ra ở chân tab đang xem
-    private const double AddSize = 30;
+    private const double HomeWidth = 122;
+    private const double CloseWidth = 24; // nút đóng làm tab trang chủ rộng thêm chừng này
+    private const double TabHeight = 30;
+    private const double Edge = 8; // lề hai đầu hàng tab
+    private const double Gap = 4;
+    private const int Corner = 8;
     private const double Reserved = 150 + 48; // ba nút của cửa sổ, và một khoảng trống để kéo cửa sổ
 
     private readonly AppTabs _tabs;
     private readonly List<TabItem> _items = [];
-    private readonly HorizontalStackLayout _row = new() { Padding = new Thickness(Curve, 0) };
+    private readonly HorizontalStackLayout _row = new() { Padding = new Thickness(Edge, 0, Gap, 0), Spacing = Gap };
     private readonly ScrollView _scroll;
 
     public TabStrip(AppTabs tabs)
@@ -39,7 +43,7 @@ internal sealed class TabStrip : Grid
             VerticalScrollBarVisibility = ScrollBarVisibility.Never,
             Content = _row,
         };
-        var add = new RibbonButton { Icon = LucideIcons.Plus, IconSize = 16, WidthRequest = AddSize, HeightRequest = AddSize, CornerRadius = 15, Margin = new Thickness(0, 4, 0, 0), Padding = 0, HorizontalOptions = LayoutOptions.Center };
+        var add = new RibbonButton { Icon = LucideIcons.Plus, IconSize = 16, WidthRequest = TabHeight, HeightRequest = TabHeight, MinimumWidthRequest = TabHeight, MinimumHeightRequest = TabHeight, CornerRadius = Corner, Padding = 0, VerticalOptions = LayoutOptions.Center };
         ToolTipProperties.SetText(add, "Tab mới: mở trang chủ để chọn thêm file");
         SemanticProperties.SetDescription(add, "Tab mới");
         HideFocusRing(add);
@@ -104,9 +108,9 @@ internal sealed class TabStrip : Grid
             return;
         }
 
-        var each = _items[at].WidthRequest;
-        var left = at * each; // tính cả hai chỗ loe
-        var to = Math.Clamp(_scroll.ScrollX, left + each + 2 * Curve - _scroll.Width, left);
+        var left = _items.Take(at).Sum(i => i.WidthRequest + Gap);
+        var right = Edge + left + _items[at].WidthRequest + Gap;
+        var to = Math.Clamp(_scroll.ScrollX, Math.Min(left, right - _scroll.Width), left);
         _scroll.ScrollToAsync(to, 0, false).FireAndForget();
     }
 
@@ -117,19 +121,25 @@ internal sealed class TabStrip : Grid
             return;
         }
 
-        var room = Math.Max(Narrowest, Width - 2 * Curve - AddSize - Reserved);
-        var each = Math.Clamp(Math.Floor(room / _items.Count), Narrowest, Widest);
+        var room = Math.Max(Narrowest, Width - Edge - Gap - TabHeight - Reserved);
+        var home = _items.Where(i => i.Tab.Route == RouteNames.Home).ToList();
+        var files = _items.Count - home.Count;
+        var forFiles = room - Gap * (_items.Count - 1) - home.Sum(HomeSize);
+        var each = files == 0 ? Widest : Math.Clamp(Math.Floor(forFiles / files), Narrowest, Widest);
         foreach (var item in _items)
         {
-            item.WidthRequest = each;
-            item.IsNarrow = each < Roomy;
+            var isHome = item.Tab.Route == RouteNames.Home;
+            item.WidthRequest = isHome ? HomeSize(item) : each;
+            item.IsNarrow = !isHome && each < Roomy;
         }
 
-        var row = Math.Min(room, _items.Count * each) + 2 * Curve;
+        var row = Math.Min(room, _items.Sum(i => i.WidthRequest) + Gap * (_items.Count - 1)) + Edge + Gap;
         _scroll.WidthRequest = row;
-        Used = row + AddSize;
+        Used = row + TabHeight;
         UsedChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    private static double HomeSize(TabItem item) => HomeWidth + (item.CanClose ? CloseWidth : 0);
 
     // Màn của tab vừa rời bị ẩn thì Windows đưa tiêu điểm về nút đầu cửa sổ, tức một nút ở hàng này; đừng khoanh đen nó.
     private static void HideFocusRing(Button button)
@@ -148,12 +158,12 @@ internal sealed class TabStrip : Grid
     private sealed class TabItem : Grid
     {
         private readonly HitButton _back = new() { Variant = ButtonVariant.Ghost, CornerRadius = 0, Padding = 0, HeightRequest = TabHeight, MinimumHeightRequest = TabHeight };
-        private readonly Grid _active = new() { InputTransparent = true, IsVisible = false };
-        private readonly Border _hover = new() { InputTransparent = true, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 7 }, Margin = new Thickness(3, 1, 3, 5), Opacity = 0 };
-        private readonly BoxView _line = new() { InputTransparent = true, WidthRequest = 1, HeightRequest = 16, Margin = new Thickness(0, 0, 0, 4), HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
+        private readonly Border _active = new() { InputTransparent = true, IsVisible = false, StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = Corner } };
+        private readonly Border _hover = new() { InputTransparent = true, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = Corner }, Opacity = 0 };
+        private readonly BoxView _line = new() { InputTransparent = true, WidthRequest = 1, HeightRequest = 14, TranslationX = (Gap + 1) / 2, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
         private readonly Label _title = new() { FontSize = 12.5, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1, InputTransparent = true };
         private readonly Label _dot = new() { Text = "●", FontSize = 9, VerticalOptions = LayoutOptions.Center, TextColor = ShadcnColors.AccentAmber, InputTransparent = true };
-        private readonly RibbonButton _close = new() { Icon = LucideIcons.X, IconSize = 13, WidthRequest = 22, HeightRequest = 22, MinimumWidthRequest = 22, MinimumHeightRequest = 22, Margin = new Thickness(0, 2, 0, 0), Padding = 0, HorizontalOptions = LayoutOptions.Center };
+        private readonly RibbonButton _close = new() { Icon = LucideIcons.X, IconSize = 13, WidthRequest = 22, HeightRequest = 22, MinimumWidthRequest = 22, MinimumHeightRequest = 22, CornerRadius = 6, VerticalOptions = LayoutOptions.Center, Padding = 0, HorizontalOptions = LayoutOptions.Center };
 
         private bool _canClose = true;
         private bool _isNarrow;
@@ -162,9 +172,10 @@ internal sealed class TabStrip : Grid
         public TabItem(AppTab tab, AppTabs tabs)
         {
             Tab = tab;
-            VerticalOptions = LayoutOptions.End;
+            VerticalOptions = LayoutOptions.Center;
             HeightRequest = TabHeight;
-            BuildActive();
+            _active.SetToken(BackgroundColorProperty, ShadToken.Card);
+            _active.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
             _hover.SetToken(BackgroundColorProperty, ShadToken.SecondaryHover);
             _line.SetToken(BoxView.ColorProperty, ShadToken.MutedForeground);
             _line.Opacity = 0.35;
@@ -174,7 +185,7 @@ internal sealed class TabStrip : Grid
             (icon.VerticalOptions, icon.InputTransparent) = (LayoutOptions.Center, true);
             var content = new Grid
             {
-                Padding = new Thickness(12, 0, 8, 2),
+                Padding = new Thickness(12, 0, 6, 0),
                 ColumnSpacing = 8,
                 ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)],
                 InputTransparent = true,
@@ -230,31 +241,6 @@ internal sealed class TabStrip : Grid
             set => _line.IsVisible = value;
         }
 
-        // Bo hai góc trên; chân loe ra hai bên để nối liền với dải công cụ.
-        private void BuildActive()
-        {
-            var body = new Border { StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(Curve, Curve, 0, 0) } };
-            body.SetToken(BackgroundColorProperty, ShadToken.Card);
-            _active.Children.Add(body);
-            _active.Children.Add(Foot("M0,8 A8,8 0 0 0 8,0 L8,8 Z", LayoutOptions.Start, 1 - Curve));
-            _active.Children.Add(Foot("M8,8 A8,8 0 0 1 0,0 L0,8 Z", LayoutOptions.End, Curve - 1));
-        }
-
-        private static View Foot(string shape, LayoutOptions side, double shift)
-        {
-            var foot = new Microsoft.Maui.Controls.Shapes.Path
-            {
-                Data = (Geometry)new PathGeometryConverter().ConvertFromInvariantString(shape)!,
-                WidthRequest = Curve,
-                HeightRequest = Curve,
-                HorizontalOptions = side,
-                VerticalOptions = LayoutOptions.End,
-                TranslationX = shift, // lề âm thì bị đo thành rộng 0 và không vẽ; chờm 1 để không hở khe
-            };
-            foot.SetAppTheme<Brush>(Shape.FillProperty, new SolidColorBrush(ShadcnColors.Card), new SolidColorBrush(ShadcnColors.DarkCard));
-            return foot;
-        }
-
         private void SetHover(bool hover)
         {
             _isHovered = hover;
@@ -296,7 +282,6 @@ internal sealed class TabStrip : Grid
             _title.SetToken(Label.TextColorProperty, Tab.IsActive ? ShadToken.Foreground : ShadToken.MutedForeground);
             _dot.IsVisible = Tab.HasUnsavedChanges;
             _active.IsVisible = Tab.IsActive;
-            ZIndex = Tab.IsActive ? 1 : 0; // chân loe đè lên tab bên cạnh
             ShowHover();
             ShowClose();
             ToolTipProperties.SetText(_back, Tab.HasUnsavedChanges ? $"{Tab.Tip} (chưa lưu)" : Tab.Tip);

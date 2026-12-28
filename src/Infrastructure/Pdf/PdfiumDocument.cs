@@ -39,6 +39,10 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
 
     public bool IsSigned { get; init; }
 
+    public bool IsProtected { get; init; }
+
+    public bool CanChangeProtection { get; init; }
+
     public bool CanUndo => _done > 0;
 
     public bool CanRedo => _done < _edits.Count;
@@ -270,6 +274,41 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         return done;
     }
 
+    public async Task<IReadOnlyList<int>> SetHiddenTextAsync(IReadOnlyList<(int Page, IReadOnlyList<OcrLine> Lines)> pages, Action<int>? done = null, CancellationToken cancellationToken = default)
+    {
+        var failed = new List<int>();
+        await ExecuteAsync(() =>
+        {
+            var edits = new List<PdfiumEdit>();
+            var changed = new List<int>();
+            foreach (var (index, lines) in pages)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    edits.ForEach(e => e.Dispose());
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                var context = KeepOpen(index);
+                if (PdfiumHiddenText.Replace(context, _fonts, lines) is { } edit)
+                {
+                    edits.Add(edit);
+                    changed.Add(context.PhysicalPage);
+                }
+                else
+                {
+                    failed.Add(index);
+                }
+
+                done?.Invoke(edits.Count + failed.Count);
+            }
+
+            changed.ForEach(p => _losses.Remove(p));
+            return edits.Count switch { 0 => null, 1 => edits[0], _ => new EditGroup(edits) };
+        });
+        return failed;
+    }
+
     public Task<PdfClip> CopyItemsAsync(int pageIndex, IReadOnlyList<PdfPageItem> items) => ReadAsync<PdfClip>(() =>
         CanCopy ? Keep(PdfiumItems.Copy(KeepOpen(pageIndex), items)) : throw new InvalidOperationException("File cấm sao chép nội dung."));
 
@@ -488,6 +527,87 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
             PdfiumEngine.Gate.Release();
         }
     });
+
+    public Task<PdfSaveStatus> SaveProtectedAsync(string path, PdfProtection? protection) => Task.Run(async () =>
+    {
+        if (!CanChangeProtection)
+        {
+            throw new InvalidOperationException("Phải mở bằng mật khẩu chủ sở hữu mới đổi được bảo vệ.");
+        }
+
+        if (protection is { AllowsAll: false, OwnerPassword.Length: 0 })
+        {
+            throw new ArgumentException("Cấm việc gì thì phải có mật khẩu chủ sở hữu.", nameof(protection));
+        }
+
+        byte[] plain;
+        await PdfiumEngine.Gate.WaitAsync();
+        try
+        {
+            ObjectDisposedException.ThrowIf(_closed, this);
+            plain = PdfiumWriter.WriteUnprotected(handle, _order);
+        }
+        catch (IOException)
+        {
+            return PdfSaveStatus.Failed;
+        }
+        finally
+        {
+            PdfiumEngine.Gate.Release();
+        }
+
+        return PdfiumWriter.Save(path, output =>
+        {
+            if (protection is null)
+            {
+                output.Write(plain);
+            }
+            else
+            {
+                PdfEncryptor.Write(plain, protection, output);
+            }
+        });
+    });
+
+    public Task<PdfCompressed> CompressAsync(PdfCompression level, IJpegEncoder encoder, IProgress<double>? progress = null, CancellationToken cancellationToken = default) => Task.Run(async () =>
+    {
+        if (!CanChangeProtection)
+        {
+            throw new InvalidOperationException("Phải mở bằng mật khẩu chủ sở hữu mới giảm được dung lượng.");
+        }
+
+        var plain = await ReadAsync(() => PdfiumWriter.WriteUnprotected(handle, _order));
+        var compressor = new PdfCompressor(plain);
+        if (level != PdfCompression.Lossless)
+        {
+            compressor.Replace(await new PdfImageShrinker(level, encoder).RunAsync(plain, compressor.Images, progress, cancellationToken));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var content = compressor.Write();
+        await ReadAsync(() => Check(content)); // không bao giờ đưa ra một file mở không được
+        progress?.Report(1);
+        return new PdfCompressed(content, _done == 0 ? _size : plain.Length);
+    }, cancellationToken);
+
+    private unsafe bool Check(byte[] content)
+    {
+        fixed (byte* data = content)
+        {
+            var copy = FPDF_LoadMemDocument64((IntPtr)data, (nuint)content.Length, null);
+            try
+            {
+                return copy != IntPtr.Zero && PdfiumEngine.ReadPages(copy).SequenceEqual(Pages) ? true : throw new IOException("Bản đã nén không mở lại được đúng.");
+            }
+            finally
+            {
+                if (copy != IntPtr.Zero)
+                {
+                    FPDF_CloseDocument(copy);
+                }
+            }
+        }
+    }
 
     // Chạy ngầm lúc người dùng đang xem: chỉ giữ PDFium trong lúc chép ra bộ nhớ, từng chặng ngắn, và ghi đĩa sau khi đã nhả.
     public async Task<PdfSaveStatus> BackupAsync(string path)

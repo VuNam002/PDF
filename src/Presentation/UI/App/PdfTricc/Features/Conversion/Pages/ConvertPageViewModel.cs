@@ -1,7 +1,9 @@
 using System.ComponentModel;
+using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Conversion.Services;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Home.Services;
+using PdfTricc.UI.Controls;
 using PdfTricc.UI.Themes;
 
 namespace PdfTricc.Features.Conversion.Pages;
@@ -15,16 +17,21 @@ public enum ConvertKind
     WordToPdf,
     ExcelToPdf,
     PowerPointToPdf,
+    PicturesToPdf,
 }
 
 /// <param name="Extension">Có dấu chấm.</param>
-public sealed record ConvertFormat(string Name, string Extension);
+/// <param name="Merges">Mọi file đang chọn gộp thành một file ra.</param>
+public sealed record ConvertFormat(string Name, string Extension, bool Merges = false);
 
 /// <summary>Một công cụ ở thanh bên, có danh sách file và loại file ra riêng.</summary>
 /// <param name="Inputs">Các loại file nhận vào.</param>
-/// <param name="Office">Phần mềm dùng để chuyển sang PDF; null là lấy nội dung từ PDF ra.</param>
+/// <param name="Office">Phần mềm dùng để chuyển sang PDF; null là không cần Office.</param>
 public sealed record ConvertTool(ConvertKind Kind, string Title, string Icon, string[] Inputs, ConvertFormat[] Formats, OfficeApp? Office = null)
 {
+    /// <summary>Lấy nội dung từ PDF ra, nên có số trang và khoảng trang.</summary>
+    public bool IsFromPdf => Office is null && Kind != ConvertKind.PicturesToPdf;
+
     public ObservableCollection<ConvertItem> Items { get; } = [];
 
     public ConvertFormat Format { get; set; } = Formats[0];
@@ -54,6 +61,10 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
     [ObservableProperty]
     private int _dpi = 150;
 
+    /// <summary>Nhận dạng chữ khi chuyển ảnh sang PDF; null là không.</summary>
+    [ObservableProperty]
+    private OcrLanguage? _ocr = OcrLanguage.Vietnamese;
+
     /// <summary>Đang chuyển tới file thứ mấy; rỗng là không chạy.</summary>
     [ObservableProperty]
     private string _progress = string.Empty;
@@ -69,6 +80,8 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
             new(ConvertKind.PdfToExcel, "PDF sang Excel", AppIcons.Excel, pdf, [new("Bảng tính Excel (*.xlsx)", ".xlsx")]),
             new(ConvertKind.PdfToImages, "PDF sang ảnh", AppIcons.Image, pdf, [new("Ảnh PNG (*.png)", ".png"), new("Ảnh JPG (*.jpg)", ".jpg")]),
             new(ConvertKind.PdfToText, "PDF sang TXT", AppIcons.Text, pdf, [new("File chữ (*.txt)", ".txt")]),
+            new(ConvertKind.PicturesToPdf, "Ảnh sang PDF", AppIcons.Image, [".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"],
+                [new("Gộp thành một file PDF", ".pdf", Merges: true), new("Mỗi ảnh một file PDF", ".pdf")]),
         ];
         AddOffice(ConvertKind.WordToPdf, "Word sang PDF", AppIcons.Word, OfficeApp.Word, ".docx", ".doc", ".docm", ".rtf");
         AddOffice(ConvertKind.ExcelToPdf, "Excel sang PDF", AppIcons.Excel, OfficeApp.Excel, ".xlsx", ".xls", ".xlsm", ".xlsb");
@@ -160,7 +173,7 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
         foreach (var item in added)
         {
             item.PropertyChanged += OnItemChanged;
-            if (tool.Office is not null)
+            if (!tool.IsFromPdf)
             {
                 item.Set(ConvertState.Ready, "Sẵn sàng");
             }
@@ -186,7 +199,7 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
             Toast.Info("File đã có trong danh sách");
         }
 
-        if (tool.Office is null)
+        if (tool.IsFromPdf)
         {
             foreach (var item in added.Where(tool.Items.Contains))
             {
@@ -315,7 +328,8 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
             return;
         }
 
-        await RunBusyAsync(() => RunAsync(items, new ConvertOptions(tool.Office, tool.Format.Extension, Dpi, OutputFolder)), "Không chuyển được file");
+        var options = new ConvertOptions(tool.Office, tool.Format.Extension, Dpi, OutputFolder, tool.Kind == ConvertKind.PicturesToPdf ? Ocr : null);
+        await RunBusyAsync(() => tool.Format.Merges ? MergeAsync(items, options) : RunAsync(items, options, tool), "Không chuyển được file");
     }
 
     /// <summary>Dừng ở chỗ gần nhất dừng được. File đang nhờ Office chuyển thì chờ nốt file đó.</summary>
@@ -345,7 +359,53 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
         return true;
     }
 
-    private async Task RunAsync(List<ConvertItem> items, ConvertOptions options)
+    /// <summary>Gộp mọi ảnh thành một file. Một ảnh hỏng thì không tạo file, để khỏi thiếu trang mà không biết.</summary>
+    private async Task MergeAsync(List<ConvertItem> items, ConvertOptions options)
+    {
+        using var stop = _stop = new CancellationTokenSource();
+        var at = 0;
+        try
+        {
+            items.ForEach(i => i.Set(ConvertState.Waiting, "Đang chờ"));
+            var path = await _converter.PicturesToPdfAsync([.. items.Select(i => i.Path)], options, i =>
+            {
+                at = i;
+                Progress = $"Đang đọc ảnh {i + 1}/{items.Count}";
+                items[i].Set(ConvertState.Running, "Đang đọc ảnh…");
+            }, text =>
+            {
+                at = -1;
+                if (_stop is { IsCancellationRequested: false })
+                {
+                    Progress = text;
+                }
+            }, stop.Token);
+            items.ForEach(i => i.Finish(path));
+            _recent.Add(path);
+            Toast.Show(ToastKind.Success, $"Đã gộp {items.Count} ảnh thành một file PDF", Path.GetFileName(path), 8000, "Mở file", () => _tabs.OpenFilesAsync([path]).FireAndForget());
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            var (state, text) = Explain(ex);
+            (at >= 0 ? items[at] : items[0]).Set(state, text);
+            Toast.Warning("Chưa tạo được file PDF", at >= 0 ? $"Ảnh “{items[at].Name}”: {text}. Bỏ ảnh này rồi chuyển lại." : text);
+        }
+        finally
+        {
+            foreach (var item in items.Where(i => !i.IsIdle))
+            {
+                item.Set(ConvertState.Ready, "Sẵn sàng");
+            }
+
+            _stop = null;
+            Progress = string.Empty;
+        }
+    }
+
+    private async Task RunAsync(List<ConvertItem> items, ConvertOptions options, ConvertTool tool)
     {
         using var stop = _stop = new CancellationTokenSource();
         var (done, failed) = (0, 0);
@@ -359,9 +419,12 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
                 item.Set(ConvertState.Running, "Đang mở file…");
                 try
                 {
-                    item.Finish(await _converter.ConvertAsync(item.Path, item.Password, item.From, item.To, options, t => item.StatusText = t, stop.Token));
+                    void Tell(string text) => item.StatusText = item.State == ConvertState.Running ? text : item.StatusText;
+                    item.Finish(tool.Kind == ConvertKind.PicturesToPdf
+                        ? await _converter.PicturesToPdfAsync([item.Path], options, _ => Tell("Đang đọc ảnh…"), Tell, stop.Token)
+                        : await _converter.ConvertAsync(item.Path, item.Password, item.From, item.To, options, Tell, stop.Token));
                     done++;
-                    if (options.Office is not null)
+                    if (!tool.IsFromPdf)
                     {
                         _recent.Add(item.Output!); // là PDF nên mở lại được từ trang chủ
                     }

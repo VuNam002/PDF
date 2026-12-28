@@ -85,7 +85,7 @@ public sealed class PdfExporter(IAppNavigator navigator)
         var texts = await ReadAllTextAsync(document);
         if (texts.All(t => t.Lines.Count == 0))
         {
-            Toast.Info("Không có chữ để xuất", "File này chỉ có ảnh, có thể là file scan.");
+            Toast.Info("Không có chữ để xuất", "File này chỉ có ảnh, có thể là file scan. Hãy bấm “Nhận dạng chữ” ở thẻ Trang chủ trước.");
             return;
         }
 
@@ -121,7 +121,11 @@ public sealed class PdfExporter(IAppNavigator navigator)
         return output.ToArray();
     }
 
-    public static async Task<IReadOnlyList<PdfPageText>> ReadAllTextAsync(IPdfDocument document)
+    /// <summary>Mọi chữ đọc được, kể cả lớp chữ nhận dạng từ ảnh scan.</summary>
+    public static async Task<IReadOnlyList<PdfPageText>> ReadAllTextAsync(IPdfDocument document) =>
+        [.. (await ReadPagesAsync(document)).Select(t => t.WithHidden())];
+
+    public static async Task<IReadOnlyList<PdfPageText>> ReadPagesAsync(IPdfDocument document)
     {
         var texts = new List<PdfPageText>();
         for (var i = 0; i < document.Pages.Count; i++)

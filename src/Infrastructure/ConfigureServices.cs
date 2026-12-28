@@ -6,6 +6,8 @@ public static class ConfigureServices
     {
         services.AddSingleton<IDateTime, DateTimeService>();        services.AddSingleton<IPdfEngine, PdfTricc.Infrastructure.Pdf.PdfiumEngine>();
 
+        services.AddSingleton<IOcrEngine, PdfTricc.Infrastructure.Ocr.TesseractOcr>();
+
         return services;
     }
 }

@@ -151,3 +151,91 @@ save(doc, "hinh.pdf")
 
 (OUT / "hong.pdf").write_bytes(b"%PDF-1.7\n" + bytes(range(256)) * 8)
 (OUT / "rong.pdf").write_bytes(b"")
+
+# Ảnh cho chức năng giảm dung lượng, mỗi trang một kiểu. Xem PdfCompressTests.cs. (cần thêm: pip install numpy pillow)
+import io
+import numpy
+from PIL import Image
+
+
+def photo(width, height, mode="RGB"):
+    """Ảnh giống ảnh chụp: chuyển màu êm, có hạt nhẹ."""
+    y, x = numpy.mgrid[0:height, 0:width]
+    noise = numpy.random.default_rng(1).normal(0, 1.5, (height, width))
+    bands = [128 + 100 * numpy.sin(x / width * a + y / height * b) + noise for a, b in ((5, 2), (3, 6), (1, 4))]
+    return Image.fromarray(numpy.clip(numpy.dstack(bands), 0, 255).astype("uint8")).convert(mode)
+
+
+def jpeg(image, quality=92):
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=quality)
+    return out.getvalue()
+
+
+RECT = (100, 100, 300, 250)
+doc = pymupdf.open()
+big = jpeg(photo(1000, 750))
+doc.new_page(width=595, height=842).insert_image(RECT, stream=big)  # 0: JPEG rất nét
+page = doc.new_page(width=595, height=842)  # 1: dùng lại ảnh đó, trang xoay
+page.insert_image(RECT, stream=big)
+page.set_rotation(90)
+doc.new_page(width=595, height=842).insert_image(RECT, stream=jpeg(photo(1000, 750, "L")))  # 2: xám
+doc.new_page(width=595, height=842).insert_image(RECT, stream=jpeg(photo(320, 240, "CMYK")))  # 3: màu in ấn, phải giữ nguyên
+page = doc.new_page(width=595, height=842)  # 4: ảnh PNG có chỗ trong suốt
+page.draw_rect(page.rect, fill=(1, 1, 0))
+clear = photo(280, 210).convert("RGBA")
+clear.putalpha(Image.linear_gradient("L").resize((280, 210)))
+out = io.BytesIO()
+clear.save(out, "PNG")
+page.insert_image(RECT, stream=out.getvalue())
+inner = pymupdf.open()
+inner.new_page(width=595, height=842).insert_image(RECT, stream=jpeg(photo(600, 450).rotate(180)))
+doc.new_page(width=595, height=842).show_pdf_page(pymupdf.Rect(0, 0, 297, 421), inner, 0)  # 5: trong khối lồng, thu còn nửa
+page = doc.new_page(width=595, height=842)  # 6: chụp màn hình, nét sắc
+screen = pymupdf.open()
+put(screen.new_page(width=300, height=225), 20, 60, "Chữ trong ảnh chụp màn hình")
+page.insert_image(RECT, pixmap=screen[0].get_pixmap(dpi=200))
+put(page, 72, 400, "Chữ thật vẫn chọn được")
+doc.subset_fonts()
+doc.save(OUT / "anh.pdf", garbage=4, deflate=True)
+
+# Trang scan cho chức năng nhận dạng chữ. Xem PdfOcrTests.cs. (cần numpy, pillow)
+SCAN_VI = """CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+Độc lập - Tự do - Hạnh phúc
+Căn cứ nhu cầu thực tế và khả năng đáp ứng của hai bên, chúng tôi gồm có:
+Bên A: Công ty Trách nhiệm hữu hạn Xây dựng Trường Thịnh
+Địa chỉ: 45 Nguyễn Huệ, phường Bến Nghé, quận 1, Thành phố Hồ Chí Minh
+Người đại diện: Ông Lưu Quỳnh Đức, chức vụ: Giám đốc kỹ thuật
+Điều 1. Bên B cung cấp phần mềm quản lý kho, hướng dẫn sử dụng và bảo hành
+trong thời hạn mười hai tháng kể từ ngày nghiệm thu bàn giao.
+Tổng giá trị hợp đồng là 250.000.000 đồng, đã bao gồm thuế giá trị gia tăng.""".split("\n")
+SCAN_EN = """This agreement is made between the supplier and the customer.
+The supplier shall deliver all software modules within sixty working days.
+Any change request must be approved in writing by both project managers.""".split("\n")
+
+
+def scan(lines, angle=0, light=1.0, noise=0, turn=0):
+    """Ảnh JPEG của một trang A4 chụp 200 dpi: nghiêng, bên phải tối dần, có hạt."""
+    from PIL import ImageDraw, ImageFont
+    image = Image.new("L", (1654, 2339), 255)
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(r"C:\Windows\Fonts\times.ttf", 36)
+    for i, line in enumerate(lines):
+        draw.text((160, 200 + 70 * i), line, font=font, fill=20)
+    pixels = numpy.asarray(image.rotate(angle, fillcolor=255, resample=Image.BICUBIC)).astype(float)
+    pixels = pixels * numpy.linspace(1, light, pixels.shape[1])[None, :] + numpy.random.default_rng(3).normal(0, noise, pixels.shape)
+    image = Image.fromarray(pixels.clip(0, 255).astype("uint8")).rotate(turn, expand=True)
+    return jpeg(image, 60)
+
+
+doc = pymupdf.open()
+for options in ({}, {"angle": 1.2, "light": 0.6, "noise": 6}, {"turn": 90}, {}):
+    turned = options.get("turn", 0) != 0
+    page = doc.new_page(width=842 if turned else 595, height=595 if turned else 842)
+    page.insert_image(page.rect, stream=scan(SCAN_VI, **options))
+    if turned:
+        page.set_rotation(90)
+page.insert_text((400, 800), "Trang bốn", fontname="arial", fontfile=r"C:\Windows\Fonts\arial.ttf", fontsize=12)
+page = doc.new_page(width=595, height=842)
+page.insert_image(page.rect, stream=scan(SCAN_EN))
+save(doc, "scan.pdf")

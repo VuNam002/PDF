@@ -35,6 +35,9 @@ public sealed record PdfTextPlace(IReadOnlyList<PdfTextLine> Lines, double X, do
 /// <param name="Style">Kiểu của phần đầu dòng.</param>
 public sealed record PdfTextLine(int Id, string Text, double X, double Y, double Width, double Height, PdfTextStyle Style)
 {
+    /// <summary>Phải xoay trang mấy góc vuông theo chiều kim đồng hồ thì dòng này mới đứng thẳng.</summary>
+    public int Turn { get; init; }
+
     public bool Contains(double x, double y) => x >= X && x <= X + Width && y >= Y && y <= Y + Height;
 }
 
@@ -53,7 +56,21 @@ public enum PdfPageTextKind
     Locked,
 }
 
-public sealed record PdfPageText(PdfPageTextKind Kind, IReadOnlyList<PdfTextLine> Lines);
+/// <param name="Lines">Các dòng nhìn thấy và sửa được.</param>
+public sealed record PdfPageText(PdfPageTextKind Kind, IReadOnlyList<PdfTextLine> Lines)
+{
+    /// <summary>Số thứ tự của dòng ẩn bắt đầu từ đây, để không trùng với dòng sửa được.</summary>
+    public const int FirstHidden = 1_000_000;
+
+    /// <summary>Lớp chữ ẩn đọc từ ảnh scan (OCR): tìm, chép, xuất ra được nhưng không sửa được.</summary>
+    public IReadOnlyList<PdfTextLine> Hidden { get; init; } = [];
+
+    /// <summary>Ảnh phủ quá nửa trang: trang scan hoặc ảnh chụp, kể cả khi đã đặt thêm chữ lên trên.</summary>
+    public bool IsPicture { get; init; }
+
+    /// <summary>Mọi chữ đọc được trên trang, dùng khi xuất ra.</summary>
+    public PdfPageText WithHidden() => Hidden.Count == 0 ? this : this with { Lines = [.. Lines, .. Hidden] };
+}
 
 /// <summary>Cách xử lý khi dòng mới dài quá lề phải (BR04).</summary>
 public enum PdfTextFit

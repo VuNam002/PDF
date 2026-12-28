@@ -3,6 +3,7 @@ using PdfTricc.Features.Conversion.Services;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Home.Services;
 using PdfTricc.Infrastructure.Licensing;
+using PdfTricc.Infrastructure.Stamps;
 using PdfTricc.UI.Controls;
 
 namespace PdfTricc;
@@ -22,6 +23,7 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<IAppNavigator>(sp => sp.GetRequiredService<AppNavigator>());
         builder.Services.AddTransient(_ => new RecoveryStore(Path.Combine(FileSystem.AppDataDirectory, "khoi-phuc")));
         builder.Services.AddSingleton(_ => new RecentFiles(Path.Combine(FileSystem.AppDataDirectory, "gan-day.json")));
+        builder.Services.AddSingleton(_ => new StampLibrary(Path.Combine(FileSystem.AppDataDirectory, "con-dau")));
         builder.Services.AddSingleton<PdfOpener>();
         builder.Services.AddSingleton<PdfExporter>();
         builder.Services.AddSingleton<FileConverter>();

@@ -112,19 +112,44 @@ internal static class PdfiumPageText
         }
     }
 
-    public static List<TextRow> Rows(IntPtr page) => Group(Runs(page));
+    public static List<TextRow> Rows(IntPtr page) => Group(Runs(page, hidden: false));
+
+    /// <summary>Các dòng của lớp chữ ẩn trên ảnh scan: tìm và chép được, không sửa được.</summary>
+    public static List<TextRow> HiddenRows(IntPtr page) => Group(Runs(page, hidden: true));
 
     public static PdfPageText Read(IntPtr page, PdfPageSize size)
     {
         var rows = Rows(page);
-        if (rows.Count > 0)
+        var text = new PdfPageText(rows.Count > 0 ? PdfPageTextKind.Editable : KindWithoutRows(page), Lines(page, size, rows))
         {
-            return new PdfPageText(PdfPageTextKind.Editable, [.. rows.Select((row, i) => ToLine(page, size, row, i))]);
-        }
+            Hidden = [.. HiddenRows(page).Select((row, i) => ToLine(page, size, row, PdfPageText.FirstHidden + i))],
+        };
+        return text with { IsPicture = HasPagePicture(page, size.Width * size.Height) };
+    }
 
+    private static PdfPageTextKind KindWithoutRows(IntPtr page)
+    {
         var hasImage = Enumerable.Range(0, FPDFPage_CountObjects(page)).Any(i => FPDFPageObj_GetType(FPDFPage_GetObject(page, i)) == ObjectImage);
         var hasText = Characters(page).Any(c => !char.IsWhiteSpace(c.Character));
-        return new PdfPageText(hasImage ? PdfPageTextKind.Scan : hasText ? PdfPageTextKind.Locked : PdfPageTextKind.Empty, []);
+        return hasImage ? PdfPageTextKind.Scan : hasText ? PdfPageTextKind.Locked : PdfPageTextKind.Empty;
+    }
+
+    /// <summary>Các ảnh, kể cả nằm trong khối lồng một lớp, phủ quá nửa trang. Máy scan hay cắt trang thành nhiều dải nên phải cộng lại.</summary>
+    private static bool HasPagePicture(IntPtr page, double area)
+    {
+        double covered = 0;
+        for (var i = 0; i < FPDFPage_CountObjects(page); i++)
+        {
+            var obj = FPDFPage_GetObject(page, i);
+            var type = FPDFPageObj_GetType(obj);
+            var isPicture = type == ObjectImage || (type == ObjectForm && Enumerable.Range(0, FPDFFormObj_CountObjects(obj)).Any(n => FPDFPageObj_GetType(FPDFFormObj_GetObject(obj, (uint)n)) == ObjectImage));
+            if (isPicture && FPDFPageObj_GetBounds(obj, out var left, out var bottom, out var right, out var top) != 0)
+            {
+                covered += (double)(right - left) * (top - bottom);
+            }
+        }
+
+        return covered > area / 2;
     }
 
     /// <summary>Từ toạ độ trong file ra toạ độ trên trang đang hiện (điểm, gốc trên trái, đã tính hướng xoay).</summary>
@@ -165,13 +190,13 @@ internal static class PdfiumPageText
         _ => (char)unicode,
     };
 
-    private static List<TextRun> Runs(IntPtr page)
+    private static List<TextRun> Runs(IntPtr page, bool hidden)
     {
         var runs = new Dictionary<IntPtr, TextRun>();
         for (var i = 0; i < FPDFPage_CountObjects(page); i++)
         {
             var obj = FPDFPage_GetObject(page, i);
-            if (FPDFPageObj_GetType(obj) != ObjectText || FPDFTextObj_GetTextRenderMode(obj) == RenderInvisible)
+            if (FPDFPageObj_GetType(obj) != ObjectText || FPDFTextObj_GetTextRenderMode(obj) == RenderInvisible != hidden)
             {
                 continue;
             }
@@ -376,7 +401,10 @@ internal static class PdfiumPageText
     private static PdfTextLine ToLine(IntPtr page, PdfPageSize size, TextRow row, int id)
     {
         var box = Box(page, size, row, row.First.Start, row.End);
-        return new PdfTextLine(id, row.Text, box.X, box.Y, box.Width, box.Height, row.First.Style);
+        var (dx, dy) = row.First.Direction;
+        var (from, to) = (ToDisplay(page, size, 0, 0), ToDisplay(page, size, dx * 100, dy * 100));
+        var turn = -(int)Math.Round(Math.Atan2(to.Y - from.Y, to.X - from.X) / (Math.PI / 2)) & 3;
+        return new PdfTextLine(id, row.Text, box.X, box.Y, box.Width, box.Height, row.First.Style) { Turn = turn };
     }
 
     private static PdfRect Box(IntPtr page, PdfPageSize size, TextRow row, double from, double to)
