@@ -8,8 +8,7 @@ using PdfTricc.UI.Controls;
 namespace PdfTricc.Features.Editor.Services;
 
 /// <summary>
-/// Xuất ra Word, Excel, chữ, ảnh và tách file. Dùng chung cho trang chủ và màn chỉnh sửa; file nguồn không đổi.
-/// <c>working</c> được gọi khi người dùng đã chọn xong và bắt đầu làm.
+/// Xuất ra Excel, chữ, ảnh và tách file ở màn chỉnh sửa; file nguồn không đổi. Chuyển cả loạt file thì ở màn chuyển đổi.
 /// </summary>
 public sealed class PdfExporter(IAppNavigator navigator)
 {
@@ -46,7 +45,7 @@ public sealed class PdfExporter(IAppNavigator navigator)
         string Number(int page) => page.ToString().PadLeft(digits, '0');
     }
 
-    public async Task ExportImagesAsync(IPdfDocument document, string name, Action<string>? working = null)
+    public async Task ExportImagesAsync(IPdfDocument document, string name)
     {
         int[] sharpness = [96, 150, 300];
         var (format, dpi, pagesText) = (FormDialog.Choice(0, "PNG (nét, file to)", "JPG (file nhỏ)"), FormDialog.Choice(1, "Xem trên màn hình (96 dpi)", "Vừa (150 dpi)", "In ấn (300 dpi)"), PagesInput());
@@ -60,7 +59,6 @@ public sealed class PdfExporter(IAppNavigator navigator)
         for (var i = 0; i < pages.Count; i++)
         {
             var page = pages[i];
-            working?.Invoke($"Đang xuất ảnh {i + 1}/{pages.Count}…");
             if (await document.RenderAsync(page, (int)Math.Round(document.Pages[page].Width / 72 * dots)) is not { } bmp)
             {
                 throw new InvalidOperationException($"Trang {page + 1} bị hỏng, không vẽ được.");
@@ -82,9 +80,8 @@ public sealed class PdfExporter(IAppNavigator navigator)
     }
 
     /// <param name="format">"xlsx" hoặc "txt". Chỉ có chữ, không có hình và đường kẻ bảng.</param>
-    public async Task ExportTextAsync(IPdfDocument document, string name, string format, Action<string>? working = null)
+    public async Task ExportTextAsync(IPdfDocument document, string name, string format)
     {
-        working?.Invoke("Đang đọc chữ trong file…");
         var texts = await ReadAllTextAsync(document);
         if (texts.All(t => t.Lines.Count == 0))
         {
@@ -102,23 +99,26 @@ public sealed class PdfExporter(IAppNavigator navigator)
             return;
         }
 
-        var content = await Task.Run(() =>
-        {
-            using var output = new MemoryStream();
-            switch (format)
-            {
-                case "xlsx":
-                    ExcelExport.WriteXlsx(output, texts);
-                    break;
-                default:
-                    output.Write([0xEF, 0xBB, 0xBF]);
-                    output.Write(Encoding.UTF8.GetBytes(TextExport.ToText(texts)));
-                    break;
-            }
+        Report(await WriteAsync(path, await Task.Run(() => TextFile(texts, format))), done, path);
+    }
 
-            return output.ToArray();
-        });
-        Report(await WriteAsync(path, content), done, path);
+    /// <summary>Nội dung file "xlsx" hoặc "txt".</summary>
+    /// <param name="firstPage">Số của trang đầu trong <paramref name="texts"/>, để đặt tên sheet.</param>
+    public static byte[] TextFile(IReadOnlyList<PdfPageText> texts, string format, int firstPage = 1)
+    {
+        using var output = new MemoryStream();
+        switch (format)
+        {
+            case "xlsx":
+                ExcelExport.WriteXlsx(output, texts, firstPage);
+                break;
+            default:
+                output.Write([0xEF, 0xBB, 0xBF]);
+                output.Write(Encoding.UTF8.GetBytes(TextExport.ToText(texts)));
+                break;
+        }
+
+        return output.ToArray();
     }
 
     public static async Task<IReadOnlyList<PdfPageText>> ReadAllTextAsync(IPdfDocument document)
@@ -153,15 +153,18 @@ public sealed class PdfExporter(IAppNavigator navigator)
         }
         else
         {
-            Toast.Error("Không ghi được file", status switch
-            {
-                PdfSaveStatus.FileInUse => "File đang mở ở chương trình khác.",
-                PdfSaveStatus.DiskFull => "Ổ đĩa đã đầy.",
-                PdfSaveStatus.AccessDenied => "Bạn không có quyền ghi vào đây. Hãy chọn nơi khác.",
-                _ => "Hãy chọn nơi khác rồi thử lại.",
-            });
+            Toast.Error("Không ghi được file", Reason(status));
         }
     }
+
+    /// <summary>Vì sao không ghi được file.</summary>
+    public static string Reason(PdfSaveStatus status) => status switch
+    {
+        PdfSaveStatus.FileInUse => "File đang mở ở chương trình khác.",
+        PdfSaveStatus.DiskFull => "Ổ đĩa đã đầy.",
+        PdfSaveStatus.AccessDenied => "Bạn không có quyền ghi vào đây. Hãy chọn nơi khác.",
+        _ => "Hãy chọn nơi khác rồi thử lại.",
+    };
 
     public static void ShowInFolder(string path) =>
         System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"")?.Dispose();

@@ -1,7 +1,6 @@
 using System.Globalization;
 using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
-using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Home.Services;
 using PdfTricc.UI.Controls;
 
@@ -26,16 +25,12 @@ public sealed record RecentRow(RecentFile File, long? Size)
     };
 }
 
-/// <summary>Trang chủ: các công cụ làm một lần rồi xong (chuyển đổi), file gần đây, và lối vào màn chỉnh sửa.</summary>
+/// <summary>Trang chủ: file gần đây, lối vào màn chỉnh sửa và màn chuyển đổi.</summary>
 public sealed partial class HomePageViewModel(
-    IAppNavigator appNavigator, AppTabs tabs, PdfOpener opener, PdfExporter exporter, RecentFiles recent, IAppInfoService appInfo, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog)
+    IAppNavigator appNavigator, AppTabs tabs, ConvertPageViewModel convert, RecentFiles recent, IAppInfoService appInfo, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog)
     : BaseViewModel(appNavigator)
 {
     private IReadOnlyList<RecentRow> _all = [];
-
-    /// <summary>Đang làm gì, hiện đè lên trang; rỗng là không làm gì hoặc đang chờ người dùng chọn.</summary>
-    [ObservableProperty]
-    private string _busyText = string.Empty;
 
     /// <summary>File gần đây, đã lọc theo ô tìm.</summary>
     [ObservableProperty]
@@ -142,123 +137,10 @@ public sealed partial class HomePageViewModel(
     [RelayCommand]
     private Task AboutAsync() => AppNavigator.ShowAlertAsync(AppConstants.AppName, $"Tác giả: {AppConstants.Author}\nPhần mềm chỉnh sửa PDF, phiên bản {appInfo.Version}", "Đóng", MessageKind.About);
 
-    // ---- Lấy nội dung ra khỏi PDF ----
+    // ---- Chuyển đổi ----
 
-    /// <summary>"xlsx" hoặc "txt".</summary>
-    [RelayCommand]
-    private Task PdfToTextAsync(string format) => WithPdfAsync(d => exporter.ExportTextAsync(d, Path.GetFileName(d.Path), format, Working), "Không chuyển được file");
+    public ConvertPageViewModel Converter => convert;
 
     [RelayCommand]
-    private Task PdfToImagesAsync() => WithPdfAsync(d => exporter.ExportImagesAsync(d, Path.GetFileName(d.Path), Working), "Không xuất được ảnh");
-
-    private Task WithPdfAsync(Func<IPdfDocument, Task> work, string errorMessage) => WorkAsync(async () =>
-    {
-        if (await PdfOpener.PickAsync() is not { } path || await opener.OpenForCopyAsync(path) is not { } document)
-        {
-            return;
-        }
-
-        await using (document)
-        {
-            await work(document);
-        }
-    }, errorMessage);
-
-    private void Working(string text) => BusyText = text;
-
-    private async Task WorkAsync(Func<Task> work, string errorMessage)
-    {
-        if (!await licenseDialog.AllowAsync())
-        {
-            return;
-        }
-
-        await RunBusyAsync(async () =>
-        {
-            try
-            {
-                await work();
-            }
-            finally
-            {
-                BusyText = string.Empty;
-            }
-        }, errorMessage);
-    }
-
-    // ---- Office sang PDF ----
-
-    [RelayCommand]
-    private Task OfficeToPdfAsync(OfficeApp app) => WorkAsync(async () =>
-    {
-        string[] extensions = app switch
-        {
-            OfficeApp.Word => [".docx", ".doc", ".docm", ".rtf"],
-            OfficeApp.Excel => [".xlsx", ".xls", ".xlsm", ".xlsb"],
-            _ => [".pptx", ".ppt", ".pptm", ".ppsx"],
-        };
-        if (await PdfOpener.PickAsync(PdfOpener.Options($"Chọn file {app}", extensions)) is not { } source
-            || await SavePdfDialog.ShowAsync(Path.GetDirectoryName(source)!, Path.GetFileNameWithoutExtension(source) + ".pdf") is not { } target)
-        {
-            return;
-        }
-
-        // Ghi ra chỗ tạm trước: chuyển hỏng giữa chừng thì file cũ ở nơi lưu vẫn còn.
-        var temp = Path.Combine(Path.GetTempPath(), $"pdftricc-{Guid.NewGuid():N}.pdf");
-        try
-        {
-            BusyText = $"Đang nhờ Microsoft {app} chuyển ra PDF…";
-            await OfficeToPdf.ConvertAsync(app, source, temp);
-            Finish(await PdfExporter.WriteAsync(target, await File.ReadAllBytesAsync(temp)), "Đã chuyển ra PDF", target);
-        }
-        catch (OfficeException ex)
-        {
-            Log.Warning(ex, "Không chuyển được {App} ra PDF", app);
-            Toast.Error("Không chuyển được file", ex.Message);
-        }
-        finally
-        {
-            TryDelete(temp);
-        }
-    }, "Không chuyển được file");
-
-    private void Finish(PdfSaveStatus status, string done, string path)
-    {
-        exporter.Report(status, done, path);
-        if (status == PdfSaveStatus.Success)
-        {
-            recent.Add(path); // bấm vào danh sách là mở ra xem được
-        }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Warning(ex, "Không xoá được file tạm");
-        }
-    }
-
-    // ---- Công cụ nằm trong màn chỉnh sửa: mở file rồi bật luôn ----
-
-    [RelayCommand]
-    private Task PdfToWordAsync() => EditWithAsync(editor =>
-    {
-        if (!editor.IsConvertingWord)
-        {
-            editor.StartOrganizeCommand.Execute(OrganizeMode.Word);
-        }
-    });
-
-    private async Task EditWithAsync(Action<EditorPageViewModel> start)
-    {
-        if (!IsBusy && await licenseDialog.AllowAsync() && await PdfOpener.PickAsync() is { } path && await tabs.OpenFilesAsync([path]) && tabs.Active?.Editor is { } editor)
-        {
-            start(editor);
-        }
-    }
+    private Task ConvertAsync(ConvertKind kind) => convert.ShowAsync(kind);
 }

@@ -242,8 +242,10 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
         }
     }
 
-    /// <summary>Có file đang ghi hoặc có thay đổi chưa lưu: chưa được đóng cửa sổ ngay.</summary>
-    public bool MustAskBeforeClose => _items.Exists(t => t.Editor is { MustAskBeforeClose: true });
+    private ConvertPageViewModel Converter => services.GetRequiredService<ConvertPageViewModel>();
+
+    /// <summary>Có file đang ghi, đang chuyển đổi hoặc có thay đổi chưa lưu: chưa được đóng cửa sổ ngay.</summary>
+    public bool MustAskBeforeClose => Converter.IsBusy || _items.Exists(t => t.Editor is { MustAskBeforeClose: true });
 
     /// <summary>Hỏi lần lượt từng file chưa lưu. true là đóng cửa sổ được.</summary>
     public async Task<bool> ConfirmCloseAsync()
@@ -256,6 +258,11 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
         _isClosing = true;
         try
         {
+            if (Converter.IsBusy && !await Converter.ConfirmStopAsync())
+            {
+                return false;
+            }
+
             foreach (var tab in _items.Where(t => t.Editor is { MustAskBeforeClose: true }).ToList())
             {
                 if (!await SelectAsync(tab) || !await tab.Editor!.ConfirmCloseAsync())

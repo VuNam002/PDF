@@ -68,7 +68,7 @@ public static partial class DocumentReader
         // Lề trái là chỗ nhiều dòng bắt đầu nhất, không tính các dòng căn giữa.
         var starts = pages.SelectMany(p => p).GroupBy(b => Math.Round(b.X)).ToDictionary(g => g.Key, g => g.Count());
         var often = Math.Max(2, 0.25 * starts.Values.Max());
-        var left = starts.Where(s => s.Value + starts.GetValueOrDefault(s.Key + 1) >= often).Min(s => s.Key);
+        var left = starts.Where(s => s.Value + starts.GetValueOrDefault(s.Key + 1) >= often).Select(s => s.Key).DefaultIfEmpty(starts.Keys.Min()).Min(); // không hai dòng nào thẳng lề thì lấy dòng sát trái nhất
         var ends = pages.Select(p => p.Max(b => b.Right)).Order().ToList();
         var right = size.Width - ends[(int)(0.75 * (ends.Count - 1))];
         var top = pages.Select(p => p.Min(b => b.Y)).Order().ElementAt((int)(0.2 * (pages.Count - 1)));

@@ -169,7 +169,7 @@ internal sealed class TabStrip : Grid
             _line.SetToken(BoxView.ColorProperty, ShadToken.MutedForeground);
             _line.Opacity = 0.35;
             View icon = tab.Editor is null
-                ? new ShadIcon { Glyph = LucideIcons.House, Size = 14 }
+                ? new ShadIcon { Glyph = tab.Route == RouteNames.Home ? LucideIcons.House : LucideIcons.Repeat, Size = 14 }
                 : new Image { Source = AppIcons.Pdf, WidthRequest = 16, HeightRequest = 16, Aspect = Aspect.AspectFit };
             (icon.VerticalOptions, icon.InputTransparent) = (LayoutOptions.Center, true);
             var content = new Grid

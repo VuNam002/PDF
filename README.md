@@ -60,7 +60,7 @@ PDF/
 | 7 | Che và gõ đè, khôi phục, in | Xong, chưa in thử bằng máy in thật |
 | 8 | Giao diện kiểu Word, bộ cài đặt | Xong, chưa thử cài trên máy khác, chưa ký số |
 | 9 | Các chức năng quen thuộc của Word (bảng dưới) | Xong, chưa thử file thật của khách |
-| 10 | Trang chủ, chuyển đổi qua lại Word, Excel, PowerPoint | Đã biên dịch; phần lõi đã thử trên file mẫu, chưa bấm thử hết trên giao diện |
+| 10 | Trang chủ, chuyển đổi hàng loạt qua lại Word, Excel, PowerPoint, ảnh, chữ | Đã biên dịch; phần lõi đã thử trên file mẫu, chưa bấm thử hết trên giao diện |
 
 ## Chức năng theo thẻ
 
@@ -107,7 +107,8 @@ Phím khai báo ở `App.xaml.cs` (`RegisterShortcuts`). Thêm phím thì thêm 
 
 Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa chỉ hiện khi mở một file (`EditorPageViewModel.ShowAsync` tự chuyển sang). Sửa PDF luôn mở hộp chọn file; về trang chủ mà file còn mở thì có nút Quay lại file đang mở. Đóng file thì về trang chủ.
 
-- Mở file có hỏi mật khẩu (`PdfOpener`) và xuất (`PdfExporter`) dùng chung cho cả hai màn.
+- Mọi ô chuyển đổi ở trang chủ mở tab Chuyển đổi (`Features/Conversion`) với công cụ chọn sẵn. `FileConverter` chuyển một file mà không hỏi gì; `ConvertPageViewModel` chạy lần lượt cả danh sách, lỗi ghi ở dòng của file. File ra không bao giờ đè lên file có sẵn. Thêm công cụ thì thêm một `ConvertTool`, thêm loại file ra thì thêm `ConvertFormat` và nhánh xử lý trong `FileConverter`.
+- PDF sang Word có xem trước và chọn từng khối vẫn ở màn chỉnh sửa, thẻ Tệp, nút Word.
 - Ghép và tách chỉ nằm trong màn chỉnh sửa: `OrganizeView` phủ lưới các trang (`PdfPagesView` với `CellWidth`) lên vùng xem; bấm khe giữa hai trang là chọn chỗ chèn hoặc chỗ cắt. Trạng thái ở `EditorPageViewModel.Organize.cs`.
 - PDF sang Excel (`ExcelExport`): cột đoán từ các ô thẳng nhau, mỗi trang một sheet. Số không chắc cách đọc, như "1.234", để nguyên thành chữ.
 - Word, Excel, PowerPoint sang PDF (`OfficeToPdf`) gọi Office đã cài trên máy qua COM, máy không có phần mềm nào thì trang chủ ẩn ô đó. Không dùng Word để mở PDF: nó đứng chờ ở cửa sổ ẩn.

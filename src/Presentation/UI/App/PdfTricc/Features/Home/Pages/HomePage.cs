@@ -1,6 +1,5 @@
 using Microsoft.Maui.Controls.Shapes;
 using PdfTricc.Features.Editor.Services;
-using PdfTricc.Features.Home.Services;
 using PdfTricc.Features.Home.Views;
 using PdfTricc.UI.Controls;
 using PdfTricc.UI.Themes;
@@ -46,9 +45,6 @@ public sealed class HomePage : BaseView
         drop.Drop += (_, e) => FileDrop.OpenAsync(e, viewModel.OpenFilesAsync).FireAndForget();
         page.GestureRecognizers.Add(drop);
 
-        var busy = BuildBusy();
-        Grid.SetColumnSpan(busy, 2);
-        page.Add(busy);
         Content = page;
 
         _asList.Clicked += (_, _) => ShowAs(cards: false);
@@ -172,23 +168,20 @@ public sealed class HomePage : BaseView
         List<View> tiles =
         [
             Tool("Sửa PDF", Picture(AppIcons.Pdf, 34), vm.OpenCommand, tip: "Chọn file để sửa chữ, chèn hình, ký, ghép, tách, đánh số trang, hình mờ, in…"),
-            Tool("PDF sang Word", Picture(AppIcons.Word, 34), vm.PdfToWordCommand, tip: "Chuyển sang file Word sửa được: đoạn văn, hình, bảng"),
-            Tool("PDF sang Excel", Picture(AppIcons.Excel, 34), vm.PdfToTextCommand, "xlsx", "Lấy chữ và số ra file .xlsx, mỗi trang một sheet"),
-            Tool("PDF sang ảnh", Picture(AppIcons.Image, 34), vm.PdfToImagesCommand, tip: "Mỗi trang thành một ảnh PNG hoặc JPG"),
         ];
-        AddOffice("Word sang PDF", AppIcons.Word, OfficeApp.Word);
-        AddOffice("Excel sang PDF", AppIcons.Excel, OfficeApp.Excel);
-        AddOffice("PPT sang PDF", AppIcons.PowerPoint, OfficeApp.PowerPoint);
+        tiles.AddRange(vm.Converter.Tools.Select(t => Tool(t.Title, Picture(t.Icon, 34), vm.ConvertCommand, t.Kind, Tip(t.Kind))));
         _tools.SetTiles(tiles);
 
-        // Máy không có phần mềm Office đó thì không chuyển được, nên không bày ra.
-        void AddOffice(string text, string icon, OfficeApp app)
+        static string Tip(ConvertKind kind) => kind switch
         {
-            if (OfficeToPdf.IsInstalled(app))
-            {
-                tiles.Add(Tool(text, Picture(icon, 34), vm.OfficeToPdfCommand, app, $"Chuyển bằng Microsoft {app} trên máy"));
-            }
-        }
+            ConvertKind.PdfToWord => "Chuyển nhiều file sang Word sửa được: đoạn văn, hình, bảng",
+            ConvertKind.PdfToExcel => "Lấy chữ và số của nhiều file ra .xlsx, mỗi trang một sheet",
+            ConvertKind.PdfToImages => "Mỗi trang thành một ảnh PNG hoặc JPG, chuyển được nhiều file",
+            ConvertKind.PdfToText => "Lấy phần chữ của nhiều file ra .txt",
+            ConvertKind.WordToPdf => "Chuyển nhiều file bằng Microsoft Word trên máy",
+            ConvertKind.ExcelToPdf => "Chuyển nhiều file bằng Microsoft Excel trên máy",
+            _ => "Chuyển nhiều file bằng Microsoft PowerPoint trên máy",
+        };
     }
 
     private static View Tool(string text, View icon, System.Windows.Input.ICommand command, object? parameter = null, string? tip = null)
@@ -335,20 +328,6 @@ public sealed class HomePage : BaseView
 
     // ---- Dùng chung ----
 
-    private static View BuildBusy()
-    {
-        var text = new Label { FontSize = 14, HorizontalOptions = LayoutOptions.Center };
-        text.SetBinding(Label.TextProperty, nameof(HomePageViewModel.BusyText));
-        var spinner = new ActivityIndicator { WidthRequest = 36, HeightRequest = 36, HorizontalOptions = LayoutOptions.Center };
-        spinner.SetBinding(ActivityIndicator.IsRunningProperty, nameof(HomePageViewModel.IsBusy));
-        var panel = Surface(new VerticalStackLayout { Spacing = 14, Children = { spinner, text } }, 12, ShadToken.Card);
-        panel.Padding = new Thickness(32, 24);
-        panel.HorizontalOptions = panel.VerticalOptions = LayoutOptions.Center;
-        var cover = new Grid { BackgroundColor = Color.FromRgba(0, 0, 0, 0.25), IsVisible = false, Children = { panel } };
-        cover.SetBinding(IsVisibleProperty, new Binding(nameof(HomePageViewModel.BusyText), converter: NotEmpty.Instance));
-        return cover;
-    }
-
     private static Grid Row(View name, View opened, View size, View more)
     {
         var row = new Grid
@@ -418,14 +397,5 @@ public sealed class HomePage : BaseView
         var tap = new TapGestureRecognizer();
         tap.Tapped += (_, _) => action();
         view.GestureRecognizers.Add(tap);
-    }
-
-    private sealed class NotEmpty : IValueConverter
-    {
-        public static readonly NotEmpty Instance = new();
-
-        public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => value is string { Length: > 0 };
-
-        public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
     }
 }
