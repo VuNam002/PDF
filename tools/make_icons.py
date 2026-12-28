@@ -156,6 +156,17 @@ def text():
     return d
 
 
+def scan():
+    """Trang scan có lớp chữ đọc được (OCR)."""
+    d = Drawing()
+    d.path(PAGE, "#53D7C3", "#0E8C7A")
+    d.path(FOLD, "#E0FBF5", "#ADEDE2", (66, 4, 88, 32))
+    for y, w in ((24, 42), (33, 42), (42, 30)):
+        d.rect(30, y - 2.5, w, 5, 2.5, "#FFFFFF")
+    d.badge("OCR", "#14B5A2", "#0A7A6C", "#04463E", width=64, height=17, gap=0.4, weight=1.2)
+    return d
+
+
 def render(svgs):
     """Mỗi SVG thành một ảnh 1024 x 1024 nền trong."""
     cell = 1024
@@ -183,7 +194,8 @@ def put(canvas, logo, x, y, size):
 def main():
     icons = {"file_word": word(), "file_excel": excel(), "file_powerpoint": powerpoint(),
              "file_pdf": pdf(), "file_image": image(), "file_text": text(),
-             "file_merge": merge(), "file_split": split()}
+             "file_merge": merge(), "file_split": split(),
+             "file_scan": scan()}
     svgs = {name: d.svg() for name, d in icons.items()}
     for name, svg in svgs.items():
         (RES / f"Images/{name}.svg").write_text(svg, encoding="utf-8", newline="\n")

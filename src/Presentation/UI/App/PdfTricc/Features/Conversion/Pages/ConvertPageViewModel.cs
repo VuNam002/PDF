@@ -14,6 +14,8 @@ public enum ConvertKind
     PdfToExcel,
     PdfToImages,
     PdfToText,
+    PdfToSearchable,
+    PdfToEditable,
     WordToPdf,
     ExcelToPdf,
     PowerPointToPdf,
@@ -80,6 +82,8 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
             new(ConvertKind.PdfToExcel, "PDF sang Excel", AppIcons.Excel, pdf, [new("Bảng tính Excel (*.xlsx)", ".xlsx")]),
             new(ConvertKind.PdfToImages, "PDF sang ảnh", AppIcons.Image, pdf, [new("Ảnh PNG (*.png)", ".png"), new("Ảnh JPG (*.jpg)", ".jpg")]),
             new(ConvertKind.PdfToText, "PDF sang TXT", AppIcons.Text, pdf, [new("File chữ (*.txt)", ".txt")]),
+            new(ConvertKind.PdfToSearchable, "Làm PDF đọc được", AppIcons.Scan, pdf, [new("File PDF đọc được (*.pdf)", ".pdf")]),
+            new(ConvertKind.PdfToEditable, "Scan sang chữ sửa được", AppIcons.Scan, pdf, [new("File PDF chữ sửa được (*.pdf)", ".pdf")]),
             new(ConvertKind.PicturesToPdf, "Ảnh sang PDF", AppIcons.Image, [".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"],
                 [new("Gộp thành một file PDF", ".pdf", Merges: true), new("Mỗi ảnh một file PDF", ".pdf")]),
         ];
@@ -328,7 +332,10 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
             return;
         }
 
-        var options = new ConvertOptions(tool.Office, tool.Format.Extension, Dpi, OutputFolder, tool.Kind == ConvertKind.PicturesToPdf ? Ocr : null);
+        var ocr = tool.Kind is ConvertKind.PicturesToPdf or ConvertKind.PdfToWord ? Ocr
+            : tool.Kind is ConvertKind.PdfToSearchable or ConvertKind.PdfToEditable ? Ocr ?? OcrLanguage.Vietnamese
+            : null;
+        var options = new ConvertOptions(tool.Office, tool.Format.Extension, Dpi, OutputFolder, ocr, Flatten: tool.Kind == ConvertKind.PdfToEditable);
         await RunBusyAsync(() => tool.Format.Merges ? MergeAsync(items, options) : RunAsync(items, options, tool), "Không chuyển được file");
     }
 
@@ -424,7 +431,7 @@ public sealed partial class ConvertPageViewModel : BaseViewModel
                         ? await _converter.PicturesToPdfAsync([item.Path], options, _ => Tell("Đang đọc ảnh…"), Tell, stop.Token)
                         : await _converter.ConvertAsync(item.Path, item.Password, item.From, item.To, options, Tell, stop.Token));
                     done++;
-                    if (!tool.IsFromPdf)
+                    if (!tool.IsFromPdf || tool.Kind is ConvertKind.PdfToSearchable or ConvertKind.PdfToEditable)
                     {
                         _recent.Add(item.Output!); // là PDF nên mở lại được từ trang chủ
                     }
