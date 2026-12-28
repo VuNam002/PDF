@@ -4,5 +4,7 @@ public static class RouteNames
 {
     public const string Home = "HomePage";
 
+    public const string Convert = "ConvertPage";
+
     public const string Editor = "EditorPage";
 }

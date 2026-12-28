@@ -4,6 +4,7 @@ global using CommunityToolkit.Mvvm.Input;
 global using PdfTricc.Common;
 global using PdfTricc.CoreMVVM;
 global using PdfTricc.Features.Settings.Services;
+global using PdfTricc.Features.Conversion.Pages;
 global using PdfTricc.Features.Editor.Pages;
 global using PdfTricc.Features.Home.Pages;
 global using PdfTricc.Features.Settings.Views;

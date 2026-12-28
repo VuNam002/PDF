@@ -16,8 +16,8 @@ public sealed class PdfOpener(IPdfEngine engine, IAppNavigator navigator)
 
     public static async Task<string?> PickAsync(PickOptions? options = null) => (await FilePicker.Default.PickAsync(options ?? Pdf))?.FullPath;
 
-    public static async Task<IReadOnlyList<string>> PickManyAsync() =>
-        [.. (await FilePicker.Default.PickMultipleAsync(Pdf) ?? []).OfType<FileResult>().Select(f => f.FullPath)];
+    public static async Task<IReadOnlyList<string>> PickManyAsync(PickOptions? options = null) =>
+        [.. (await FilePicker.Default.PickMultipleAsync(options ?? Pdf) ?? []).OfType<FileResult>().Select(f => f.FullPath)];
 
     /// <summary>Mở file, hỏi mật khẩu nếu cần. null khi không mở được (đã báo lỗi) hoặc người dùng huỷ.</summary>
     public async Task<IPdfDocument?> OpenAsync(string path)

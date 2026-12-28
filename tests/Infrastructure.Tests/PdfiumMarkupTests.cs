@@ -2,6 +2,7 @@ using System.IO.Compression;
 using PdfTricc.Application.Common.Export;
 using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
+using PdfTricc.Application.Common.Word;
 using PdfTricc.Infrastructure.Pdf;
 
 namespace PdfTricc.Infrastructure.Tests;
@@ -407,6 +408,33 @@ public sealed class PdfiumMarkupTests : IDisposable
         Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
         using var sheet = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
         Assert.Contains(page.Lines[0].Text, System.Xml.Linq.XDocument.Load(sheet).Root!.Value);
+    }
+
+    [Theory]
+    [InlineData("bieu-mau.pdf")] // không hai dòng nào bắt đầu thẳng nhau
+    [InlineData("hinh.pdf")]
+    [InlineData("thuong.pdf")]
+    public async Task Any_layout_can_be_read_for_word(string file)
+    {
+        await using var doc = await Open(file);
+        var layouts = new List<PdfPageLayout>();
+        for (var i = 0; i < doc.Pages.Count; i++)
+        {
+            layouts.Add(await doc.ReadLayoutAsync(i));
+        }
+
+        Assert.Equal(doc.Pages.Count, DocumentReader.Read(layouts, []).Pages.Count);
+    }
+
+    [Fact]
+    public async Task Sheets_are_named_after_their_page_numbers()
+    {
+        await using var doc = await Open("chu.pdf");
+        using var file = new MemoryStream();
+        ExcelExport.WriteXlsx(file, [await doc.ReadTextAsync(4), await doc.ReadTextAsync(5)], firstPage: 5);
+        using var zip = new ZipArchive(file, ZipArchiveMode.Read);
+        using var workbook = zip.GetEntry("xl/workbook.xml")!.Open();
+        Assert.Equal(["Trang 5", "Trang 6"], System.Xml.Linq.XDocument.Load(workbook).Descendants().Where(e => e.Name.LocalName == "sheet").Select(e => e.Attribute("name")!.Value));
     }
 
     [Theory]

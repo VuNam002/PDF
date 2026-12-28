@@ -1,4 +1,5 @@
 using PdfTricc.Application.Common.Interfaces;
+using PdfTricc.Features.Conversion.Services;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Home.Services;
 using PdfTricc.Infrastructure.Licensing;
@@ -23,6 +24,7 @@ public static class ServiceRegistration
         builder.Services.AddSingleton(_ => new RecentFiles(Path.Combine(FileSystem.AppDataDirectory, "gan-day.json")));
         builder.Services.AddSingleton<PdfOpener>();
         builder.Services.AddSingleton<PdfExporter>();
+        builder.Services.AddSingleton<FileConverter>();
         builder.Services.AddSingleton<IAppInfoService, AppInfoService>();
         builder.Services.AddSingleton<ILicenseService>(sp => new LicenseService(
             sp.GetRequiredService<IDateTime>(), Path.Combine(FileSystem.AppDataDirectory, "ban-quyen.dat"), @"Software\Vu Ha Nam\PDF\License"));
@@ -38,6 +40,7 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<MainPageViewModel>();
 
         builder.AddView<HomePage, HomePageViewModel>(RouteNames.Home, "Trang chủ", keepAlive: true);
+        builder.AddView<ConvertPage, ConvertPageViewModel>(RouteNames.Convert, "Chuyển đổi", keepAlive: true); // đóng tab thì vẫn chuyển nốt
         builder.Services.AddTransient<EditorPageViewModel>(); // mỗi file một bộ, xem AppTabs
 
         return builder;

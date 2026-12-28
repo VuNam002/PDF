@@ -18,7 +18,8 @@ public static class ExcelExport
     private const string Packages = "http://schemas.openxmlformats.org/package/2006/relationships";
     private const string General = "General";
 
-    public static void WriteXlsx(Stream output, IReadOnlyList<PdfPageText> pages)
+    /// <param name="firstPage">Số của trang đầu trong <paramref name="pages"/>, để đặt tên sheet.</param>
+    public static void WriteXlsx(Stream output, IReadOnlyList<PdfPageText> pages, int firstPage = 1)
     {
         var styles = new List<(string Format, bool Bold)> { (General, false) };
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
@@ -36,7 +37,7 @@ public static class ExcelExport
             for (var i = 1; i <= pages.Count; i++)
             {
                 xml.WriteStartElement("sheet", Main);
-                xml.WriteAttributeString("name", $"Trang {i}");
+                xml.WriteAttributeString("name", $"Trang {firstPage + i - 1}");
                 xml.WriteAttributeString("sheetId", $"{i}");
                 xml.WriteAttributeString("id", Relations, $"rId{i}");
                 xml.WriteEndElement();
