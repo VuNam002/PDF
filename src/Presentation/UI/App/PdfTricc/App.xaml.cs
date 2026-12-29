@@ -40,6 +40,7 @@ public partial class App : Microsoft.Maui.Controls.Application
             ExtendIntoTitleBar(window, page.TitleDragArea);
             RegisterShortcuts(window, page);
             AskBeforeClose(window, _services.GetRequiredService<AppTabs>());
+            CenterWindow(window);
         };
 #endif
         return window;
@@ -152,6 +153,33 @@ public partial class App : Microsoft.Maui.Controls.Application
         // Chờ dàn trang xong mới đọc được vị trí mới của vùng kéo.
         dragArea.SizeChanged += (_, _) => dragArea.Dispatcher.Dispatch(UpdateDragRegion);
         UpdateDragRegion();
+    }
+
+    private static bool _centered;
+
+    /// <summary>Đưa cửa sổ ra giữa màn hình (vùng làm việc) khi mở app. Chỉ làm một lần.</summary>
+    private static void CenterWindow(Window window)
+    {
+        if (_centered || window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window native)
+        {
+            return;
+        }
+
+        _centered = true;
+        // Hoãn tới sau khi MAUI áp xong cỡ và vị trí mặc định, nếu không lệnh canh giữa bị đè.
+        native.DispatcherQueue.TryEnqueue(() =>
+        {
+            var appWindow = native.AppWindow;
+            var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(appWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest);
+            if (area is null)
+            {
+                return;
+            }
+
+            var x = area.WorkArea.X + ((area.WorkArea.Width - appWindow.Size.Width) / 2);
+            var y = area.WorkArea.Y + ((area.WorkArea.Height - appWindow.Size.Height) / 2);
+            appWindow.Move(new global::Windows.Graphics.PointInt32(Math.Max(area.WorkArea.X, x), Math.Max(area.WorkArea.Y, y)));
+        });
     }
 
     private static bool _closeHooked;

@@ -307,7 +307,7 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*" IsVisible="{Binding HasDocument}">
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding HasDocument}">
             <BoxView Grid.Column="1" Grid.ColumnSpan="2" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Secondary}, Dark={x:Static themes:ShadcnColors.DarkMuted}}" />
             <controls:RibbonRail Grid.Column="0" ZIndex="2" WidthRequest="48" Padding="0,8" Spacing="4" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
                 <controls:RibbonButton x:Name="PagesSide" Icon="{x:Static themes:LucideIcons.Files}" IconSize="19" WidthRequest="38" HeightRequest="38" Padding="0" HorizontalOptions="Center" Command="{Binding ShowSideCommand}" CommandParameter="{x:Static vm:SidePanel.Pages}" ToolTipProperties.Text="Các trang" />
@@ -349,6 +349,33 @@
                 <Label Text="{Binding ToolHint}" FontSize="13" />
             </Border>
             <views:FindBar x:Name="Finder" Grid.Column="2" HorizontalOptions="End" VerticalOptions="Start" Margin="0,8,20,0" IsVisible="{Binding IsFinding}" />
+
+            <!-- Nút tròn mở chat (trạng thái thu gọn), nổi ở góc phải -->
+            <Border Grid.Column="2" x:Name="ChatBubble" ZIndex="3" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,20,20"
+                    WidthRequest="54" HeightRequest="54" Padding="0" StrokeThickness="0" StrokeShape="RoundRectangle 27"
+                    ToolTipProperties.Text="Trợ lý AI">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="{x:Static themes:ShadcnColors.AccentIndigo}" Offset="0" />
+                        <GradientStop Color="{x:Static themes:ShadcnColors.AccentPurple}" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.Shadow>
+                    <Shadow Brush="{x:Static themes:ShadcnColors.AccentPurple}" Opacity="0.4" Radius="12" Offset="0,3" />
+                </Border.Shadow>
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnOpenChat" />
+                </Border.GestureRecognizers>
+                <Label Text="{x:Static themes:LucideIcons.Sparkles}" FontFamily="{x:Static themes:ShadTheme.FontIcon}" FontSize="24" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+            </Border>
+
+            <!-- Cửa sổ chat chiếm cột riêng: trang co lại nhường chỗ, không đè lên nội dung -->
+            <Grid Grid.Column="3" x:Name="ChatDock" IsVisible="False" ColumnDefinitions="1,340"
+                  BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
+                <BoxView Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
+                <Border Grid.Column="1" x:Name="ChatFloat" VerticalOptions="Fill" Padding="0" StrokeThickness="0"
+                        BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}" />
+            </Grid>
         </Grid>
 
         <Grid x:Name="OrganizeHost" Grid.Row="2" IsVisible="False" />

@@ -21,6 +21,15 @@ public class Textarea : Editor
     }
 }
 
+/// <summary>Ô nhập nhiều dòng không viền, không nền — để đặt trong một khung tự vẽ.</summary>
+public class BareTextarea : Editor
+{
+    public BareTextarea()
+    {
+        AutoSize = EditorAutoSizeOption.TextChanges;
+    }
+}
+
 public class Select : Picker
 {
 }

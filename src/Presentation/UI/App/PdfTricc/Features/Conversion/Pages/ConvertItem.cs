@@ -89,7 +89,7 @@ public sealed partial class ConvertItem(string path) : ObservableObject
     {
         Output = output;
         Set(ConvertState.Done, "Đã chuyển xong");
-        IsChecked = false; // bấm Chuyển lần nữa thì chỉ còn các file chưa xong
+        IsChecked = false; 
     }
 
     public void ShowPages(int count)

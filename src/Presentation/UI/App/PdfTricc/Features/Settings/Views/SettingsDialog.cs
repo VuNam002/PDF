@@ -1,10 +1,12 @@
+using PdfTricc.Application.Common.Ai;
+using PdfTricc.Features.AiChat.Views;
 using PdfTricc.UI.Controls;
 using PdfTricc.UI.Themes;
 
 namespace PdfTricc.Features.Settings.Views;
 
 /// <summary>Màn con Cài đặt: đổi giao diện sáng/tối, xem phiên bản và mở thư mục nhật ký.</summary>
-public sealed class SettingsDialog(IAppInfoService appInfo, LicenseDialog license)
+public sealed class SettingsDialog(IAppInfoService appInfo, LicenseDialog license, IMcpHost mcpHost)
 {
     // Mỗi chế độ một icon và một màu riêng: mặt trời cam, mặt trăng chàm, màn hình xanh lơ.
     private static readonly (AppTheme Theme, string Icon, Color Color, string Tip)[] Themes =
@@ -19,6 +21,12 @@ public sealed class SettingsDialog(IAppInfoService appInfo, LicenseDialog licens
         var logs = IconButton(LucideIcons.FolderOpen, ShadcnColors.AccentAmber, "Mở thư mục nhật ký");
         logs.Clicked += (_, _) => appInfo.OpenLogFolder();
         OverlayHandle? handle = null;
+        var ai = new ShadButton { Text = "Cấu hình", Size = ButtonSize.Sm, Variant = ButtonVariant.Outline };
+        ai.Clicked += (_, _) =>
+        {
+            handle?.Close();
+            new AiSettingsDialog(mcpHost).ShowAsync().FireAndForget();
+        };
         var activate = new ShadButton { Text = license.Summary, Size = ButtonSize.Sm, Variant = ButtonVariant.Outline };
         activate.Clicked += (_, _) =>
         {
@@ -33,6 +41,8 @@ public sealed class SettingsDialog(IAppInfoService appInfo, LicenseDialog licens
                 Children =
                 {
                     new SettingRow { Title = "Giao diện", Trailing = ThemeButtons() },
+                    new Separator(),
+                    new SettingRow { Title = "Trợ lý AI", Trailing = ai },
                     new Separator(),
                     new SettingRow { Title = "Bản quyền", Trailing = activate },
                     new Separator(),

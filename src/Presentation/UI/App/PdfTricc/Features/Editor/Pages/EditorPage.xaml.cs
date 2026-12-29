@@ -27,6 +27,7 @@ public partial class EditorPage : BaseView
     private readonly TextEditOverlay _textOverlay;
     private readonly SelectionOverlay _selectionOverlay;
     private readonly DocumentPanel _panel;
+    private readonly PdfTricc.Features.AiChat.Views.ChatPanel _chatPanel;
     private const string QuickBarKey = "thu-gon-thanh-nhanh";
     private const double QuickCircle = 48; // một nút tròn cùng lề và viền của thanh
 
@@ -46,6 +47,10 @@ public partial class EditorPage : BaseView
         _selectionOverlay = new SelectionOverlay(Viewer, viewModel);
         _panel = new DocumentPanel(viewModel);
         SideHost.Children.Add(_panel);
+        _chatPanel = new PdfTricc.Features.AiChat.Views.ChatPanel(viewModel.Chat);
+        _chatPanel.CloseRequested += (_, _) => CollapseChat();
+        _chatPanel.CollapseRequested += (_, _) => CollapseChat();
+        ChatFloat.Content = _chatPanel;
         Finder.Attach(Viewer, viewModel);
         ColorPopover.PopoverContent = BuildColors(TextColors, null, value =>
         {
@@ -149,11 +154,28 @@ public partial class EditorPage : BaseView
     {
         var side = ViewModel.Side;
         (PagesSide.IsActive, OutlineSide.IsActive, NotesSide.IsActive, FilesSide.IsActive) = (side == SidePanel.Pages, side == SidePanel.Outline, side == SidePanel.Notes, side == SidePanel.Files);
-        SlideSideAsync(side == SidePanel.Pages ? Thumbnails : side == SidePanel.None ? null : _panel).FireAndForget();
+        SlideSideAsync(side switch { SidePanel.Pages => Thumbnails, SidePanel.None or SidePanel.Chat => null, _ => _panel }).FireAndForget();
         if (side == SidePanel.Pages)
         {
             Dispatcher.Dispatch(Thumbnails.ShowCurrent);
         }
+    }
+
+    // Chat AI là cửa sổ nổi riêng bên phải; nút tròn là trạng thái thu gọn.
+    private void OnOpenChat(object? sender, EventArgs e) => OpenChat();
+
+    private void OpenChat()
+    {
+        ChatBubble.IsVisible = false;
+        ChatDock.IsVisible = true;
+        Motion.Enter(ChatDock, fromX: 24);
+        ViewModel.Chat.RefreshReadyAsync().FireAndForget();
+    }
+
+    private void CollapseChat()
+    {
+        ChatDock.IsVisible = false;
+        ChatBubble.IsVisible = true;
     }
 
     /// <summary>
