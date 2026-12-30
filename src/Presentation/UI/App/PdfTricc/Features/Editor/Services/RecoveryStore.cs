@@ -19,24 +19,31 @@ public sealed class RecoveryStore(string folder)
     private TimeSpan _lastDuration;
 
     /// <param name="Info">File .json đang giữ khoá.</param>
-    public sealed record Entry(string OriginalPath, DateTime Time, string Backup, FileStream Info);
+    public sealed record Entry(string OriginalPath, DateTime Time, string Backup, FileStream Info)
+    {
+        public bool IsWord => Path.GetExtension(Backup) == ".docx";
+    }
 
     private sealed record Details(string OriginalPath, DateTime Time);
 
     /// <summary>Gọi sau mỗi lần sửa. Ghi khi đã ngừng sửa một lúc; file nặng thì ghi thưa hơn để không làm chậm máy.</summary>
-    public void Changed(IPdfDocument document)
+    public void Changed(IPdfDocument document) => Changed(document.Path, ".pdf", document.BackupAsync);
+
+    /// <param name="extension">".pdf" hoặc ".docx".</param>
+    /// <param name="write">Ghi nội dung hiện tại ra đường dẫn này.</param>
+    public void Changed(string originalPath, string extension, Func<string, Task<PdfSaveStatus>> write)
     {
         _waiting?.Cancel();
         _waiting = new CancellationTokenSource();
-        WriteLaterAsync(document, _waiting.Token).FireAndForget();
+        WriteLaterAsync(originalPath, extension, write, _waiting.Token).FireAndForget();
     }
 
-    private async Task WriteLaterAsync(IPdfDocument document, CancellationToken stop)
+    private async Task WriteLaterAsync(string originalPath, string extension, Func<string, Task<PdfSaveStatus>> write, CancellationToken stop)
     {
         try
         {
             await Task.Delay(Quiet + 10 * _lastDuration, stop);
-            await WriteAsync(document, stop);
+            await WriteAsync(originalPath, extension, write, stop);
         }
         catch (OperationCanceledException)
         {
@@ -48,7 +55,7 @@ public sealed class RecoveryStore(string folder)
         }
     }
 
-    public async Task WriteAsync(IPdfDocument document, CancellationToken stop = default)
+    private async Task WriteAsync(string originalPath, string extension, Func<string, Task<PdfSaveStatus>> write, CancellationToken stop)
     {
         await _gate.WaitAsync(stop);
         try
@@ -56,9 +63,9 @@ public sealed class RecoveryStore(string folder)
             stop.ThrowIfCancellationRequested();
             Directory.CreateDirectory(folder);
             var id = Guid.NewGuid().ToString("N");
-            var backup = Path.Combine(folder, id + ".pdf");
+            var backup = Path.Combine(folder, id + extension);
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var status = await document.BackupAsync(backup);
+            var status = await write(backup);
             _lastDuration = watch.Elapsed;
             if (status != PdfSaveStatus.Success)
             {
@@ -68,10 +75,10 @@ public sealed class RecoveryStore(string folder)
 
             // Ghi xong bản mới rồi mới bỏ bản cũ.
             var info = new FileStream(Path.Combine(folder, id + ".json"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
-            info.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new Details(document.Path, DateTime.Now))));
+            info.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new Details(originalPath, DateTime.Now))));
             info.Flush(flushToDisk: true);
             var old = _current;
-            _current = new Entry(document.Path, DateTime.Now, backup, info);
+            _current = new Entry(originalPath, DateTime.Now, backup, info);
             Delete(old);
         }
         finally
@@ -112,6 +119,11 @@ public sealed class RecoveryStore(string folder)
             {
                 info = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
                 var backup = Path.ChangeExtension(file, ".pdf");
+                if (!File.Exists(backup))
+                {
+                    backup = Path.ChangeExtension(file, ".docx");
+                }
+
                 if (File.Exists(backup) && JsonSerializer.Deserialize<Details>(info) is { OriginalPath: not null } details)
                 {
                     found.Add(new Entry(details.OriginalPath, details.Time, backup, info));

@@ -38,7 +38,11 @@ internal sealed class ChatPanel : ContentView
         Content = grid;
 
         viewModel.Messages.CollectionChanged += OnMessagesChanged;
-        viewModel.Scrolled += (_, _) => Dispatcher.Dispatch(ScrollToEnd);
+        viewModel.Scrolled += (_, _) => Dispatcher.Dispatch(() =>
+        {
+            UpdateSteps(); // vừa có bước mới hoặc chữ mới
+            ScrollToEnd();
+        });
         AiSettings.Changed += () => Dispatcher.Dispatch(() =>
         {
             UpdateProvider();
@@ -48,6 +52,11 @@ internal sealed class ChatPanel : ContentView
         AiQuota.Changed += () => Dispatcher.Dispatch(UpdateQuota);
         viewModel.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(ChatViewModel.IsBusy))
+            {
+                Dispatcher.Dispatch(UpdateSteps);
+            }
+
             if (e.PropertyName == nameof(ChatViewModel.IsBusy) && !viewModel.IsBusy)
             {
                 AiQuota.RefreshAsync(force: true).FireAndForget(); // vừa hỏi xong, số đã đổi
@@ -88,13 +97,12 @@ internal sealed class ChatPanel : ContentView
     {
         var host = new Grid();
 
-        var hint = new Label
+        var hint = new Image
         {
-            Text = "Hỏi bất cứ điều gì về file PDF đang mở: tóm tắt, tìm thông tin, giải thích. Có thể nhờ nhận dạng chữ, chuyển trang scan hay xuất Word (sẽ hỏi trước khi đổi file).",
-            FontSize = 13, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(24, 0),
-            VerticalOptions = LayoutOptions.Center,
+            Source = "chat_robot.png", WidthRequest = 96, HeightRequest = 96, Aspect = Aspect.AspectFit,
+            HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
         };
-        hint.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
+        SemanticProperties.SetDescription(hint, "Trợ lý AI");
         hint.SetBinding(IsVisibleProperty, new Binding(nameof(ChatViewModel.ShowsHint)));
 
         var setupButton = new ShadButton { Text = "Mở Cài đặt", Size = ButtonSize.Sm };
@@ -120,7 +128,7 @@ internal sealed class ChatPanel : ContentView
 
     private View Composer()
     {
-        var input = new BareTextarea { Placeholder = "Hỏi về file PDF…", MinimumHeightRequest = 24, MaximumHeightRequest = 140, FontSize = 14, Margin = 0 };
+        var input = new BareTextarea { Placeholder = _viewModel.Placeholder, MinimumHeightRequest = 24, MaximumHeightRequest = 140, FontSize = 14, Margin = 0 };
         input.SetToken(BackgroundColorProperty, ShadToken.Card);
         input.SetBinding(Microsoft.Maui.Controls.InputView.TextProperty, new Binding(nameof(ChatViewModel.Input), BindingMode.TwoWay));
 
@@ -248,9 +256,12 @@ internal sealed class ChatPanel : ContentView
 
     private Border AddChip()
     {
-        var text = Shad.Text("Thêm file", 12);
-        text.VerticalOptions = LayoutOptions.Center;
-        var chip = Chip(new HorizontalStackLayout { Spacing = 5, Children = { Shad.Icon(LucideIcons.Plus, 14, ShadToken.MutedForeground), text } });
+        var icon = Shad.Icon(LucideIcons.Plus, 16, ShadToken.MutedForeground);
+        icon.HorizontalOptions = icon.VerticalOptions = LayoutOptions.Center;
+        var chip = Chip(icon);
+        chip.Padding = 0;
+        chip.WidthRequest = chip.HeightRequest = 30;
+        SemanticProperties.SetDescription(chip, "Thêm file");
         Shad.OnTap(chip, () => ShowAddMenu(chip));
         Shad.OnHover(chip, over => chip.BackgroundColor = ShadTheme.Current(over ? ShadToken.Hover : ShadToken.Background));
         ToolTipProperties.SetText(chip, "Gửi kèm file khác để AI xem: ảnh, PDF, Word, Excel. Cũng có thể kéo thả vào đây hoặc bấm Ctrl+V");
@@ -481,6 +492,17 @@ internal sealed class ChatPanel : ContentView
 
         steps.Add(turn);
         _views[turn] = steps;
+    }
+
+    /// <summary>Ba chấm nhấp nhô ở nhóm bước cuối khi AI đang làm; câu trả lời bắt đầu hiện hoặc AI dừng thì đứng yên.</summary>
+    private void UpdateSteps()
+    {
+        var last = _viewModel.IsBusy ? _viewModel.Messages.LastOrDefault(turn => turn.Outputs.Count == 0 && turn.Text.Length > 0) : null;
+        var running = last is null ? null : _views.GetValueOrDefault(last);
+        foreach (var steps in _list.Children.OfType<ChatSteps>())
+        {
+            steps.IsRunning = steps == running;
+        }
     }
 
     private static View Bubble(ChatTurn turn)

@@ -179,9 +179,9 @@ internal sealed class TabStrip : Grid
             _hover.SetToken(BackgroundColorProperty, ShadToken.SecondaryHover);
             _line.SetToken(BoxView.ColorProperty, ShadToken.MutedForeground);
             _line.Opacity = 0.35;
-            View icon = tab.Editor is null
+            View icon = tab.Editor is null && tab.Word is null
                 ? new ShadIcon { Glyph = tab.Route == RouteNames.Home ? LucideIcons.House : LucideIcons.Repeat, Size = 14 }
-                : new Image { Source = AppIcons.Pdf, WidthRequest = 16, HeightRequest = 16, Aspect = Aspect.AspectFit };
+                : new Image { Source = tab.Word is null ? AppIcons.Pdf : AppIcons.Word, WidthRequest = 16, HeightRequest = 16, Aspect = Aspect.AspectFit };
             (icon.VerticalOptions, icon.InputTransparent) = (LayoutOptions.Center, true);
             var content = new Grid
             {

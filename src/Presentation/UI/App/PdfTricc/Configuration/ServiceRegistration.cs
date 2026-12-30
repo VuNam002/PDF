@@ -47,6 +47,7 @@ public static class ServiceRegistration
         builder.AddView<HomePage, HomePageViewModel>(RouteNames.Home, "Trang chủ", keepAlive: true);
         builder.AddView<ConvertPage, ConvertPageViewModel>(RouteNames.Convert, "Chuyển đổi", keepAlive: true); // đóng tab thì vẫn chuyển nốt
         builder.Services.AddTransient<EditorPageViewModel>(); // mỗi file một bộ, xem AppTabs
+        builder.Services.AddTransient<WordPageViewModel>();
 
         return builder;
     }

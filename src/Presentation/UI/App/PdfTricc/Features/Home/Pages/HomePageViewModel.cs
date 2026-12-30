@@ -3,6 +3,7 @@ using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Home.Services;
 using PdfTricc.UI.Controls;
+using PdfTricc.UI.Themes;
 
 namespace PdfTricc.Features.Home.Pages;
 
@@ -12,6 +13,8 @@ public sealed record RecentRow(RecentFile File, long? Size)
     private static readonly CultureInfo Vietnamese = CultureInfo.GetCultureInfo("vi-VN");
 
     public string Path => File.Path;
+
+    public string Icon => System.IO.Path.GetExtension(File.Path).Equals(".docx", StringComparison.OrdinalIgnoreCase) ? AppIcons.Word : AppIcons.Pdf;
 
     public string Name => System.IO.Path.GetFileName(File.Path);
 
@@ -114,6 +117,12 @@ public sealed partial class HomePageViewModel(
 
     [RelayCommand]
     private Task NewFileAsync() => IsBusy ? Task.CompletedTask : tabs.NewFileAsync();
+
+    [RelayCommand]
+    private Task NewWordAsync() => IsBusy ? Task.CompletedTask : tabs.NewWordAsync();
+
+    [RelayCommand]
+    private Task OpenWordAsync() => IsBusy ? Task.CompletedTask : tabs.PickWordAsync();
 
     public Task OpenFilesAsync(IReadOnlyList<string> paths) => IsBusy ? Task.CompletedTask : tabs.OpenFilesAsync(paths);
 

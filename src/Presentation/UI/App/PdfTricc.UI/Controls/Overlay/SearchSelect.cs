@@ -19,7 +19,8 @@ public sealed class SearchSelect : ContentView
     public static readonly BindableProperty SearchPlaceholderProperty =
         BindableProperty.Create(nameof(SearchPlaceholder), typeof(string), typeof(SearchSelect), "Gõ để tìm…");
 
-    private const double PanelWidth = 260;
+    private const double MinPanelWidth = 72;
+    private const double NarrowWidth = 120; // hẹp hơn mức này thì bỏ biểu tượng, dành chỗ cho chữ
     private const double ListHeight = 288;
     private const int Batch = 40; // máy có thể có hàng trăm phông: vẽ dần khi cuộn tới
 
@@ -33,10 +34,10 @@ public sealed class SearchSelect : ContentView
         var grid = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], ColumnSpacing = 6 };
         grid.Add(_text, 0);
         grid.Add(Shad.Icon(ShadIcons.ChevronDown, 10, ShadToken.MutedForeground), 1);
-        _trigger = new Border { Content = grid, Padding = new Thickness(10, 0), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 6 } };
+        _trigger = new Border { Content = grid, Padding = new Thickness(10, 0), StrokeThickness = 0.5, StrokeShape = new RoundRectangle { CornerRadius = 6 } };
         _trigger.SetToken(BackgroundColorProperty, ShadToken.Card);
         _trigger.SetTokenBrush(Border.StrokeProperty, ShadToken.Input);
-        Shad.OnHover(_trigger, hover => _trigger.SetToken(BackgroundColorProperty, hover ? ShadToken.Hover : ShadToken.Card));
+        Shad.OnHover(_trigger, hover => _trigger.SetTokenBrush(Border.StrokeProperty, hover ? ShadToken.Primary : ShadToken.Input));
         Shad.OnTap(_trigger, Open);
         Content = _trigger;
         Unloaded += (_, _) => Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(200), () =>
@@ -95,12 +96,14 @@ public sealed class SearchSelect : ContentView
             items.Insert(0, selected); // đang dùng thì đứng đầu, khỏi phải cuộn đi tìm
         }
 
+        var width = Math.Max(MinPanelWidth, _trigger.Width); // danh sách rộng đúng bằng ô chọn
+        var isNarrow = width < NarrowWidth;
         List<string> shown = [];
         var rows = new List<Border>();
         var current = 0;
         var list = new VerticalStackLayout { Spacing = 0 };
         var scroll = new ScrollView { Content = list, HeightRequest = ListHeight };
-        var search = new BareEntry { Placeholder = SearchPlaceholder, FontSize = 14, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
+        var search = new BareEntry { Placeholder = SearchPlaceholder, FontSize = 14, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false, MinimumWidthRequest = 0 };
 
         void Paint(int index, bool on)
         {
@@ -111,7 +114,7 @@ public sealed class SearchSelect : ContentView
 
             if (on)
             {
-                rows[index].SetToken(BackgroundColorProperty, ShadToken.Hover);
+                rows[index].SetToken(BackgroundColorProperty, ShadToken.Accent);
             }
             else
             {
@@ -138,12 +141,13 @@ public sealed class SearchSelect : ContentView
             {
                 var index = rows.Count;
                 var line = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], ColumnSpacing = 8 };
-                var name = Shad.Text(item, 14);
+                var name = Shad.Text(item, 14, item == SelectedItem, item == SelectedItem ? ShadToken.Primary : ShadToken.Foreground);
+                ToolTipProperties.SetText(name, item); // tên dài bị cắt bớt thì rê chuột để xem đủ
                 name.LineBreakMode = LineBreakMode.TailTruncation;
                 line.Add(name, 0);
-                if (item == SelectedItem)
+                if (item == SelectedItem && !isNarrow)
                 {
-                    line.Add(Shad.Icon(ShadIcons.Check, 12), 1);
+                    line.Add(Shad.Icon(ShadIcons.Check, 12, ShadToken.Primary), 1);
                 }
 
                 var row = new Border { Content = line, HeightRequest = 32, Padding = new Thickness(8, 0), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 6 }, BackgroundColor = Colors.Transparent };
@@ -248,11 +252,15 @@ public sealed class SearchSelect : ContentView
         };
         Render();
 
-        var top = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)], ColumnSpacing = 4, Padding = new Thickness(8, 0, 4, 0) };
-        top.Add(Shad.Icon(ShadIcons.Search, 12, ShadToken.MutedForeground), 0);
+        var top = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)], ColumnSpacing = isNarrow ? 0 : 4, Padding = new Thickness(8, 0, 4, 0) };
+        if (!isNarrow)
+        {
+            top.Add(Shad.Icon(ShadIcons.Search, 12, ShadToken.MutedForeground), 0);
+        }
+
         top.Add(search, 1);
         var panel = Shad.Surface(new VerticalStackLayout { Spacing = 4, Children = { top, new Separator(), scroll } }, ShadToken.Popover, 6, new Thickness(4));
-        panel.WidthRequest = Math.Max(PanelWidth, _trigger.Width);
+        (panel.WidthRequest, panel.StrokeThickness) = (width, 0.5);
 
         // Đè lên đúng ô chọn, nên bấm vào ô là như gõ thẳng vào nó.
         _handle = ShadOverlay.Show(panel, new OverlayOptions { Anchor = _trigger, Placement = OverlayPlacement.Bottom, Offset = -_trigger.Height });

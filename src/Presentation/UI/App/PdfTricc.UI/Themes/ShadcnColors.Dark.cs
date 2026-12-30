@@ -8,8 +8,8 @@ public static partial class ShadcnColors
     public static readonly Color DarkCard = Color.FromArgb("#2C2C2C");
     public static readonly Color DarkMuted = Color.FromArgb("#252525");
     public static readonly Color DarkMutedForeground = Color.FromArgb("#A8A8A8");
-    public static readonly Color DarkBorder = Color.FromArgb("#444444");
-    public static readonly Color DarkInput = Color.FromArgb("#5C5C5C");
+    public static readonly Color DarkBorder = Color.FromArgb("#484C54");
+    public static readonly Color DarkInput = Color.FromArgb("#62676F");
     public static readonly Color DarkPrimary = Color.FromArgb("#147AF3");
     public static readonly Color DarkPrimaryHover = Color.FromArgb("#378EF0");
     public static readonly Color DarkPrimaryForeground = Color.FromArgb("#FFFFFF");

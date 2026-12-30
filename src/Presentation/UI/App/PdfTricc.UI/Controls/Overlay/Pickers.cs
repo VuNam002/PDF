@@ -45,7 +45,7 @@ public class Combobox : ContentView
             Content = grid,
             Padding = new Thickness(12, 0),
             MinimumHeightRequest = 36,
-            StrokeThickness = 1,
+            StrokeThickness = 0.5,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 6 }
         };
         _trigger.SetToken(BackgroundColorProperty, ShadToken.Background);
@@ -162,6 +162,7 @@ public class Combobox : ContentView
 
         body.Children.Add(new ScrollView { Content = list, MaximumHeightRequest = 240 });
         var panel = Shad.Surface(body, ShadToken.Popover, 6, new Thickness(4));
+        panel.StrokeThickness = 0.5;
         _handle = ShadOverlay.Show(panel, new OverlayOptions { Anchor = _trigger, Placement = OverlayPlacement.Bottom, MatchAnchorWidth = true });
         if (Searchable)
         {
@@ -349,7 +350,7 @@ public class DatePickerField : ContentView
             Content = grid,
             Padding = new Thickness(12, 0),
             MinimumHeightRequest = 36,
-            StrokeThickness = 1,
+            StrokeThickness = 0.5,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 6 }
         };
         _trigger.SetToken(BackgroundColorProperty, ShadToken.Background);

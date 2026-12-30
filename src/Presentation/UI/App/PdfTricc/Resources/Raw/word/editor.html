@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<!-- Nội dung file lấy từ bên ngoài nên cấm mọi kết nối mạng và mọi đoạn mã khác ngoài editor.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:">
+<title>Word</title>
+<link rel="stylesheet" href="editor.css">
+<style id="css"></style>
+<style id="print"></style>
+</head>
+<body>
+<div id="wrap"><div id="stage"><div id="sheets"></div><div id="doc" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Nội dung tài liệu"></div><div id="pick" hidden><i></i></div></div></div>
+<div id="note" hidden><span></span><button type="button" title="Đóng" aria-label="Đóng">✕</button></div>
+<div id="find" hidden>
+  <div><input id="what" placeholder="Tìm trong tài liệu" aria-label="Tìm"><span id="count"></span><button id="prev" type="button" title="Chỗ trước (Shift+Enter)">↑</button><button id="next" type="button" title="Chỗ sau (Enter)">↓</button><button id="close" type="button" title="Đóng (Esc)">✕</button></div>
+  <div id="with"><input id="to" placeholder="Thay bằng" aria-label="Thay bằng"><button id="one" type="button">Thay</button><button id="all" type="button">Thay tất cả</button></div>
+  <label><input id="case" type="checkbox"> Phân biệt chữ hoa, chữ thường</label>
+</div>
+<aside id="nav" hidden><header><b>Các đề mục</b><button type="button" title="Đóng">✕</button></header><div></div></aside>
+<aside id="talk" hidden><header><b>Chú thích</b><button type="button" title="Đóng">✕</button></header><div></div></aside>
+<div id="menu" hidden role="menu"></div>
+<div id="dlg" hidden role="dialog" aria-modal="true"></div>
+<div id="mark" aria-hidden="true"></div>
+<script src="editor.js"></script>
+</body>
+</html>

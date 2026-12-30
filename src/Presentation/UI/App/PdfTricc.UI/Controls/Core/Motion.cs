@@ -38,6 +38,33 @@ public static class Motion
         _ = view.ScaleTo(to, length, isBouncy ? Easing.SpringOut : Easing.CubicOut);
     }
 
+    /// <summary>Các chấm lần lượt nhấp nhô lên xuống, lặp tới khi gọi lại với <paramref name="on"/> là false.</summary>
+    public static void Bounce(VisualElement owner, IReadOnlyList<VisualElement> dots, bool on)
+    {
+        const string name = "Bounce";
+        owner.AbortAnimation(name);
+        foreach (var dot in dots)
+        {
+            dot.TranslationY = 0;
+        }
+
+        if (!on || owner.Handler is null || !IsOn)
+        {
+            return;
+        }
+
+        var wave = new Animation();
+        for (var i = 0; i < dots.Count; i++)
+        {
+            var dot = dots[i];
+            var start = i * 0.15; // chấm sau nhấc lên trễ hơn chấm trước
+            wave.Add(start, start + 0.2, new Animation(y => dot.TranslationY = y, 0, -5, Easing.SinOut));
+            wave.Add(start + 0.2, start + 0.4, new Animation(y => dot.TranslationY = y, -5, 0, Easing.SinIn));
+        }
+
+        wave.Commit(owner, name, length: 1200, repeat: () => true);
+    }
+
     /// <summary>Xoay tròn một vòng tại chỗ. Đang xoay dở thì để xoay nốt.</summary>
     public static void Spin(VisualElement view)
     {

@@ -12,8 +12,8 @@ public static partial class ShadcnColors
     public static readonly Color Card = Color.FromArgb("#FFFFFF");
     public static readonly Color Muted = Color.FromArgb("#F3F3F3");
     public static readonly Color MutedForeground = Color.FromArgb("#6B6B6B");
-    public static readonly Color Border = Color.FromArgb("#E1E1E1");
-    public static readonly Color Input = Color.FromArgb("#CACACA");
+    public static readonly Color Border = Color.FromArgb("#D8DDE4");
+    public static readonly Color Input = Color.FromArgb("#BCC4CF");
     public static readonly Color Primary = Color.FromArgb("#0265DC");
     public static readonly Color PrimaryHover = Color.FromArgb("#0054B6");
     public static readonly Color PrimaryForeground = Color.FromArgb("#FFFFFF");

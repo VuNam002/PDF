@@ -79,6 +79,11 @@ public class RibbonButton : ShadButton
 
     internal void Tighten(bool on)
     {
+        if (MinimumWidthRequest < 20)
+        {
+            return; // mũi tên nhỏ cạnh nút khác, không hẹp thêm được
+        }
+
         if (IsLarge)
         {
             Padding = new Thickness(on ? 4 : 8, 4);
@@ -177,7 +182,8 @@ public class RibbonGroup : Grid
             button.Tighten(on);
         }
 
-        foreach (var select in Inside<SearchSelect>(_body))
+        // Ô nhỏ như ô cỡ chữ (dưới 80) giữ nguyên, thu nữa thì không đọc được số.
+        foreach (var select in Inside<SearchSelect>(_body).Where(s => s.WidthRequest >= 90))
         {
             select.WidthRequest += on ? -50 : 50;
         }
@@ -211,6 +217,19 @@ public class RibbonGroup : Grid
         set => _title.Text = _fullTitle = value;
     }
 
+    /// <summary>Mũi tên nhỏ ở góc dưới bên phải, mở hộp thoại đầy đủ của nhóm như Word.</summary>
+    public void AddLauncher(string tip, Action run)
+    {
+        var button = new RibbonButton
+        {
+            Icon = LucideIcons.SquareArrowOutDownRight, IconSize = 10, MinimumWidthRequest = 16, MinimumHeightRequest = 16, WidthRequest = 16, HeightRequest = 16, Padding = 0,
+            HorizontalOptions = LayoutOptions.End,
+        };
+        ToolTipProperties.SetText(button, tip);
+        button.Clicked += (_, _) => run();
+        this.Add(button, 0, 1);
+    }
+
     public View? Body
     {
         get => _body;
@@ -237,6 +256,9 @@ public class RibbonTabs : HorizontalStackLayout
     private readonly List<(ShadButton Button, BoxView Line, View Panel)> _tabs = [];
     private readonly Dictionary<View, Layout> _waiting = []; // thẻ chưa bấm tới lần nào và chỗ của nó
 
+    /// <summary>Người dùng vừa bấm vào tên một thẻ.</summary>
+    public event EventHandler? Picked;
+
     public void AddTab(string title, View panel)
     {
         // Dựng hết nút của mọi thẻ làm mở file chậm hẳn, nên thẻ nào bấm tới mới gắn vào.
@@ -260,7 +282,11 @@ public class RibbonTabs : HorizontalStackLayout
         var line = new BoxView { HeightRequest = 3, CornerRadius = 1.5, Margin = new Thickness(12, 0), ScaleX = 0 };
         line.SetToken(BoxView.ColorProperty, ShadToken.Primary);
         _tabs.Add((button, line, panel));
-        button.Clicked += (_, _) => Select(panel);
+        button.Clicked += (_, _) =>
+        {
+            Select(panel);
+            Picked?.Invoke(this, EventArgs.Empty);
+        };
         Children.Add(new VerticalStackLayout { Children = { button, line } });
     }
 

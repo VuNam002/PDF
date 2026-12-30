@@ -37,6 +37,9 @@ public partial class MainPage : ContentPage
     /// <summary>Màn chỉnh sửa PDF nếu đang hiện, để phím tắt toàn cửa sổ gọi tới.</summary>
     public EditorPageViewModel? Editor => Tabs.Active?.Editor;
 
+    /// <summary>Tài liệu Word nếu đang hiện.</summary>
+    public WordPageViewModel? Word => Tabs.Active?.Word;
+
     /// <summary>Trang chủ nếu đang hiện.</summary>
     public HomePageViewModel? Home => (Tabs.Active?.View as HomePage)?.ViewModel;
 
@@ -44,17 +47,17 @@ public partial class MainPage : ContentPage
     private void ShowActive()
     {
         ExcelFinder.Close();
-        foreach (var view in ContentHost.Children.OfType<View>().Where(v => !Tabs.Items.Any(t => t.View == v)).ToList())
+        foreach (var view in ContentHost.Children.OfType<View>().Where(v => !Tabs.Items.Any(t => t.Host == v)).ToList())
         {
             ContentHost.Children.Remove(view);
         }
 
         foreach (var tab in Tabs.Items)
         {
-            tab.View.IsVisible = tab.IsActive;
-            if (!ContentHost.Children.Contains(tab.View))
+            tab.Host.IsVisible = tab.IsActive;
+            if (!ContentHost.Children.Contains(tab.Host))
             {
-                ContentHost.Children.Add(tab.View);
+                ContentHost.Children.Add(tab.Host);
             }
         }
     }

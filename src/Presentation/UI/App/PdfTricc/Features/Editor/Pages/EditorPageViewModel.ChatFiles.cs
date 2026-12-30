@@ -22,8 +22,8 @@ public sealed partial class EditorPageViewModel
         // ---- File ----
         Define("list_files", "Xem tên các file PDF, Word, Excel, PowerPoint, ảnh trong một thư mục. Dùng khi chưa biết đúng tên file.", false, a => "Xem file trong thư mục " + FolderName(a), ListFilesAsync,
             ("folder", "string", "current (thư mục của file đang mở, mặc định), downloads, desktop hoặc documents")),
-        Define("open_file", "Mở một file PDF khác ở tab mới. Khung chat ở tab này vẫn làm việc với file cũ.", true, a => "Mở file " + Shown(a, "path"), OpenFileToolAsync,
-            ("path!", "string", PathHelp)) with { CheckAsync = (a, _) => CheckFiles(a, "path", ".pdf") },
+        Define("open_file", "Mở một file PDF hoặc Word (.docx) khác ở tab mới. Khung chat ở tab này vẫn làm việc với file cũ.", true, a => "Mở file " + Shown(a, "path"), OpenFileToolAsync,
+            ("path!", "string", PathHelp)) with { CheckAsync = (a, _) => CheckFiles(a, "path", ".pdf", ".docx") },
         Define("merge_files", "Ghép thêm các file PDF khác vào file đang mở.", true, a => $"Ghép {Shown(a, "paths")} vào " + (Whole(a, "before") is { } at ? $"trước trang {at}" : "cuối file"), MergeFilesToolAsync,
             ("paths!", "string", PathsHelp), ("before", "integer", "Đặt trước trang số mấy. Bỏ trống là cuối file")) with { CheckAsync = (a, _) => CheckFiles(a, "paths", ".pdf") },
         Define("split_file", "Tách file đang mở thành nhiều file, để trong một thư mục mới cạnh file này. File đang mở giữ nguyên.", true, a => Whole(a, "every") is { } n ? $"Tách file, cứ {n} trang một file" : $"Tách file, cắt trước trang {Said(a, "at")}", SplitToolAsync,
@@ -60,7 +60,7 @@ public sealed partial class EditorPageViewModel
 
     // ---- Đường dẫn ----
 
-    private string HomeFolder => CurrentPath is { } path && Path.GetDirectoryName(path) is { Length: > 0 } folder ? folder : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    private string HomeFolder => (_word is null ? CurrentPath : _word.CurrentPath) is { } path && Path.GetDirectoryName(path) is { Length: > 0 } folder ? folder : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
     private string PathOf(string text)
     {
@@ -178,7 +178,7 @@ public sealed partial class EditorPageViewModel
         {
             Toast.Warning("Không tìm thấy file", "File đã bị xoá, đổi tên hoặc chuyển chỗ.");
         }
-        else if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+        else if (Path.GetExtension(path).ToLowerInvariant() is ".pdf" or ".docx")
         {
             await tabs.OpenFilesAsync([path]);
         }

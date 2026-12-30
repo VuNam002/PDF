@@ -1,3 +1,4 @@
+using PdfTricc.Features.AiChat.Views;
 using PdfTricc.Features.Editor.Services;
 
 namespace PdfTricc;
@@ -9,8 +10,10 @@ namespace PdfTricc;
 public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
 {
     private readonly List<AppTab> _items = [];
+    private readonly Dictionary<string, ChatDock> _docks = []; // trang chủ, chuyển đổi dùng lại một màn nên khung bọc cũng phải dùng lại
     private bool _isOpening;
     private bool _isClosing;
+    private int _newWords;
 
     public IReadOnlyList<AppTab> Items => _items;
 
@@ -69,7 +72,13 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
             return;
         }
 
-        var tab = new AppTab(route, title, (View)services.GetRequiredService(type));
+        var view = (View)services.GetRequiredService(type);
+        if (!_docks.TryGetValue(route, out var dock))
+        {
+            _docks[route] = dock = new ChatDock(view, () => services.GetRequiredService<EditorPageViewModel>().Chat); // chưa mở file nào: trợ lý làm việc với file trên máy
+        }
+
+        var tab = new AppTab(route, title, view, host: dock);
         _items.Add(tab);
         Activate(tab);
     }
@@ -99,6 +108,7 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
 
         tab.Editor?.TakeSharedClip();
         Changed?.Invoke(this, EventArgs.Empty);
+        tab.Word?.Editor?.FocusText();
     }
 
     /// <summary>Vừa kích hoạt: mở khoá các file đang mở sẵn.</summary>
@@ -134,6 +144,13 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
                     return shown;
                 }
 
+                if (string.Equals(Path.GetExtension(path), ".docx", StringComparison.OrdinalIgnoreCase))
+                {
+                    shown = await services.GetRequiredService<WordPageViewModel>().OpenFileAsync(path);
+                    Log.Information("Mở file Word {Size} byte", size);
+                    continue;
+                }
+
                 var editor = services.GetRequiredService<EditorPageViewModel>();
                 await editor.OpenFileAsync(path);
                 Log.Information("Mở file {Size} byte, {Pages} trang", size, editor.Document?.Pages.Count ?? 0);
@@ -164,6 +181,23 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
         }
     }
 
+    public async Task PickWordAsync()
+    {
+        if (await LeaveAsync() && await PdfOpener.PickManyAsync(PdfOpener.Options("Mở file Word", ".docx")) is { Count: > 0 } paths)
+        {
+            await OpenFilesAsync(paths);
+        }
+    }
+
+    public async Task NewWordAsync()
+    {
+        if (await services.GetRequiredService<LicenseDialog>().AllowAsync() && await LeaveAsync())
+        {
+            _newWords++;
+            await services.GetRequiredService<WordPageViewModel>().NewFileAsync(_newWords);
+        }
+    }
+
     /// <summary>Hiện một file: lần đầu thì tạo tab cho nó.</summary>
     public void Show(EditorPageViewModel editor)
     {
@@ -173,7 +207,17 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
             return;
         }
 
-        var tab = new AppTab(RouteNames.Editor, string.Empty, new EditorPage(editor), editor);
+        Add(new AppTab(RouteNames.Editor, string.Empty, new EditorPage(editor), editor));
+    }
+
+    public void Show(WordPageViewModel word)
+    {
+        var page = new WordPage(word);
+        Add(new AppTab(RouteNames.Word, string.Empty, page, word: word, host: new ChatDock(page, () => services.GetRequiredService<EditorPageViewModel>().WordChat(word), WordPage.StatusHeight)));
+    }
+
+    private void Add(AppTab tab)
+    {
         var at = Active is null ? _items.Count : _items.IndexOf(Active);
         if (Active?.Route == RouteNames.Home)
         {
@@ -188,8 +232,8 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
     }
 
     /// <summary>Tab đang mở file này, không kể tab của <paramref name="except"/>.</summary>
-    public AppTab? Find(string path, EditorPageViewModel? except = null) => _items.Find(t =>
-        t.Editor is { CurrentPath: { } open } editor && editor != except && string.Equals(Path.GetFullPath(open), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase));
+    public AppTab? Find(string path, BaseViewModel? except = null) => _items.Find(t =>
+        t.Path is { } open && (except is null || (t.Editor != except && t.Word != except)) && string.Equals(Path.GetFullPath(open), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Lần chạy trước tắt đột ngột khi đang sửa thì hỏi có mở lại không, từng file một (F15).</summary>
     public async Task RecoverAsync()
@@ -197,7 +241,7 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
         var left = services.GetRequiredService<RecoveryStore>().FindLeftovers();
         try
         {
-            while (left.Count > 0 && await services.GetRequiredService<EditorPageViewModel>().RecoverAsync(left[0]))
+            while (left.Count > 0 && await (left[0].IsWord ? services.GetRequiredService<WordPageViewModel>().RecoverAsync(left[0]) : services.GetRequiredService<EditorPageViewModel>().RecoverAsync(left[0])))
             {
                 left.RemoveAt(0);
             }
@@ -212,6 +256,17 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
 
     public async Task CloseAsync(AppTab tab)
     {
+        if (tab.Word is { } word)
+        {
+            if ((!word.MustAskBeforeClose || await SelectAsync(tab)) && await word.ConfirmCloseAsync())
+            {
+                Remove(tab);
+                word.Shutdown();
+            }
+
+            return;
+        }
+
         if (tab.Editor is not { } editor)
         {
             if (tab != Active || await LeaveAsync())
@@ -228,6 +283,8 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
             await editor.CloseFileCommand.ExecuteAsync(null);
         }
     }
+
+    public Task CloseAsync(WordPageViewModel word) => _items.Find(t => t.Word == word) is { } tab ? CloseAsync(tab) : Task.CompletedTask;
 
     public void Remove(EditorPageViewModel editor)
     {
@@ -259,7 +316,9 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
     private ConvertPageViewModel Converter => services.GetRequiredService<ConvertPageViewModel>();
 
     /// <summary>Có file đang ghi, đang chuyển đổi hoặc có thay đổi chưa lưu: chưa được đóng cửa sổ ngay.</summary>
-    public bool MustAskBeforeClose => Converter.IsBusy || _items.Exists(t => t.Editor is { MustAskBeforeClose: true });
+    public bool MustAskBeforeClose => Converter.IsBusy || _items.Exists(MustAsk);
+
+    private static bool MustAsk(AppTab tab) => tab.Editor is { MustAskBeforeClose: true } || tab.Word is { MustAskBeforeClose: true };
 
     /// <summary>Hỏi lần lượt từng file chưa lưu. true là đóng cửa sổ được.</summary>
     public async Task<bool> ConfirmCloseAsync()
@@ -277,9 +336,9 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
                 return false;
             }
 
-            foreach (var tab in _items.Where(t => t.Editor is { MustAskBeforeClose: true }).ToList())
+            foreach (var tab in _items.Where(MustAsk).ToList())
             {
-                if (!await SelectAsync(tab) || !await tab.Editor!.ConfirmCloseAsync())
+                if (!await SelectAsync(tab) || !await (tab.Word?.ConfirmCloseAsync() ?? tab.Editor!.ConfirmCloseAsync()))
                 {
                     return false;
                 }
@@ -291,6 +350,10 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
                 if (tab.Editor is { } editor)
                 {
                     await editor.ForgetBackupAsync();
+                }
+                else if (tab.Word is { } word)
+                {
+                    await word.ForgetBackupAsync();
                 }
             }
 

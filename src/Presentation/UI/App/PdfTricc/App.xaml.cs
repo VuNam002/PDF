@@ -227,10 +227,22 @@ public partial class App : Microsoft.Maui.Controls.Application
         // Tắt tooltip gợi ý phím tắt tự hiện của WinUI (nó bật nhầm "Ctrl+F" ở góc trên trái).
         root.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
 
+        var actions = new Dictionary<(global::Windows.System.VirtualKey, global::Windows.System.VirtualKeyModifiers), List<Func<bool>>>();
+
+        // Một phím có thể có nhiều việc (màn PDF, màn Word): việc nào nhận thì thôi.
         void Add(global::Windows.System.VirtualKey key, global::Windows.System.VirtualKeyModifiers modifiers, Func<bool> action)
         {
+            if (actions.TryGetValue((key, modifiers), out var same))
+            {
+                same.Add(action);
+                return;
+            }
+
+            List<Func<bool>> all = [action];
+            actions[(key, modifiers)] = all;
             var accelerator = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = modifiers };
-            accelerator.Invoked += (_, e) => e.Handled = action();
+            // Đang gõ trong tài liệu Word thì trang soạn thảo tự nhận phím và báo ra ngoài, xem WordPageViewModel.Press.
+            accelerator.Invoked += (_, e) => e.Handled = !IsInWord() && all.Exists(run => run());
             root.KeyboardAccelerators.Add(accelerator);
         }
 
@@ -282,6 +294,29 @@ public partial class App : Microsoft.Maui.Controls.Application
             action(editor);
             return true;
         });
+
+        // Màn Word, khi con trỏ ở ngoài tài liệu (vừa bấm dải công cụ, đang mở danh sách phông…).
+        void AddWord(global::Windows.System.VirtualKey key, Action<WordPageViewModel> action, global::Windows.System.VirtualKeyModifiers? modifiers = null, bool typing = false) => Add(key, modifiers ?? ctrl, () =>
+        {
+            if (page.Word is not { } word || ShadOverlay.HasDialog || (typing && IsTyping()))
+            {
+                return false;
+            }
+
+            action(word);
+            return true;
+        });
+
+        AddWord(global::Windows.System.VirtualKey.S, w => w.Press("save"));
+        AddWord(global::Windows.System.VirtualKey.S, w => w.Press("saveAs"), ctrl | global::Windows.System.VirtualKeyModifiers.Shift);
+        AddWord(global::Windows.System.VirtualKey.F12, w => w.Press("saveAs"), none);
+        AddWord(global::Windows.System.VirtualKey.O, w => w.Press("open"));
+        AddWord(global::Windows.System.VirtualKey.N, w => w.Press("new"));
+        AddWord(global::Windows.System.VirtualKey.P, w => w.Press("print"));
+        AddWord(global::Windows.System.VirtualKey.Z, w => w.Run("undo"), typing: true);
+        AddWord(global::Windows.System.VirtualKey.Y, w => w.Run("redo"), typing: true);
+        AddWord(global::Windows.System.VirtualKey.F, w => w.Run("find", false));
+        AddWord(global::Windows.System.VirtualKey.H, w => w.Run("find", true));
 
         const global::Windows.System.VirtualKey plus = (global::Windows.System.VirtualKey)187;
         const global::Windows.System.VirtualKey minus = (global::Windows.System.VirtualKey)189;
@@ -371,6 +406,11 @@ public partial class App : Microsoft.Maui.Controls.Application
         // Ctrl+[ và Ctrl+]: KeyboardAccelerator không nhận hai phím này.
         root.PreviewKeyDown += (_, e) =>
         {
+            if (IsInWord())
+            {
+                return;
+            }
+
             // Đang trình chiếu thì không phím nào được tới màn chỉnh sửa bên dưới.
             if (SlideShow.Current is { } show)
             {
@@ -472,6 +512,8 @@ public partial class App : Microsoft.Maui.Controls.Application
 
         static bool IsDown(global::Windows.System.VirtualKey key) =>
             Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+        bool IsInWord() => root.XamlRoot is { } shown && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(shown) is Microsoft.UI.Xaml.Controls.WebView2;
 
         bool IsTyping() => root.XamlRoot is { } shown && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(shown) is Microsoft.UI.Xaml.Controls.TextBox or Microsoft.UI.Xaml.Controls.PasswordBox
             or Microsoft.UI.Xaml.Controls.TextBlock { SelectedText.Length: > 0 }; // đang bôi đen chữ trong khung chat

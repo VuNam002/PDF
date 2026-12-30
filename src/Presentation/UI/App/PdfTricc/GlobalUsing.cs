@@ -9,6 +9,7 @@ global using PdfTricc.Features.Conversion.Pages;
 global using PdfTricc.Features.Editor.Pages;
 global using PdfTricc.Features.Home.Pages;
 global using PdfTricc.Features.Settings.Views;
+global using PdfTricc.Features.WordDocs.Pages;
 global using PdfTricc.Utils;
 global using MediatR;
 global using Microsoft.Extensions.Configuration;

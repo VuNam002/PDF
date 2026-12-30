@@ -142,8 +142,6 @@ public sealed class HomePage : BaseView
         return row;
     }
 
-    // ---- Công cụ ----
-
     private View BuildTools()
     {
         var box = new Border
@@ -168,6 +166,7 @@ public sealed class HomePage : BaseView
         List<View> tiles =
         [
             Tool("Sửa PDF", Picture(AppIcons.Pdf, 34), vm.OpenCommand, tip: "Chọn file để sửa chữ, chèn hình, ký, ghép, tách, đánh số trang, hình mờ, in…"),
+            WordTool(),
         ];
         tiles.AddRange(vm.Converter.Tools.Select(t => Tool(t.Title, Picture(t.Icon, 34), vm.ConvertCommand, t.Kind, Tip(t.Kind))));
         _tools.SetTiles(tiles);
@@ -185,6 +184,18 @@ public sealed class HomePage : BaseView
             ConvertKind.ExcelToPdf => "Chuyển nhiều file bằng Microsoft Excel trên máy",
             _ => "Chuyển nhiều file bằng Microsoft PowerPoint trên máy",
         };
+    }
+
+    private Border WordTool()
+    {
+        var tile = Tile("Word", Picture(AppIcons.Word, 34));
+        ToolTipProperties.SetText(tile, "Soạn tài liệu Word mới, hoặc mở file .docx để sửa");
+        OnTap(tile, () => ShadMenu.Show(
+        [
+            Entry("Tài liệu trống", LucideIcons.FilePlus, () => _viewModel.NewWordCommand.Execute(null)),
+            Entry("Mở file Word…", LucideIcons.FolderOpen, () => _viewModel.OpenWordCommand.Execute(null)),
+        ], new OverlayOptions { Anchor = tile, Placement = OverlayPlacement.Bottom, Offset = 4 }, 210));
+        return tile;
     }
 
     private static View Tool(string text, View icon, System.Windows.Input.ICommand command, object? parameter = null, string? tip = null)
@@ -273,7 +284,7 @@ public sealed class HomePage : BaseView
             Children = { new Label { Text = file.Name, FontSize = 14, FontFamily = ShadTheme.FontSemibold, LineBreakMode = LineBreakMode.MiddleTruncation }, path },
         };
         var name = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)], ColumnSpacing = 12, BackgroundColor = Colors.Transparent };
-        name.Add(Picture(AppIcons.Pdf, 30), 0);
+        name.Add(Picture(file.Icon, 30), 0);
         name.Add(texts, 1);
 
         var (opened, size) = (Muted(file.OpenedText, 13), Muted(file.SizeText, 13));
@@ -297,7 +308,7 @@ public sealed class HomePage : BaseView
         var name = new Label { Text = file.Name, FontSize = 13, FontFamily = ShadTheme.FontSemibold, LineBreakMode = LineBreakMode.MiddleTruncation, HorizontalTextAlignment = TextAlignment.Center };
         var info = Muted(file.OpenedText, 12);
         info.HorizontalTextAlignment = TextAlignment.Center;
-        var content = new VerticalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { Picture(AppIcons.Pdf, 44), name, info, } };
+        var content = new VerticalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { Picture(file.Icon, 44), name, info, } };
         var card = Surface(content, 10, ShadToken.Card);
         card.WidthRequest = 168;
         card.HeightRequest = 132;
@@ -320,13 +331,13 @@ public sealed class HomePage : BaseView
             Entry("Bỏ khỏi danh sách", LucideIcons.X, () => _viewModel.RemoveRecent([file.Path])),
         ], new OverlayOptions { Anchor = button, Placement = OverlayPlacement.Bottom, AlignEnd = true }, 230);
         return button;
+    }
 
-        static MenuEntry Entry(string text, string icon, Action run)
-        {
-            var entry = new MenuEntry { Text = text, Icon = icon };
-            entry.Clicked += (_, _) => run();
-            return entry;
-        }
+    private static MenuEntry Entry(string text, string icon, Action run)
+    {
+        var entry = new MenuEntry { Text = text, Icon = icon };
+        entry.Clicked += (_, _) => run();
+        return entry;
     }
 
     // ---- Dùng chung ----

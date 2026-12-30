@@ -78,7 +78,7 @@ public static class MauiProgram
         try
         {
             var dark = PdfTricc.UI.Themes.ShadTheme.IsDark;
-            var border = dark ? "#5C5C5C" : "#CACACA";
+            var border = dark ? "#62676F" : "#BCC4CF";
             var hover = dark ? "#7C7C7C" : "#8E8E8E";
             var focus = dark ? "#378EF0" : "#0265DC";
             var back = dark ? "#1D1D1D" : "#FFFFFF";

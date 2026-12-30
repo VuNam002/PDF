@@ -48,9 +48,11 @@ public sealed partial class EditorPageViewModel
     }
 
     /// <summary>Gộp công cụ PDF nội bộ với công cụ từ các máy chủ MCP đã cấu hình (nếu nối được).</summary>
-    private async Task<IReadOnlyList<ChatToolDef>> BuildToolsAsync(CancellationToken cancel)
+    private Task<IReadOnlyList<ChatToolDef>> BuildToolsAsync(CancellationToken cancel) => WithMcpAsync(BuildChatTools(), cancel);
+
+    private async Task<IReadOnlyList<ChatToolDef>> WithMcpAsync(IReadOnlyList<ChatToolDef> own, CancellationToken cancel)
     {
-        var tools = new List<ChatToolDef>(BuildChatTools());
+        var tools = new List<ChatToolDef>(own);
         try
         {
             foreach (var info in await mcpHost.ListToolsAsync(McpSettings.Load(), cancel))

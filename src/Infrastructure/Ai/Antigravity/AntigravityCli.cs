@@ -8,7 +8,7 @@ namespace PdfTricc.Infrastructure.Ai.Antigravity;
 /// <summary>Antigravity CLI (agy) của Google cài trên máy: dùng Gemini bằng tài khoản Google, không cần khóa API.</summary>
 public static class AntigravityCli
 {
-    public const string InstallUrl = "https://antigravity.google/docs/cli/install/";
+    public const string InstallUrl = "https://antigravity.google/docs/getting-started/?tab=cli";
 
     public static string? Find() => CliProcess.Find("agy.exe", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agy", "bin"));
 

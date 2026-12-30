@@ -23,6 +23,7 @@
     <MauiIcon Include="Resources\AppIcon\appicon.svg" Color="Transparent" />
     <MauiSplashScreen Include="Resources\Splash\splash.png" Color="#FFFFFF" BaseSize="256,256" />
     <MauiImage Include="Resources\Images\pdf_logo.svg" BaseSize="64,64" />
+    <MauiImage Include="Resources\Images\chat_robot.png" BaseSize="96,96" />
     <!-- Biểu tượng loại file: file_* đặt trong trang, button_* là cùng hình ở cỡ của nút trên dải công cụ. -->
     <FileIcon Include="Resources\Images\file_*.svg" />
     <MauiImage Include="@(FileIcon)" BaseSize="64,64" />

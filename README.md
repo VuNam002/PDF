@@ -63,6 +63,7 @@ PDF/
 | 9 | Các chức năng quen thuộc của Word (bảng dưới) | Xong, chưa thử file thật của khách |
 | 10 | Trang chủ, chuyển đổi hàng loạt qua lại Word, Excel, PowerPoint, ảnh, chữ | Đã biên dịch; phần lõi đã thử trên file mẫu, chưa bấm thử hết trên giao diện |
 | 11 | Nhận dạng chữ trong bản scan (OCR), ảnh sang PDF | Phần lõi đã thử trên file mẫu và bản scan thật, chưa bấm thử trên giao diện |
+| 12 | Soạn tài liệu Word (.docx) | Trang soạn thảo (JavaScript) đã chạy thử trong Edge với dữ liệu mẫu; phần C# chưa biên dịch, chưa thử với file thật |
 
 ## Chức năng theo thẻ
 
@@ -104,9 +105,28 @@ Bên trái trang có bốn khung: các trang, mục lục, ghi chú, file đính
 | Ctrl+Shift+G, F1 | Thông tin file, bảng phím tắt |
 | Esc | Đóng hộp thoại, thôi công cụ, bỏ chọn, đóng thanh tìm |
 
+Trong tài liệu Word: Ctrl+N tạo mới, Ctrl+P in, Ctrl+K liên kết, Ctrl+D hộp thoại phông chữ, Ctrl+G các đề mục, Ctrl+Shift+C chép định dạng, Ctrl+Shift+V dán chỉ lấy chữ, Shift+F3 đổi hoa thường, Ctrl+Alt+F cước chú, Ctrl+Alt+M chú thích, Ctrl+Alt+1/2/3 tiêu đề, Ctrl+Enter ngắt trang, Ctrl+1/5/2 giãn dòng 1 / 1,5 / 2, Ctrl+Shift+L gạch đầu dòng, Tab và Shift+Tab đổi cấp danh sách, Ctrl+dấu cách bỏ định dạng. Các phím này khai báo ở `KEYS` trong `editor.js`.
+
 Phím khai báo ở `App.xaml.cs` (`RegisterShortcuts`). Thêm phím thì thêm một dòng ở `ShortcutsDialog.cs` và ở bảng này.
 
 ## Ghi chú kỹ thuật
+
+Soạn Word (`Features/WordDocs`): ô Word ở trang chủ, hoặc thả file .docx vào trang chủ. Mỗi file một tab.
+
+- Vùng gõ là một khung WebView2 (`WordEditor`) chạy `Resources/Raw/word/editor.html`, không ra mạng được. Máy phải có WebView2 Runtime (Windows 11 có sẵn).
+- `DocxFile` (`Core/Application/Common/Word/Docx`) đọc .docx thành HTML và ghép phần đã sửa vào lại file gốc. Khối không sửa được chép nguyên XML gốc; không sửa gì thì file ghi ra đúng từng byte.
+- Chỉ xem, không sửa được nhưng vẫn giữ khi lưu: theo dõi thay đổi, trường tự động, cước chú có sẵn trong file, biểu đồ, SmartArt, hình vẽ, hộp chữ của Word, và phương trình có dạng mà `MathText` không đổi ra chữ gõ được. Người dùng xoá chúng thì hỏi trước khi ghi đè. Đầu trang, chân trang có hình hoặc bảng thì chỉ hiện chữ; sửa là thay bằng chữ, hình và bảng trong đó mất.
+- Sao lưu tự động khi ngừng gõ khoảng 10 giây, dùng chung `RecoveryStore` với màn PDF; mở lại phần mềm sau khi bị tắt đột ngột thì hỏi khôi phục. Chia trang gần đúng, có thể lệch so với Word. Tài liệu trên 150 trang gõ sẽ chậm.
+- Xuất PDF dùng Microsoft Word trên máy (`OfficeToPdf`); máy không có Word thì in thẳng từ trang soạn thảo (`WordEditor.ToPdfAsync`), khi đó cước chú và viền trang không có trong PDF.
+- Thiết lập trang, đầu và chân trang, hình mờ, chú thích, cước chú, mục lục nằm ở `DocxFile.Extras.cs`; bên editor.js là biến `setup`. Chỉ thiết lập nào đổi mới được ghi vào file. Đổi đầu trang, chân trang là đổi cho cả tài liệu.
+- Mục lục không tự chạy theo khi sửa chữ: bấm lại nút Mục lục để cập nhật.
+- Dải công cụ xếp thẻ, nhóm, tên nút theo Word tiếng Việt: Tệp, Trang đầu, Chèn, Thiết kế, Bố trí, Tham khảo, Gửi thư, Xem lại, Xem, Trợ giúp, thêm thẻ Bảng. Ô “Cho tôi biết bạn muốn làm gì” lấy tên lệnh từ chú giải của nút.
+- Hình dạng, SmartArt, biểu đồ, WordArt được vẽ thành ảnh (`DRAW` trong editor.js), cách vẽ ghi trong `docPr/@title` để bấm đúp là sửa lại được trong phần mềm; mở bằng Word chỉ là ảnh. Phương trình ghi đúng dạng của Word. Hộp văn bản là bảng một ô, video là liên kết, “Đối tượng” chỉ lấy chữ.
+- Gửi thư: danh sách là file CSV (UTF-8), ô ghi «Tên cột», kết quả là mỗi người một file .docx (`DocxFile.Fill`).
+- Chưa có so với Word: theo dõi thay đổi (chỉ xem), macro, trích dẫn và tài liệu tham khảo, chỉ mục, thước kẻ, kiểm tra chính tả, dịch, so sánh hai bản, tạo kiểu riêng, chữ chạy quanh hình, bản nháp và đại cương, phần bổ trợ, file .doc.
+
+Trợ lý AI có ở mọi màn: màn PDF gắn sẵn trong `EditorPage`, các màn khác được `ChatDock` bọc lại khi tạo tab (`AppTab.Host`). Công cụ cho Word ở `EditorPageViewModel.ChatWord.cs`, gọi hàm `assistant` trong editor.js; ở trang chủ và màn chuyển đổi trợ lý chỉ làm việc với file trên máy.
+
 
 Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa chỉ hiện khi mở một file (`EditorPageViewModel.ShowAsync` tự chuyển sang). Sửa PDF luôn mở hộp chọn file; về trang chủ mà file còn mở thì có nút Quay lại file đang mở. Đóng file thì về trang chủ.
 
