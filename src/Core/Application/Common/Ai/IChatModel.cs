@@ -16,6 +16,13 @@ public interface IChatModel
     IAsyncEnumerable<ChatEvent> StreamAsync(string system, IReadOnlyList<ChatMessage> messages, IReadOnlyList<ChatTool> tools, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Model tự gọi công cụ trong lúc trả lời, thay vì gửi <see cref="ChatToolRequest"/> về cho khung chat chạy.</summary>
+public interface IToolCallingModel : IChatModel
+{
+    /// <summary>Khung chat đặt trước khi gọi <see cref="IChatModel.StreamAsync"/>: chạy một công cụ, có hỏi người dùng khi cần.</summary>
+    Func<ToolCall, CancellationToken, Task<ToolResult>>? RunTool { get; set; }
+}
+
 /// <summary>Tạo <see cref="IChatModel"/> đúng loại từ cấu hình người dùng chọn.</summary>
 public interface IChatModelFactory
 {

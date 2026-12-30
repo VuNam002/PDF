@@ -32,6 +32,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         var info = _services.GetRequiredService<IAppInfoService>();
         var toast = _services.GetRequiredService<IToastService>();
         MemoryGuard.Start(toast);
+        _services.GetRequiredService<PdfTricc.Features.AiChat.Services.ExternalTools>().StartIfAllowed();
         SessionLog.Start(info.LogFolder, info.Version, _services.GetRequiredService<AppTabs>().Describe, toast, info.OpenLogFolder);
         window.Destroying += (_, _) => SessionLog.End();
 #if WINDOWS

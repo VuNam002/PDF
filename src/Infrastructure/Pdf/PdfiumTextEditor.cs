@@ -187,7 +187,7 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
         var (x1, y1) = PdfiumPageText.FromDisplay(page, size, area.X, area.Y);
         var (x2, y2) = PdfiumPageText.FromDisplay(page, size, area.Right, area.Bottom);
         var (left, bottom) = (Math.Min(x1, x2), Math.Min(y1, y2));
-        var (r, g, b) = PagePicture.Take(page, size).ColorAround(area, size);
+        var (r, g, b) = PagePicture.PaperAround(page, size, area);
         var cover = (new Matrix((float)Math.Abs(x2 - x1), 0, 0, (float)Math.Abs(y2 - y1), (float)left, (float)bottom), (r, g, b, 255u));
         _covered = (area, cover);
         return cover;
@@ -698,42 +698,56 @@ internal sealed class PagePicture
         return new PagePicture(pixels, height);
     }
 
-    /// <summary>Màu hay gặp nhất ở viền ngay ngoài một vùng.</summary>
-    public (uint R, uint G, uint B) ColorAround(PdfRect area, PdfPageSize size)
+    /// <summary>
+    /// Màu giấy quanh mép một vùng. Chỉ chụp vùng đó, đủ nét kể cả trên bản vẽ khổ lớn, rồi lấy độ sáng chiếm nhiều điểm nhất:
+    /// đường kẻ bảng hay nét chữ nằm sát mép chỉ là phần nhỏ nên không làm lệch màu.
+    /// </summary>
+    public static unsafe (uint R, uint G, uint B) PaperAround(IntPtr page, PdfPageSize size, PdfRect area)
     {
-        var scale = Width / size.Width;
-        var (left, top, right, bottom) = ((int)(area.X * scale) - 3, (int)(area.Y * scale) - 3, (int)(area.Right * scale) + 3, (int)(area.Bottom * scale) + 3);
-        var (red, green, blue) = (new List<byte>(), new List<byte>(), new List<byte>());
-        void Add(int x, int y)
+        const double band = 2; // lấy màu trong khoảng này ở cả hai phía của mép
+        const int near = 8; // giấy scan lấm tấm, độ sáng lệch chừng này vẫn là giấy
+        var scale = Math.Clamp(1600 / (Math.Max(area.Width, area.Height) + 2 * band), 0.5, 4);
+        var (left, top) = ((int)Math.Floor((area.X - band) * scale), (int)Math.Floor((area.Y - band) * scale));
+        var (width, height) = ((int)Math.Ceiling((area.Width + 2 * band) * scale), (int)Math.Ceiling((area.Height + 2 * band) * scale));
+        var (pageWidth, pageHeight) = ((int)Math.Round(size.Width * scale), (int)Math.Round(size.Height * scale));
+        var pixels = new byte[width * height * 4];
+        fixed (byte* data = pixels)
         {
-            if (x >= 0 && y >= 0 && x < Width && y < _height)
+            var bitmap = FPDFBitmap_CreateEx(width, height, BitmapBgrx, (IntPtr)data, width * 4);
+            FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
+            FPDF_RenderPageBitmap(bitmap, page, -left, -top, pageWidth, pageHeight, 0, RenderAnnotations);
+            FPDFBitmap_Destroy(bitmap);
+        }
+
+        var edge = (int)Math.Ceiling(2 * band * scale);
+        var samples = new List<(byte R, byte G, byte B, int Light)>();
+        var count = new int[256];
+        for (var y = Math.Max(0, -top); y < Math.Min(height, pageHeight - top); y++)
+        {
+            for (var x = Math.Max(0, -left); x < Math.Min(width, pageWidth - left); x++)
             {
-                var at = (y * Width + x) * 4;
-                blue.Add(_pixels[at]);
-                green.Add(_pixels[at + 1]);
-                red.Add(_pixels[at + 2]);
+                if (x >= edge && x < width - edge && y >= edge && y < height - edge)
+                {
+                    continue;
+                }
+
+                var at = (y * width + x) * 4;
+                var (b, g, r) = (pixels[at], pixels[at + 1], pixels[at + 2]);
+                var light = (r * 299 + g * 587 + b * 114) / 1000;
+                samples.Add((r, g, b, light));
+                count[light]++;
             }
         }
 
-        for (var x = left; x <= right; x++)
+        if (samples.Count == 0)
         {
-            Add(x, top);
-            Add(x, bottom);
+            return (255, 255, 255);
         }
 
-        for (var y = top; y <= bottom; y++)
-        {
-            Add(left, y);
-            Add(right, y);
-        }
-
-        static uint Middle(List<byte> values)
-        {
-            values.Sort();
-            return values.Count == 0 ? 255u : values[values.Count / 2];
-        }
-
-        return (Middle(red), Middle(green), Middle(blue));
+        var paper = Enumerable.Range(0, 256).MaxBy(light => count[Math.Max(0, light - near)..Math.Min(256, light + near + 1)].Sum());
+        var kept = samples.Where(s => Math.Abs(s.Light - paper) <= near).ToList();
+        uint Middle(Func<(byte R, byte G, byte B, int Light), byte> channel) => kept.Select(channel).Order().ElementAt(kept.Count / 2);
+        return (Middle(s => s.R), Middle(s => s.G), Middle(s => s.B));
     }
 
     public void Mask(IntPtr page, IEnumerable<IntPtr> objects)

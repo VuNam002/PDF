@@ -12,7 +12,7 @@ public sealed class ProviderLoginDialog(AiProvider provider)
 {
     public Task ShowAsync()
     {
-        var name = provider == AiProvider.OpenAi ? "ChatGPT" : "Google (Gemini)";
+        const string name = "ChatGPT";
 
         var status = new Label { FontSize = 12, LineBreakMode = LineBreakMode.WordWrap };
         status.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
@@ -45,9 +45,7 @@ public sealed class ProviderLoginDialog(AiProvider provider)
             try
             {
                 Task Open(string url) => Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred);
-                var tokens = provider == AiProvider.OpenAi
-                    ? await OpenAiOAuth.LoginAsync(Open, cancel.Token)
-                    : await GoogleOAuth.LoginAsync(Open, cancel.Token);
+                var tokens = await OpenAiOAuth.LoginAsync(Open, cancel.Token);
                 await AiSettings.SetLoginAsync(provider, tokens);
                 AiSettings.Provider = provider;
                 AiSettings.RaiseChanged();

@@ -48,6 +48,7 @@ internal sealed class ChatGptResponsesModel(HttpClient http, AiConfig config) : 
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
 
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        ChatGptQuota.Read(response.Headers); // có cả khi bị từ chối vì hết hạn mức
         if (!response.IsSuccessStatusCode)
         {
             var detail = await response.Content.ReadAsStringAsync(cancellationToken);

@@ -170,6 +170,7 @@ public partial class EditorPage : BaseView
         ChatDock.IsVisible = true;
         Motion.Enter(ChatDock, fromX: 24);
         ViewModel.Chat.RefreshReadyAsync().FireAndForget();
+        ViewModel.Chat.RestoreAsync().FireAndForget();
     }
 
     private void CollapseChat()

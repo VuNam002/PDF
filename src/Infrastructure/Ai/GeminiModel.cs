@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -8,18 +7,10 @@ using PdfTricc.Application.Common.Ai;
 
 namespace PdfTricc.Infrastructure.Ai;
 
-/// <summary>
-/// Gọi Gemini bằng giao thức generateContent. Hai đường: bằng khóa (API chính thức) hoặc bằng đăng nhập Google (Code Assist, như Gemini CLI).
-/// Đường đăng nhập là THỬ NGHIỆM: endpoint/onboarding có thể sai hoặc bị đổi.
-/// </summary>
+/// <summary>Gọi Gemini bằng khóa API (giao thức generateContent).</summary>
 internal sealed class GeminiModel(HttpClient http, AiConfig config) : IChatModel
 {
     private const string KeyBase = "https://generativelanguage.googleapis.com/v1beta";
-    private const string CodeAssist = "https://cloudcode-pa.googleapis.com/v1internal";
-
-    private static readonly ConcurrentDictionary<string, string> Projects = new();
-
-    private readonly string sessionId = Guid.NewGuid().ToString();
 
     public async IAsyncEnumerable<ChatEvent> StreamAsync(string system, IReadOnlyList<ChatMessage> messages, IReadOnlyList<ChatTool> tools, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -33,17 +24,18 @@ internal sealed class GeminiModel(HttpClient http, AiConfig config) : IChatModel
             requestBody["tools"] = new JsonArray { new JsonObject { ["functionDeclarations"] = BuildFunctions(tools) } };
         }
 
-        using var request = await BuildRequestAsync(requestBody, cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{KeyBase}/models/{config.Model}:streamGenerateContent?alt=sse")
+        {
+            Content = new StringContent(requestBody.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("x-goog-api-key", config.ApiKey);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
 
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             var detail = await response.Content.ReadAsStringAsync(cancellationToken);
-            var hint = config.OAuth && (int)response.StatusCode is 401 or 403
-                ? " — Tài khoản Google này chưa dùng được Gemini Code Assist. Cách chắc ăn: lấy khóa miễn phí ở aistudio.google.com rồi chọn Gemini (bằng khóa) trong Cài đặt."
-                : string.Empty;
-            throw new ChatModelException($"Gọi Gemini thất bại ({(int)response.StatusCode}).{hint} {Trim(detail)}");
+            throw new ChatModelException(Explain((int)response.StatusCode, detail));
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -81,135 +73,35 @@ internal sealed class GeminiModel(HttpClient http, AiConfig config) : IChatModel
         }
     }
 
-    private async Task<HttpRequestMessage> BuildRequestAsync(JsonObject requestBody, CancellationToken cancel)
+    /// <summary>Đổi lỗi của Google thành lời dễ hiểu.</summary>
+    private string Explain(int status, string detail)
     {
-        if (config.OAuth)
+        var message = detail;
+        try
         {
-            var project = await EnsureProjectAsync(cancel);
-            requestBody["session_id"] = sessionId; // khớp Gemini CLI (nằm trong request)
-            var body = new JsonObject
-            {
-                ["model"] = config.Model,
-                ["user_prompt_id"] = Guid.NewGuid().ToString(), // Gemini CLI luôn gửi, bắt buộc với Code Assist
-                ["request"] = requestBody,
-            };
-            if (!string.IsNullOrEmpty(project))
-            {
-                body["project"] = project;
-            }
-
-            return new HttpRequestMessage(HttpMethod.Post, $"{CodeAssist}:streamGenerateContent?alt=sse")
-            {
-                Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
-                Headers = { Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey) },
-            };
+            using var doc = JsonDocument.Parse(detail);
+            message = doc.RootElement.GetProperty("error").GetProperty("message").GetString() ?? detail;
+        }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            // không phải JSON lỗi quen thuộc: hiện nguyên văn
         }
 
-        var url = $"{KeyBase}/models/{config.Model}:streamGenerateContent?alt=sse&key={Uri.EscapeDataString(config.ApiKey)}";
-        return new HttpRequestMessage(HttpMethod.Post, url)
+        return status switch
         {
-            Content = new StringContent(requestBody.ToJsonString(), Encoding.UTF8, "application/json"),
+            400 when message.Contains("API key", StringComparison.OrdinalIgnoreCase) => "Khóa API Gemini không đúng. Lấy khóa ở aistudio.google.com rồi dán lại trong Cài đặt.",
+            401 or 403 => "Google từ chối khóa API Gemini này. Kiểm tra lại khóa ở aistudio.google.com. " + Trim(message),
+            404 => $"Google không còn model {config.Model}. Chọn model khác trong Cài đặt.",
+            429 => "Đã hết lượt dùng Gemini của khóa này. Chờ một lúc hoặc chọn model khác. " + Trim(message),
+            _ => $"Gọi Gemini thất bại ({status}). {Trim(message)}",
         };
     }
 
-    /// <summary>Hỏi Code Assist xem tài khoản gắn với dự án nào; nếu chưa có thì tự đăng ký gói miễn phí (onboard). Best-effort như Gemini CLI.</summary>
-    private async Task<string?> EnsureProjectAsync(CancellationToken cancel)
-    {
-        if (Projects.TryGetValue(config.ApiKey, out var cached))
-        {
-            return cached;
-        }
-
-        var load = await PostCodeAssistAsync("loadCodeAssist", new JsonObject { ["metadata"] = Meta() }, cancel);
-        var project = ProjectOf(load, "cloudaicompanionProject");
-        if (project is null)
-        {
-            string? tier = load.TryGetProperty("currentTier", out var ct) ? ProjectOf(ct, "id") : null;
-            if (tier is null && load.TryGetProperty("allowedTiers", out var tiers) && tiers.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var t in tiers.EnumerateArray())
-                {
-                    if (t.TryGetProperty("isDefault", out var def) && def.ValueKind == JsonValueKind.True)
-                    {
-                        tier = t.TryGetProperty("id", out var tid) ? tid.GetString() : null;
-                        break;
-                    }
-                }
-            }
-
-            project = await OnboardAsync(tier ?? "free-tier", cancel);
-        }
-
-        if (!string.IsNullOrEmpty(project))
-        {
-            Projects[config.ApiKey] = project!;
-            return project;
-        }
-
-        return null;
-    }
-
-    private async Task<string?> OnboardAsync(string tier, CancellationToken cancel)
-    {
-        for (var attempt = 0; attempt < 6; attempt++)
-        {
-            var op = await PostCodeAssistAsync("onboardUser", new JsonObject { ["tierId"] = tier, ["metadata"] = Meta() }, cancel);
-            if (op.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True)
-            {
-                return op.TryGetProperty("response", out var resp) ? ProjectOf(resp, "cloudaicompanionProject") : null;
-            }
-
-            await Task.Delay(2000, cancel);
-        }
-
-        return null;
-    }
-
-    private async Task<JsonElement> PostCodeAssistAsync(string method, JsonNode body, CancellationToken cancel)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{CodeAssist}:{method}")
-        {
-            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
-            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey) },
-        };
-        using var response = await http.SendAsync(request, cancel);
-        var text = await response.Content.ReadAsStringAsync(cancel);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new ChatModelException($"Code Assist {method} lỗi ({(int)response.StatusCode}). {TrimLong(text)}");
-        }
-
-        using var doc = JsonDocument.Parse(text);
-        return doc.RootElement.Clone();
-    }
-
-    private static JsonObject Meta() => new() { ["ideType"] = "IDE_UNSPECIFIED", ["platform"] = "PLATFORM_UNSPECIFIED", ["pluginType"] = "GEMINI" };
-
-    private static string? ProjectOf(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value))
-        {
-            return null;
-        }
-
-        return value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString(),
-            JsonValueKind.Object => value.TryGetProperty("id", out var id) ? id.GetString() : null,
-            _ => null,
-        };
-    }
-
-    private List<ChatEvent> Handle(string data)
+    private static List<ChatEvent> Handle(string data)
     {
         var events = new List<ChatEvent>();
         using var doc = JsonDocument.Parse(data);
         var root = doc.RootElement;
-        if (root.TryGetProperty("response", out var wrapped))
-        {
-            root = wrapped; // Code Assist bọc kết quả trong "response"
-        }
-
         if (!root.TryGetProperty("candidates", out var candidates) || candidates.ValueKind != JsonValueKind.Array || candidates.GetArrayLength() == 0)
         {
             return events;
@@ -222,6 +114,11 @@ internal sealed class GeminiModel(HttpClient http, AiConfig config) : IChatModel
 
         foreach (var part in parts.EnumerateArray())
         {
+            if (part.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True)
+            {
+                continue; // phần suy nghĩ, không phải câu trả lời
+            }
+
             if (part.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
             {
                 events.Add(new ChatTextDelta(text.GetString() ?? string.Empty));
@@ -230,7 +127,8 @@ internal sealed class GeminiModel(HttpClient http, AiConfig config) : IChatModel
             {
                 var arguments = call.TryGetProperty("args", out var args) ? args.GetRawText() : "{}";
                 var toolName = name.GetString() ?? string.Empty;
-                events.Add(new ChatToolRequest(new ToolCall(toolName, toolName, arguments))); // Gemini không có call id: dùng tên
+                var signature = part.TryGetProperty("thoughtSignature", out var sign) ? sign.GetString() : null;
+                events.Add(new ChatToolRequest(new ToolCall(toolName, toolName, arguments, signature))); // Gemini không có call id: dùng tên
             }
         }
 
@@ -289,10 +187,16 @@ internal sealed class GeminiModel(HttpClient http, AiConfig config) : IChatModel
                 {
                     foreach (var call in message.Calls)
                     {
-                        parts.Add(new JsonObject
+                        var part = new JsonObject
                         {
                             ["functionCall"] = new JsonObject { ["name"] = call.Name, ["args"] = Parse(call.ArgumentsJson) ?? new JsonObject() },
-                        });
+                        };
+                        if (call.Signature is not null)
+                        {
+                            part["thoughtSignature"] = call.Signature; // Gemini 3 trở lên báo lỗi nếu thiếu
+                        }
+
+                        parts.Add(part);
                     }
                 }
 
@@ -324,6 +228,4 @@ internal sealed class GeminiModel(HttpClient http, AiConfig config) : IChatModel
     }
 
     private static string Trim(string text) => text.Length > 300 ? text[..300] : text;
-
-    private static string TrimLong(string text) => text.Length > 1500 ? text[..1500] : text;
 }

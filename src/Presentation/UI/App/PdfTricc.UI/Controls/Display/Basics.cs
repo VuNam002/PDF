@@ -79,7 +79,18 @@ public class Progress : Grid
         BindableProperty.Create(nameof(Value), typeof(double), typeof(Progress), 0d,
             propertyChanged: (b, _, _) => ((Progress)b).UpdateBar());
 
+    public static readonly BindableProperty ColorTokenProperty =
+        BindableProperty.Create(nameof(ColorToken), typeof(ShadToken), typeof(Progress), ShadToken.Primary,
+            propertyChanged: (b, _, n) => ((Progress)b)._bar.SetToken(BoxView.ColorProperty, (ShadToken)n));
+
     private readonly BoxView _bar;
+
+    /// <summary>Màu phần đã chạy.</summary>
+    public ShadToken ColorToken
+    {
+        get => (ShadToken)GetValue(ColorTokenProperty);
+        set => SetValue(ColorTokenProperty, value);
+    }
 
     public Progress()
     {

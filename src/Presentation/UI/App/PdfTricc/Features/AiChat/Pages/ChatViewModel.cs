@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PdfTricc.Application.Common.Ai;
 using PdfTricc.Features.AiChat.Services;
+using PdfTricc.UI.Controls;
 
 namespace PdfTricc.Features.AiChat.Pages;
 
@@ -48,17 +49,26 @@ public sealed class ChatToolDef
 public sealed partial class ChatViewModel : ObservableObject
 {
     private const int MaxRounds = 8;
+    private const int MaxPast = 60_000; // chữ của hội thoại cũ gửi lại cho AI; dài hơn thì bỏ bớt phần đầu
+    private const string Warning = "⚠ ";
 
     private readonly IChatModelFactory _models;
     private readonly Func<CancellationToken, Task<IReadOnlyList<ChatToolDef>>> _tools;
     private readonly Func<CancellationToken, Task<string?>> _describeDocument;
     private readonly Func<string, Task<bool>> _confirm;
     private readonly Action _openSettings;
+    private readonly ChatStore _store;
+    private readonly Func<string?> _file;
     private readonly List<ChatMessage> _history = [];
+    private SavedChat _saved = new();
+    private string? _historyModel; // model đã dựng nên _history; null là phải dựng lại từ các bong bóng
+    private bool _restored;
     private CancellationTokenSource? _cancel;
 
-    public ChatViewModel(IChatModelFactory models, Func<CancellationToken, Task<IReadOnlyList<ChatToolDef>>> tools, Func<CancellationToken, Task<string?>> describeDocument, Func<string, Task<bool>> confirm, Action openSettings)
+    public ChatViewModel(IChatModelFactory models, Func<CancellationToken, Task<IReadOnlyList<ChatToolDef>>> tools, Func<CancellationToken, Task<string?>> describeDocument, Func<string, Task<bool>> confirm, Action openSettings, ChatStore store, Func<string?> file)
     {
+        _store = store;
+        _file = file;
         _models = models;
         _tools = tools;
         _describeDocument = describeDocument;
@@ -79,9 +89,19 @@ public sealed partial class ChatViewModel : ObservableObject
     private bool _isBusy;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsHint))]
     private bool _needsSetup;
 
     public bool HasMessages => Messages.Count > 0;
+
+    /// <summary>Lời mời hỏi: chỉ hiện khi đã cấu hình AI và chưa có hội thoại.</summary>
+    public bool ShowsHint => !NeedsSetup && !HasMessages;
+
+    private void NotifyMessages()
+    {
+        OnPropertyChanged(nameof(HasMessages));
+        OnPropertyChanged(nameof(ShowsHint));
+    }
 
     public async Task RefreshReadyAsync() => NeedsSetup = !await AiSettings.IsReadyAsync();
 
@@ -93,14 +113,106 @@ public sealed partial class ChatViewModel : ObservableObject
     [RelayCommand]
     private void Stop() => _cancel?.Cancel();
 
+    /// <summary>Bắt đầu hội thoại mới; hội thoại đang mở vẫn còn trong lịch sử.</summary>
     [RelayCommand]
-    private void Clear()
+    private void New() => Open(new SavedChat());
+
+    /// <summary>Xoá hẳn hội thoại đang mở, có hỏi trước.</summary>
+    [RelayCommand]
+    private async Task ClearAsync()
     {
-        if (!IsBusy)
+        if (!IsBusy && HasMessages && await ShadDialog.ConfirmAsync("Xoá hội thoại?", "Hội thoại đang mở sẽ bị xoá hẳn, không lấy lại được.", "Xoá", "Huỷ") && !IsBusy)
         {
-            Messages.Clear();
-            _history.Clear();
-            OnPropertyChanged(nameof(HasMessages));
+            Delete(_saved);
+        }
+    }
+
+    public Task<List<SavedChat>> ListSavedAsync() => _store.ListAsync();
+
+    public void Delete(SavedChat chat)
+    {
+        if (chat.Id == _saved.Id)
+        {
+            if (IsBusy)
+            {
+                return; // đang trả lời dở, trả lời xong lại lưu
+            }
+
+            Open(new SavedChat());
+        }
+
+        _store.Delete(chat.Id);
+    }
+
+    /// <summary>Mở một hội thoại để hỏi tiếp.</summary>
+    public void Open(SavedChat chat)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _restored = true;
+        _saved = chat;
+        _historyModel = null;
+        Messages.Clear();
+        foreach (var turn in chat.Turns)
+        {
+            Messages.Add(new ChatTurn(turn.Kind, turn.Text));
+        }
+
+        NotifyMessages();
+        Scrolled?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Lần đầu mở khung chat của file: hiện lại hội thoại gần nhất về file đó.</summary>
+    public async Task RestoreAsync()
+    {
+        if (_restored || _file() is not { } file)
+        {
+            return;
+        }
+
+        _restored = true;
+        if (await _store.LatestAsync(file) is { } chat && !HasMessages)
+        {
+            Open(chat);
+        }
+    }
+
+    private void Save()
+    {
+        _saved.File = _file() ?? _saved.File;
+        _saved.Updated = DateTime.Now;
+        _saved.Turns = Messages.Where(turn => turn.Text.Length > 0).Select(turn => new SavedTurn { Kind = turn.Kind, Text = turn.Text }).ToList();
+        _store.Save(_saved);
+    }
+
+    /// <summary>
+    /// Dựng lại hội thoại cho AI từ các bong bóng, chỉ gồm chữ. Cần khi mở lại hội thoại cũ, khi đổi mô hình (mỗi hãng ghi lời gọi công cụ một kiểu)
+    /// và sau khi dừng hoặc lỗi giữa chừng.
+    /// </summary>
+    private void RebuildHistory()
+    {
+        _history.Clear();
+        foreach (var turn in Messages.Where(t => !t.IsTool && t.Text.Trim().Length > 0 && (t.IsUser || !t.Text.StartsWith(Warning, StringComparison.Ordinal))))
+        {
+            var role = turn.IsUser ? ChatRole.User : ChatRole.Assistant;
+            if (_history.Count > 0 && _history[^1] is var last && last.Role == role)
+            {
+                _history[^1] = last with { Text = last.Text + "\n\n" + turn.Text }; // có hãng bắt hai bên phải nói xen kẽ
+            }
+            else
+            {
+                _history.Add(new ChatMessage(role, turn.Text));
+            }
+        }
+
+        var length = _history.Sum(message => message.Text.Length);
+        while (_history.Count > 1 && (length > MaxPast || _history[0].Role == ChatRole.Assistant))
+        {
+            length -= _history[0].Text.Length;
+            _history.RemoveAt(0);
         }
     }
 
@@ -121,17 +233,28 @@ public sealed partial class ChatViewModel : ObservableObject
 
         Input = string.Empty;
         Add(new ChatTurn(ChatTurnKind.User, text));
-        _history.Add(new ChatMessage(ChatRole.User, text));
+        var chosen = $"{config.Provider}/{config.Model}/{config.OAuth}";
+        if (_historyModel == chosen)
+        {
+            _history.Add(new ChatMessage(ChatRole.User, text));
+        }
+        else
+        {
+            RebuildHistory();
+        }
 
+        _historyModel = null; // chỉ dùng tiếp nếu lượt này xong trọn vẹn
+        Save();
         IsBusy = true;
         _cancel = new CancellationTokenSource();
         try
         {
             var model = _models.Create(config);
             var tools = await _tools(_cancel.Token);
-            var specs = tools.Select(t => t.Spec).ToList();
+            var specs = Specs(tools);
             var system = BuildSystem(await _describeDocument(_cancel.Token));
             await ConverseAsync(model, tools, specs, system, _cancel.Token);
+            _historyModel = chosen;
         }
         catch (OperationCanceledException)
         {
@@ -139,22 +262,36 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         catch (ChatModelException error)
         {
-            Add(new ChatTurn(ChatTurnKind.Assistant, "⚠ " + error.Message));
+            Add(new ChatTurn(ChatTurnKind.Assistant, Warning + error.Message));
         }
         catch (Exception error)
         {
-            Add(new ChatTurn(ChatTurnKind.Assistant, "⚠ Lỗi: " + error.Message));
+            Add(new ChatTurn(ChatTurnKind.Assistant, Warning + "Lỗi: " + error.Message));
         }
         finally
         {
             IsBusy = false;
             _cancel = null;
+            Save();
             Scrolled?.Invoke(this, EventArgs.Empty);
         }
     }
 
+    /// <summary>Mô tả công cụ gửi cho AI, kèm công cụ nào chỉ xem.</summary>
+    internal static List<ChatTool> Specs(IReadOnlyList<ChatToolDef> tools) => tools.Select(t => t.Spec with { ReadOnly = !t.Mutates }).ToList();
+
     private async Task ConverseAsync(IChatModel model, IReadOnlyList<ChatToolDef> tools, IReadOnlyList<ChatTool> specs, string system, CancellationToken cancel)
     {
+        var usedTool = false;
+        if (model is IToolCallingModel caller)
+        {
+            caller.RunTool = (call, stop) => MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                usedTool = true;
+                return RunToolAsync(tools, call, _confirm, Add, stop);
+            });
+        }
+
         for (var round = 0; round < MaxRounds; round++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -168,6 +305,19 @@ public sealed partial class ChatViewModel : ObservableObject
                 {
                     if (piece is ChatTextDelta delta)
                     {
+                        if (usedTool)
+                        {
+                            if (reply.Text.Length == 0)
+                            {
+                                Messages.Remove(reply);
+                            }
+
+                            reply = new ChatTurn(ChatTurnKind.Assistant, string.Empty); // nói tiếp sau khi chạy công cụ: bong bóng mới, nằm dưới dòng công cụ
+                            Add(reply);
+                            said.Append("\n\n");
+                        }
+
+                        usedTool = false;
                         reply.Append(delta.Text);
                         said.Append(delta.Text);
                         Scrolled?.Invoke(this, EventArgs.Empty);
@@ -183,7 +333,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 if (reply.Text.Length == 0)
                 {
                     Messages.Remove(reply); // đừng để lại bong bóng trống khi lỗi
-                    OnPropertyChanged(nameof(HasMessages));
+                    NotifyMessages();
                 }
 
                 throw;
@@ -192,7 +342,7 @@ public sealed partial class ChatViewModel : ObservableObject
             if (reply.Text.Length == 0)
             {
                 Messages.Remove(reply); // trợ lý chỉ gọi công cụ, chưa nói gì
-                OnPropertyChanged(nameof(HasMessages));
+                NotifyMessages();
             }
 
             _history.Add(new ChatMessage(ChatRole.Assistant, said.ToString(), calls.Count > 0 ? calls : null));
@@ -204,7 +354,7 @@ public sealed partial class ChatViewModel : ObservableObject
             var results = new List<ToolResult>();
             foreach (var call in calls)
             {
-                results.Add(await RunToolAsync(tools, call, cancel));
+                results.Add(await RunToolAsync(tools, call, _confirm, Add, cancel));
             }
 
             _history.Add(new ChatMessage(ChatRole.User, string.Empty, Results: results));
@@ -213,7 +363,8 @@ public sealed partial class ChatViewModel : ObservableObject
         Add(new ChatTurn(ChatTurnKind.Tool, "(đã dừng: quá nhiều bước công cụ liên tiếp)"));
     }
 
-    private async Task<ToolResult> RunToolAsync(IReadOnlyList<ChatToolDef> tools, ToolCall call, CancellationToken cancel)
+    /// <summary>Chạy một công cụ, hỏi trước nếu nó đổi file. <paramref name="show"/> nhận dòng ghi chú để hiện trong hội thoại.</summary>
+    internal static async Task<ToolResult> RunToolAsync(IReadOnlyList<ChatToolDef> tools, ToolCall call, Func<string, Task<bool>> confirm, Action<ChatTurn>? show, CancellationToken cancel)
     {
         var tool = tools.FirstOrDefault(t => t.Spec.Name == call.Name);
         var arguments = ParseArguments(call.ArgumentsJson);
@@ -224,9 +375,9 @@ public sealed partial class ChatViewModel : ObservableObject
 
         var what = tool.Describe?.Invoke(arguments) ?? tool.Spec.Description;
         var note = new ChatTurn(ChatTurnKind.Tool, (tool.Mutates ? "⚙ " : "↳ ") + what + "…");
-        Add(note);
+        show?.Invoke(note);
 
-        if (tool.Mutates && !await _confirm(what))
+        if (tool.Mutates && !await confirm(what))
         {
             note.Text = "✖ Đã từ chối: " + what;
             return new ToolResult(call.Id, "Người dùng từ chối thao tác này.");
@@ -234,6 +385,7 @@ public sealed partial class ChatViewModel : ObservableObject
 
         try
         {
+            cancel.ThrowIfCancellationRequested(); // bấm Dừng trong lúc đang hỏi
             var output = await tool.RunAsync(arguments, cancel);
             note.Text = "✓ " + what;
             return new ToolResult(call.Id, string.IsNullOrWhiteSpace(output) ? "Xong." : output);
@@ -269,7 +421,7 @@ public sealed partial class ChatViewModel : ObservableObject
     private void Add(ChatTurn turn)
     {
         Messages.Add(turn);
-        OnPropertyChanged(nameof(HasMessages));
+        NotifyMessages();
         Scrolled?.Invoke(this, EventArgs.Empty);
     }
 
@@ -277,6 +429,8 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var builder = new StringBuilder();
         builder.AppendLine("Bạn là trợ lý AI nằm trong phần mềm đọc và sửa PDF tên N_PDF. Trả lời ngắn gọn, rõ ràng bằng tiếng Việt.");
+        builder.AppendLine($"Hôm nay là {DateTime.Now.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN"))}.");
+        builder.AppendLine("Viết chữ thường, không dùng ký hiệu Markdown như ** hay #, vì khung chat hiện nguyên các ký hiệu đó.");
         builder.AppendLine("Bạn có các công cụ để xem và thao tác file PDF đang mở. Hãy dùng công cụ để đọc nội dung thay vì đoán.");
         builder.AppendLine("Khi cần sửa file (nhận dạng chữ, chuyển trang scan thành chữ, xuất Word…), người dùng sẽ được hỏi xác nhận trước; cứ gọi công cụ, đừng tự ý từ chối.");
         builder.AppendLine(string.IsNullOrWhiteSpace(document) ? "Hiện chưa có file PDF nào mở." : "Thông tin file đang mở: " + document);

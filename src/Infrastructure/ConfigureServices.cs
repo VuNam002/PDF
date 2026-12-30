@@ -8,6 +8,8 @@ public static class ConfigureServices
 
         services.AddSingleton<IOcrEngine, PdfTricc.Infrastructure.Ocr.TesseractOcr>();
 
+        services.AddSingleton<PdfTricc.Infrastructure.Ai.Bridge.ToolBridge>();
+
         services.AddSingleton<PdfTricc.Application.Common.Ai.IChatModelFactory, PdfTricc.Infrastructure.Ai.ChatModelFactory>();
 
         services.AddSingleton<PdfTricc.Application.Common.Ai.IMcpHost, PdfTricc.Infrastructure.Ai.Mcp.McpHost>();

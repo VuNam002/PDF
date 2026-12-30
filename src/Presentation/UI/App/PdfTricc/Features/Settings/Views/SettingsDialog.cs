@@ -6,7 +6,7 @@ using PdfTricc.UI.Themes;
 namespace PdfTricc.Features.Settings.Views;
 
 /// <summary>Màn con Cài đặt: đổi giao diện sáng/tối, xem phiên bản và mở thư mục nhật ký.</summary>
-public sealed class SettingsDialog(IAppInfoService appInfo, LicenseDialog license, IMcpHost mcpHost)
+public sealed class SettingsDialog(IAppInfoService appInfo, LicenseDialog license, IMcpHost mcpHost, PdfTricc.Features.AiChat.Services.ExternalTools external)
 {
     // Mỗi chế độ một icon và một màu riêng: mặt trời cam, mặt trăng chàm, màn hình xanh lơ.
     private static readonly (AppTheme Theme, string Icon, Color Color, string Tip)[] Themes =
@@ -25,7 +25,7 @@ public sealed class SettingsDialog(IAppInfoService appInfo, LicenseDialog licens
         ai.Clicked += (_, _) =>
         {
             handle?.Close();
-            new AiSettingsDialog(mcpHost).ShowAsync().FireAndForget();
+            new AiSettingsDialog(mcpHost, external).ShowAsync().FireAndForget();
         };
         var activate = new ShadButton { Text = license.Summary, Size = ButtonSize.Sm, Variant = ButtonVariant.Outline };
         activate.Clicked += (_, _) =>

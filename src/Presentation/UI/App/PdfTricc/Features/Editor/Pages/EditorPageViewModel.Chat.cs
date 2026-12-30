@@ -7,6 +7,7 @@ using PdfTricc.Features.AiChat.Pages;
 using PdfTricc.Features.AiChat.Services;
 using PdfTricc.Features.AiChat.Views;
 using PdfTricc.Features.Editor.Services;
+using PdfTricc.Infrastructure.Ai.Bridge;
 using PdfTricc.UI.Controls;
 
 namespace PdfTricc.Features.Editor.Pages;
@@ -17,9 +18,26 @@ public sealed partial class EditorPageViewModel
     private ChatViewModel? _chat;
 
     /// <summary>Tạo khi lần đầu mở khung chat; mỗi tab một bộ hội thoại riêng.</summary>
-    public ChatViewModel Chat => _chat ??= new ChatViewModel(chatModels, BuildToolsAsync, DescribeDocumentAsync, ConfirmToolAsync, OpenAiSettings);
+    public ChatViewModel Chat => _chat ??= new ChatViewModel(chatModels, BuildToolsAsync, DescribeDocumentAsync, ConfirmToolAsync, OpenAiSettings, services.GetRequiredService<ChatStore>(), () => CurrentPath);
 
-    private void OpenAiSettings() => new AiSettingsDialog(mcpHost).ShowAsync().FireAndForget();
+    private void OpenAiSettings() => new AiSettingsDialog(mcpHost, services.GetRequiredService<ExternalTools>()).ShowAsync().FireAndForget();
+
+    /// <summary>Công cụ PDF cho ứng dụng AI khác trên máy: vẫn hỏi người dùng trước khi đổi file.</summary>
+    internal ToolSet ExternalToolSet()
+    {
+        var tools = BuildChatTools();
+        return new ToolSet(ChatViewModel.Specs(tools), (call, cancel) => MainThread.InvokeOnMainThreadAsync(
+            () => ChatViewModel.RunToolAsync(tools, call, ConfirmExternalAsync, null, cancel)));
+    }
+
+    private static Task<bool> ConfirmExternalAsync(string what)
+    {
+#if WINDOWS
+        // N_PDF thường đang nằm sau ứng dụng kia: đưa lên (hoặc nháy dưới taskbar) để người dùng thấy câu hỏi.
+        (Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Handler?.PlatformView as Microsoft.UI.Xaml.Window)?.Activate();
+#endif
+        return ShadDialog.ConfirmAsync("Ứng dụng AI khác muốn thao tác", what + "?", "Cho phép", "Từ chối");
+    }
 
     /// <summary>Gộp công cụ PDF nội bộ với công cụ từ các máy chủ MCP đã cấu hình (nếu nối được).</summary>
     private async Task<IReadOnlyList<ChatToolDef>> BuildToolsAsync(CancellationToken cancel)
@@ -85,16 +103,19 @@ public sealed partial class EditorPageViewModel
         new ChatToolDef
         {
             Spec = new ChatTool("read_page", "Đọc toàn bộ chữ của một trang (kể cả chữ đã nhận dạng). Trang đánh số từ 1.", IntArg("page", "Số trang, bắt đầu từ 1")),
+            Describe = a => $"Đọc trang {Said(a, "page")}",
             RunAsync = ReadPageAsync,
         },
         new ChatToolDef
         {
             Spec = new ChatTool("find_text", "Tìm một đoạn chữ trong cả file; trả về các trang chứa nó.", StringArg("query", "Đoạn chữ cần tìm")),
+            Describe = a => $"Tìm \"{Said(a, "query")}\"",
             RunAsync = FindTextToolAsync,
         },
         new ChatToolDef
         {
             Spec = new ChatTool("go_to_page", "Chuyển màn hình tới một trang. Trang đánh số từ 1.", IntArg("page", "Số trang, bắt đầu từ 1")),
+            Describe = a => $"Chuyển tới trang {Said(a, "page")}",
             RunAsync = GoToPageAsync,
         },
         new ChatToolDef
@@ -112,6 +133,8 @@ public sealed partial class EditorPageViewModel
             RunAsync = (_, cancel) => ExportWordAsync(cancel),
         },
     ];
+
+    private static string Said(JsonElement arguments, string name) => arguments.TryGetProperty(name, out var value) ? value.ToString() : "?";
 
     private const string Empty = "{\"type\":\"object\",\"properties\":{}}";
 

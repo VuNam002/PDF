@@ -13,12 +13,15 @@ public sealed class ProgressRing : GraphicsView, IDrawable
         BindableProperty.Create(nameof(Thickness), typeof(double), typeof(ProgressRing), 3d,
             propertyChanged: (b, _, _) => ((ProgressRing)b).Invalidate());
 
+    public static readonly BindableProperty ColorTokenProperty =
+        BindableProperty.Create(nameof(ColorToken), typeof(ShadToken), typeof(ProgressRing), ShadToken.Primary,
+            propertyChanged: (b, _, _) => ((ProgressRing)b).Invalidate());
+
     public ProgressRing()
     {
         Drawable = this;
         WidthRequest = 120;
         HeightRequest = 120;
-        // Control ẩn thì Win2D không vẽ; khi hiện lại (lần tải thứ hai trở đi) phải vẽ lại, nếu không vòng sẽ trống.
         SizeChanged += (_, _) => Invalidate();
         Loaded += (_, _) => Invalidate();
         HandlerChanged += (_, _) => Invalidate();
@@ -38,18 +41,22 @@ public sealed class ProgressRing : GraphicsView, IDrawable
         }
     }
 
-    /// <summary>Tiến độ từ 0 đến 1.</summary>
     public double Progress
     {
         get => (double)GetValue(ProgressProperty);
         set => SetValue(ProgressProperty, value);
     }
 
-    /// <summary>Độ dày vòng (điểm ảnh).</summary>
     public double Thickness
     {
         get => (double)GetValue(ThicknessProperty);
         set => SetValue(ThicknessProperty, value);
+    }
+
+    public ShadToken ColorToken
+    {
+        get => (ShadToken)GetValue(ColorTokenProperty);
+        set => SetValue(ColorTokenProperty, value);
     }
 
     public void Draw(ICanvas canvas, RectF dirtyRect)
@@ -70,14 +77,13 @@ public sealed class ProgressRing : GraphicsView, IDrawable
             return;
         }
 
-        canvas.StrokeColor = ShadTheme.Current(ShadToken.Primary);
+        canvas.StrokeColor = ShadTheme.Current(ColorToken);
         if (p >= 0.999)
         {
             canvas.DrawEllipse(x, y, size, size);
         }
         else
         {
-            // Góc đo ngược chiều kim đồng hồ từ hướng 3 giờ: bắt đầu ở đỉnh (90°), quay thuận chiều kim đồng hồ.
             canvas.DrawArc(x, y, size, size, 90, (float)(90 - 360 * p), true, false);
         }
     }

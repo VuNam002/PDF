@@ -145,7 +145,7 @@ public class MenuEntry : BindableObject
 
 public static class ShadMenu
 {
-    public static OverlayHandle? Show(IEnumerable<MenuEntry> entries, OverlayOptions options, double width = 224)
+    public static OverlayHandle? Show(IEnumerable<MenuEntry> entries, OverlayOptions options, double width = 224, double maxHeight = double.PositiveInfinity)
     {
         OverlayHandle? handle = null;
         var stack = new VerticalStackLayout { Spacing = 0 };
@@ -154,7 +154,8 @@ public static class ShadMenu
             stack.Children.Add(BuildEntry(entry, () => handle?.Close()));
         }
 
-        var panel = Shad.Surface(stack, ShadToken.Popover, 6, new Thickness(4));
+        View content = double.IsPositiveInfinity(maxHeight) ? stack : new ScrollView { Content = stack, MaximumHeightRequest = maxHeight };
+        var panel = Shad.Surface(content, ShadToken.Popover, 6, new Thickness(4));
         panel.WidthRequest = width;
         handle = ShadOverlay.Show(panel, options);
         return handle;
