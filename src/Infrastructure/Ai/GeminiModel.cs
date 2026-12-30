@@ -204,7 +204,15 @@ internal sealed class GeminiModel(HttpClient http, AiConfig config) : IChatModel
                 continue;
             }
 
-            array.Add(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray { new JsonObject { ["text"] = message.Text } } });
+            var said = new JsonArray();
+            foreach (var (label, picture) in message.Pictures)
+            {
+                said.Add(new JsonObject { ["text"] = label });
+                said.Add(new JsonObject { ["inlineData"] = new JsonObject { ["mimeType"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) } });
+            }
+
+            said.Add(new JsonObject { ["text"] = message.Content });
+            array.Add(new JsonObject { ["role"] = "user", ["parts"] = said });
         }
 
         return array;

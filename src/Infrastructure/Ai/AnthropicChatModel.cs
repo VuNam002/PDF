@@ -197,7 +197,20 @@ internal sealed class AnthropicChatModel(HttpClient http, AiConfig config) : ICh
             return blocks;
         }
 
-        return message.Text;
+        if (message.Files.Count == 0)
+        {
+            return message.Text;
+        }
+
+        var parts = new JsonArray();
+        foreach (var (label, picture) in message.Pictures)
+        {
+            parts.Add(new JsonObject { ["type"] = "text", ["text"] = label });
+            parts.Add(new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) } });
+        }
+
+        parts.Add(new JsonObject { ["type"] = "text", ["text"] = message.Content });
+        return parts;
     }
 
     private static JsonNode? Parse(string json)

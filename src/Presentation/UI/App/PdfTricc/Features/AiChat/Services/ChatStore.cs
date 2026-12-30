@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using PdfTricc.Application.Common.Ai;
 using PdfTricc.Features.AiChat.Pages;
 
 namespace PdfTricc.Features.AiChat.Services;
@@ -10,6 +11,8 @@ public sealed class SavedTurn
     public ChatTurnKind Kind { get; set; }
 
     public string Text { get; set; } = string.Empty;
+
+    public List<ChatFile> Files { get; set; } = [];
 }
 
 /// <summary>Một hội thoại đã lưu, gắn với file PDF đang mở lúc trò chuyện.</summary>

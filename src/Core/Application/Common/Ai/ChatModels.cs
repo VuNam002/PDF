@@ -14,7 +14,20 @@ public sealed record ToolCall(string Id, string Name, string ArgumentsJson, stri
 public sealed record ToolResult(string Id, string Content, bool IsError = false);
 
 /// <summary>Một tin nhắn trong hội thoại. Lượt trợ lý có thể kèm <paramref name="Calls"/>; lượt người dùng có thể kèm <paramref name="Results"/> của công cụ.</summary>
-public sealed record ChatMessage(ChatRole Role, string Text, IReadOnlyList<ToolCall>? Calls = null, IReadOnlyList<ToolResult>? Results = null);
+public sealed record ChatMessage(ChatRole Role, string Text, IReadOnlyList<ToolCall>? Calls = null, IReadOnlyList<ToolResult>? Results = null)
+{
+    public IReadOnlyList<ChatFile> Files { get; init; } = [];
+
+    /// <summary>Lời nhắn kèm chữ trong các file đính kèm, để gửi cho model.</summary>
+    public string Content => Files.Count == 0 ? Text : string.Concat(Files.Select(Describe)) + Text;
+
+    /// <summary>Các hình đính kèm (JPEG) cho model xem được hình. Gửi nhãn ngay trước hình, không thì model gán nhầm tên khi có nhiều hình.</summary>
+    public IEnumerable<(string Label, byte[] Jpeg)> Pictures => Files.SelectMany(file => file.Pictures.Select((picture, i) =>
+        (file.Pictures.Count > 1 ? $"Hình thứ {i + 1} của file {file.Name}:" : $"Hình của file {file.Name}:", picture)));
+
+    private static string Describe(ChatFile file) =>
+        file.Text.Length > 0 ? $"[Người dùng đính kèm file: {file.Name}. Nội dung:]\n{file.Text}\n[Hết file {file.Name}]\n\n" : $"[Người dùng đính kèm hình: {file.Name}]\n\n";
+}
 
 /// <summary>Mô tả một công cụ cho model. <paramref name="ParametersJson"/> là JSON Schema của tham số; <paramref name="ReadOnly"/> là chỉ xem, không đổi gì.</summary>
 public sealed record ChatTool(string Name, string Description, string ParametersJson, bool ReadOnly = false);

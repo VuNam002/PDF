@@ -131,6 +131,9 @@ internal static class AiSettings
         _ => null,
     };
 
+    /// <summary>Gửi được hình. Gemini qua Antigravity thì chưa; DeepSeek và các model Ollama thường dùng chỉ đọc chữ.</summary>
+    public static bool SeesPictures(AiProvider provider) => provider is AiProvider.ClaudeCode or AiProvider.Claude or AiProvider.OpenAi or AiProvider.Gemini;
+
     /// <summary>Những nhà cung cấp có đường đăng nhập (thay cho khóa).</summary>
     public static bool LoginSupported(AiProvider provider) => provider is AiProvider.Claude or AiProvider.OpenAi;
 

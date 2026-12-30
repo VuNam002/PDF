@@ -3,6 +3,7 @@ using Microsoft.Maui.Controls.Shapes;
 using PdfTricc.Application.Common.Ai;
 using PdfTricc.Features.AiChat.Pages;
 using PdfTricc.Features.AiChat.Services;
+using PdfTricc.Features.Editor.Services;
 using PdfTricc.Infrastructure.Ai;
 using PdfTricc.UI.Controls;
 using PdfTricc.UI.Themes;
@@ -123,6 +124,44 @@ internal sealed class ChatPanel : ContentView
         input.SetToken(BackgroundColorProperty, ShadToken.Card);
         input.SetBinding(Microsoft.Maui.Controls.InputView.TextProperty, new Binding(nameof(ChatViewModel.Input), BindingMode.TwoWay));
 
+        // Ctrl+V: hình và file thì đính kèm, chữ thì để ô nhập tự dán.
+        input.HandlerChanged += (_, _) =>
+        {
+            if (input.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.TextBox box)
+            {
+                box.PreviewKeyDown -= OnInputKey;
+                box.PreviewKeyDown += OnInputKey;
+            }
+        };
+
+        var attach = IconButton(LucideIcons.Paperclip, "Thêm ảnh hoặc file (hoặc bấm Ctrl+V để dán)", () => PickFilesAsync().FireAndForget());
+        attach.VerticalOptions = LayoutOptions.Center;
+        var files = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, IsVisible = false };
+        void ShowFiles()
+        {
+            files.Children.Clear();
+            foreach (var file in _viewModel.Attached)
+            {
+                files.Children.Add(FileChip(file, () => _viewModel.Attached.Remove(file)));
+            }
+
+            if (_viewModel.IsAttaching)
+            {
+                files.Children.Add(Shad.Text("Đang đọc file…", 12, false, ShadToken.MutedForeground));
+            }
+
+            files.IsVisible = files.Children.Count > 0;
+        }
+
+        _viewModel.Attached.CollectionChanged += (_, _) => ShowFiles();
+        _viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ChatViewModel.IsAttaching))
+            {
+                ShowFiles();
+            }
+        };
+
         _provider.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
         var arrow = new Label { Text = LucideIcons.ChevronDown, FontFamily = ShadTheme.FontIcon, FontSize = 13, VerticalOptions = LayoutOptions.Center };
         arrow.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
@@ -159,14 +198,16 @@ internal sealed class ChatPanel : ContentView
         action.Add(send);
         action.Add(stop);
 
-        var bottom = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)], ColumnSpacing = 8, VerticalOptions = LayoutOptions.End };
-        bottom.Add(_picker, 0);
-        bottom.Add(_quota, 1);
-        bottom.Add(action, 2);
+        var bottom = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)], ColumnSpacing = 6, VerticalOptions = LayoutOptions.End };
+        bottom.Add(attach, 0);
+        bottom.Add(_picker, 1);
+        bottom.Add(_quota, 2);
+        bottom.Add(action, 3);
 
-        var inner = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto)], RowSpacing = 6 };
-        inner.Add(input, 0, 0);
-        inner.Add(bottom, 0, 1);
+        var inner = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto)], RowSpacing = 6 };
+        inner.Add(files, 0, 0);
+        inner.Add(input, 0, 1);
+        inner.Add(bottom, 0, 2);
 
         var box = new Border
         {
@@ -179,6 +220,50 @@ internal sealed class ChatPanel : ContentView
         box.SetTokenBrush(Border.StrokeProperty, ShadToken.Input);
 
         return new Grid { Padding = new Thickness(10, 8, 10, 12), Children = { box } };
+    }
+
+    private void OnInputKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(global::Windows.System.VirtualKey.Control).HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (e.Key == global::Windows.System.VirtualKey.V && ctrl && SystemClipboard.HasPictureOrFiles())
+        {
+            e.Handled = true;
+            _viewModel.PasteAsync().FireAndForget();
+        }
+    }
+
+    private async Task PickFilesAsync()
+    {
+        var types = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>> { [DevicePlatform.WinUI] = ChatFiles.Extensions });
+        await _viewModel.AttachAsync(await PdfOpener.PickManyAsync(new PickOptions { PickerTitle = "Chọn ảnh hoặc file để hỏi", FileTypes = types }));
+    }
+
+    /// <summary>Thẻ nhỏ của một file đính kèm: ảnh thu nhỏ hoặc biểu tượng, tên, và nút bỏ khi chưa gửi.</summary>
+    private static View FileChip(ChatFile file, Action? remove)
+    {
+        var isPicture = file.Text.Length == 0 && file.Pictures.Count > 0;
+        View sign = isPicture
+            ? new Border { WidthRequest = 36, HeightRequest = 36, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 5 }, Content = new Image { Aspect = Aspect.AspectFill, Source = ImageSource.FromStream(() => new MemoryStream(file.Pictures[0])) } }
+            : Shad.Icon(LucideIcons.FileText, 16, ShadToken.MutedForeground);
+        var name = Shad.Text(file.Name, 12);
+        name.LineBreakMode = LineBreakMode.MiddleTruncation;
+        name.MaxLines = 1;
+        name.MaximumWidthRequest = 130;
+        name.VerticalOptions = LayoutOptions.Center;
+        var row = new HorizontalStackLayout { Spacing = 6, Children = { sign, name } };
+        if (remove is not null)
+        {
+            var cross = IconButton(LucideIcons.X, "Bỏ file này", remove);
+            (cross.WidthRequest, cross.HeightRequest) = (22, 22);
+            cross.VerticalOptions = LayoutOptions.Center;
+            row.Add(cross);
+        }
+
+        var chip = new Border { Content = row, Padding = new Thickness(6, 4), Margin = new Thickness(0, 0, 6, 4), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 8 } };
+        chip.SetToken(BackgroundColorProperty, ShadToken.Background);
+        chip.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
+        ToolTipProperties.SetText(chip, file.Name);
+        return chip;
     }
 
     private void UpdateProvider() => _provider.Text = $"{AiSettings.NameOf(AiSettings.Provider)} · {ModelName(AiSettings.Model)}";
@@ -356,7 +441,23 @@ internal sealed class ChatPanel : ContentView
 
         var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = turn.IsUser ? [new(GridLength.Star), new(GridLength.Auto)] : [new(GridLength.Auto), new(GridLength.Star)] };
         row.Padding = turn.IsUser ? new Thickness(36, 0, 0, 0) : new Thickness(0, 0, 20, 0);
-        row.Add(bubble, turn.IsUser ? 0 : 1);
+        View said = bubble;
+        if (turn.Files.Count > 0)
+        {
+            var stack = new VerticalStackLayout { Spacing = 4 };
+            foreach (var file in turn.Files)
+            {
+                var chip = FileChip(file, null);
+                chip.HorizontalOptions = LayoutOptions.End;
+                chip.Margin = 0;
+                stack.Add(chip);
+            }
+
+            stack.Add(bubble);
+            said = stack;
+        }
+
+        row.Add(said, turn.IsUser ? 0 : 1);
         row.Add(Portrait(turn.IsUser), turn.IsUser ? 1 : 0);
         return row;
     }

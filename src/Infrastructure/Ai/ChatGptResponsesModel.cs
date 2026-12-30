@@ -195,7 +195,14 @@ internal sealed class ChatGptResponsesModel(HttpClient http, AiConfig config) : 
                 continue;
             }
 
-            array.Add(Message("user", "input_text", message.Text));
+            var said = Message("user", "input_text", message.Content);
+            foreach (var (label, picture) in message.Pictures)
+            {
+                said["content"]!.AsArray().Add(new JsonObject { ["type"] = "input_text", ["text"] = label });
+                said["content"]!.AsArray().Add(new JsonObject { ["type"] = "input_image", ["image_url"] = "data:image/jpeg;base64," + Convert.ToBase64String(picture) });
+            }
+
+            array.Add(said);
         }
 
         return array;

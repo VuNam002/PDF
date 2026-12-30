@@ -82,7 +82,7 @@ internal static class CliProcess
     /// <summary>Câu hỏi mới, kèm hội thoại trước đó vì mỗi câu là một lần chạy riêng.</summary>
     public static string Prompt(IReadOnlyList<ChatMessage> messages)
     {
-        var question = messages[^1].Text;
+        var question = messages[^1].Content;
         var past = messages.Take(messages.Count - 1).Where(m => m.Text.Length > 0).ToList();
         if (past.Count == 0)
         {
@@ -92,7 +92,7 @@ internal static class CliProcess
         var builder = new StringBuilder("Hội thoại từ trước đến giờ:\n");
         foreach (var message in past)
         {
-            builder.Append(message.Role == ChatRole.User ? "\n[Người dùng]\n" : "\n[Trợ lý]\n").Append(message.Text).Append('\n');
+            builder.Append(message.Role == ChatRole.User ? "\n[Người dùng]\n" : "\n[Trợ lý]\n").Append(message.Content).Append('\n');
         }
 
         return builder.Append("\n---\nCâu hỏi mới, hãy trả lời câu này:\n").Append(question).ToString();

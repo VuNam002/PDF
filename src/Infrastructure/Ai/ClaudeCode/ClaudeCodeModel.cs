@@ -15,6 +15,7 @@ namespace PdfTricc.Infrastructure.Ai.ClaudeCode;
 internal sealed class ClaudeCodeModel(ToolBridge bridge, AiConfig config) : IToolCallingModel
 {
     private const string Server = "n-pdf";
+    private const int MaxPictures = 10;
 
     public Func<ToolCall, CancellationToken, Task<ToolResult>>? RunTool { get; set; }
 
@@ -34,14 +35,14 @@ internal sealed class ClaudeCodeModel(ToolBridge bridge, AiConfig config) : IToo
 
             process = ClaudeCodeCli.Start(path,
             [
-                "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                 "--strict-mcp-config", "--mcp-config", mcpFile, "--allowedTools", "mcp__" + Server,
                 "--tools", string.Empty, "--setting-sources", string.Empty, "--permission-mode", "dontAsk",
                 "--disable-slash-commands", "--no-session-persistence",
                 "--system-prompt-file", systemFile, "--model", config.Model,
             ], folder);
             var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
-            await process.StandardInput.WriteAsync(CliProcess.Prompt(messages).AsMemory(), cancellationToken);
+            await process.StandardInput.WriteLineAsync(Question(messages).AsMemory(), cancellationToken);
             process.StandardInput.Close();
 
             var finished = false;
@@ -92,6 +93,20 @@ internal sealed class ClaudeCodeModel(ToolBridge bridge, AiConfig config) : IToo
 
             CliProcess.DeleteFolder(folder); // trong đó có mã phiên
         }
+    }
+
+    /// <summary>Câu hỏi kèm vài hình gần nhất trong hội thoại.</summary>
+    private static string Question(IReadOnlyList<ChatMessage> messages)
+    {
+        var content = new JsonArray();
+        foreach (var (label, picture) in messages.SelectMany(message => message.Pictures).TakeLast(MaxPictures))
+        {
+            content.Add(new JsonObject { ["type"] = "text", ["text"] = label });
+            content.Add(new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = "image/jpeg", ["data"] = Convert.ToBase64String(picture) } });
+        }
+
+        content.Add(new JsonObject { ["type"] = "text", ["text"] = CliProcess.Prompt(messages) });
+        return new JsonObject { ["type"] = "user", ["message"] = new JsonObject { ["role"] = "user", ["content"] = content } }.ToJsonString(ToolBridge.Json);
     }
 
     private static string McpConfig(string token) => new JsonObject

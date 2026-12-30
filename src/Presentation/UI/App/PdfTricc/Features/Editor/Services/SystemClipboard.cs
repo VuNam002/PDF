@@ -72,6 +72,45 @@ internal static class SystemClipboard
         }
     }
 
+    /// <summary>Có hình hoặc file chép từ Windows mà không có chữ (chép ô Excel thì có cả hai, khi đó dán chữ).</summary>
+    public static bool HasPictureOrFiles()
+    {
+        try
+        {
+            var data = Clipboard.GetContent();
+            return data.Contains(StandardDataFormats.StorageItems) || (data.Contains(StandardDataFormats.Bitmap) && !data.Contains(StandardDataFormats.Text));
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Đường dẫn các file vừa chép trong Windows Explorer, và hình (JPEG) nếu vừa chép hình.</summary>
+    public static async Task<(IReadOnlyList<string> Files, byte[]? Picture)> GetPictureOrFilesAsync()
+    {
+        try
+        {
+            var data = Clipboard.GetContent();
+            if (data.Contains(StandardDataFormats.StorageItems))
+            {
+                return ((await data.GetStorageItemsAsync()).OfType<global::Windows.Storage.StorageFile>().Select(file => file.Path).Where(path => path.Length > 0).ToList(), null);
+            }
+
+            if (data.Contains(StandardDataFormats.Bitmap))
+            {
+                using var stream = await (await data.GetBitmapAsync()).OpenReadAsync();
+                return ([], await ImageFiles.ToSmallJpegAsync(stream));
+            }
+        }
+        catch (COMException ex)
+        {
+            Log.Warning(ex, "Không đọc được bộ nhớ tạm");
+        }
+
+        return ([], null);
+    }
+
     /// <summary>Chữ thường trong bộ nhớ tạm, null nếu không có.</summary>
     public static async Task<string?> GetTextAsync()
     {

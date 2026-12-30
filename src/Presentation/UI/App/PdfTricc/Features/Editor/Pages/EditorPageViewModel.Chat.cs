@@ -18,7 +18,7 @@ public sealed partial class EditorPageViewModel
     private ChatViewModel? _chat;
 
     /// <summary>Tạo khi lần đầu mở khung chat; mỗi tab một bộ hội thoại riêng.</summary>
-    public ChatViewModel Chat => _chat ??= new ChatViewModel(chatModels, BuildToolsAsync, DescribeDocumentAsync, ConfirmToolAsync, OpenAiSettings, services.GetRequiredService<ChatStore>(), () => CurrentPath);
+    public ChatViewModel Chat => _chat ??= new ChatViewModel(chatModels, BuildToolsAsync, DescribeDocumentAsync, ConfirmToolAsync, OpenAiSettings, services.GetRequiredService<ChatStore>(), services.GetRequiredService<ChatFiles>(), () => CurrentPath);
 
     private void OpenAiSettings() => new AiSettingsDialog(mcpHost, services.GetRequiredService<ExternalTools>()).ShowAsync().FireAndForget();
 
@@ -132,6 +132,7 @@ public sealed partial class EditorPageViewModel
             Describe = _ => "Xuất ra file Word (.docx)",
             RunAsync = (_, cancel) => ExportWordAsync(cancel),
         },
+        .. BuildEditTools(),
     ];
 
     private static string Said(JsonElement arguments, string name) => arguments.TryGetProperty(name, out var value) ? value.ToString() : "?";
@@ -178,8 +179,13 @@ public sealed partial class EditorPageViewModel
 
         var text = (await document.ReadTextAsync(page)).WithHidden();
         var body = string.Join("\n", text.Lines.Select(line => line.Text));
+        if (body.Length == 0 && IsScan(text))
+        {
+            body = string.Join("\n", (await OcrPages.ReadAsync(document, [page], ocr, OcrLanguage.Vietnamese, null, cancel))[0].Lines.Select(line => line.Text)); // đọc tạm, file không đổi
+        }
+
         return body.Length == 0
-            ? $"Trang {page + 1} không có chữ (có thể là ảnh scan chưa nhận dạng; thử công cụ ocr_scan)."
+            ? $"Trang {page + 1} không có chữ nào đọc được (trang trống, ảnh quá mờ hoặc chữ viết tay)."
             : $"--- Trang {page + 1} ---\n{body}";
     }
 

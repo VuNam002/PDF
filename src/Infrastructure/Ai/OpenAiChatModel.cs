@@ -169,7 +169,7 @@ internal sealed class OpenAiChatModel(HttpClient http, AiConfig config) : IChatM
         return array;
     }
 
-    private static JsonArray BuildMessages(string system, IReadOnlyList<ChatMessage> messages)
+    private JsonArray BuildMessages(string system, IReadOnlyList<ChatMessage> messages)
     {
         var array = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system } };
         foreach (var message in messages)
@@ -207,7 +207,20 @@ internal sealed class OpenAiChatModel(HttpClient http, AiConfig config) : IChatM
                 continue;
             }
 
-            array.Add(new JsonObject { ["role"] = "user", ["content"] = message.Text });
+            if (config.Provider != AiProvider.OpenAi || !message.Pictures.Any())
+            {
+                array.Add(new JsonObject { ["role"] = "user", ["content"] = message.Content }); // DeepSeek, Ollama chỉ nhận chữ
+                continue;
+            }
+
+            var said = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = message.Content } };
+            foreach (var (label, picture) in message.Pictures)
+            {
+                said.Add(new JsonObject { ["type"] = "text", ["text"] = label });
+                said.Add(new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = "data:image/jpeg;base64," + Convert.ToBase64String(picture) } });
+            }
+
+            array.Add(new JsonObject { ["role"] = "user", ["content"] = said });
         }
 
         return array;

@@ -101,6 +101,21 @@ internal static class ImageFiles
         return isPhoto ? picture with { Jpeg = await EncodeAsync(pixels, width, height, jpeg: true, dpi) } : picture;
     }
 
+    /// <summary>JPEG nhỏ gọn để gửi cho trợ lý AI; to hơn nữa thì các hãng cũng tự thu lại.</summary>
+    public static async Task<byte[]> ToSmallJpegAsync(IRandomAccessStream stream)
+    {
+        const double side = 1568;
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var scale = Math.Min(1, side / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
+        var (width, height) = ((uint)Math.Max(1, decoder.PixelWidth * scale), (uint)Math.Max(1, decoder.PixelHeight * scale));
+        var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
+            new BitmapTransform { ScaledWidth = width, ScaledHeight = height, InterpolationMode = BitmapInterpolationMode.Fant },
+            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb);
+        var pixels = data.DetachPixelData();
+        OnWhite(pixels);
+        return decoder.OrientedPixelWidth != decoder.PixelWidth ? await EncodeAsync(pixels, height, width, jpeg: true, 96) : await EncodeAsync(pixels, width, height, jpeg: true, 96);
+    }
+
     /// <summary>PNG giữ nguyên phần trong suốt và cỡ thật của hình.</summary>
     public static Task<byte[]> ToPngAsync(PdfPicture picture) =>
         EncodeAsync(picture.Pixels, (uint)picture.Width, (uint)picture.Height, jpeg: false, picture.Width * 72 / picture.Bounds.Width, BitmapAlphaMode.Straight);
