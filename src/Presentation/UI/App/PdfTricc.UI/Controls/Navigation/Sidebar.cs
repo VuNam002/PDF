@@ -344,7 +344,7 @@ public class ShadSidebar : Border
                 list.Children.Add(BuildChild(child));
             }
 
-            var line = new BoxView { WidthRequest = 1, HorizontalOptions = LayoutOptions.Start };
+            var line = new BoxView { WidthRequest = ShadTheme.Hairline, HorizontalOptions = LayoutOptions.Start };
             line.SetToken(BoxView.ColorProperty, ShadToken.Border);
             var wrap = new Grid { Margin = new Thickness(14, 0, 0, 0) };
             wrap.Children.Add(line);
@@ -474,7 +474,7 @@ public class Resizable : Grid
     public Resizable()
     {
         ColumnDefinitions.Add(new ColumnDefinition(new GridLength(280)));
-        ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1)));
+        ColumnDefinitions.Add(new ColumnDefinition(new GridLength(ShadTheme.Hairline)));
         ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         var handle = new BoxView { WidthRequest = 5, HorizontalOptions = LayoutOptions.Center, Color = Colors.Transparent };
         var line = new Separator { Orientation = ShadOrientation.Vertical };

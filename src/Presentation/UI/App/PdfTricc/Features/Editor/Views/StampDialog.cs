@@ -129,7 +129,7 @@ internal sealed class StampDialog
         form.Children.Add(nameRow);
         form.Children.Add(categoryRow);
 
-        var paper = new Border { Content = _preview, HeightRequest = 200, StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 6 }, BackgroundColor = Colors.White };
+        var paper = new Border { Content = _preview, HeightRequest = 200, StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 6 }, BackgroundColor = Colors.White };
         paper.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
         var side = new VerticalStackLayout { Spacing = 8, Padding = 14, VerticalOptions = LayoutOptions.Center, Children = { Shad.Text("Xem trước", 13, true), paper } };
         var sideBox = new Border { Content = side, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 8 } };
@@ -270,7 +270,7 @@ internal sealed class StampDialog
             ((Shape)drawing).StrokeThickness = 1.4;
             ((Shape)drawing).SetTokenBrush(Shape.StrokeProperty, shape == _shape ? ShadToken.Primary : ShadToken.Foreground);
             (drawing.HorizontalOptions, drawing.VerticalOptions, drawing.InputTransparent) = (LayoutOptions.Center, LayoutOptions.Center, true);
-            var box = new Border { Content = drawing, WidthRequest = 34, HeightRequest = 28, StrokeThickness = shape == _shape ? 1.5 : 1, StrokeShape = new RoundRectangle { CornerRadius = 6 }, BackgroundColor = Colors.Transparent };
+            var box = new Border { Content = drawing, WidthRequest = 34, HeightRequest = 28, StrokeThickness = shape == _shape ? 1.5 : ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 6 }, BackgroundColor = Colors.Transparent };
             box.SetTokenBrush(Border.StrokeProperty, shape == _shape ? ShadToken.Primary : ShadToken.Border);
             var name = shape switch
             {

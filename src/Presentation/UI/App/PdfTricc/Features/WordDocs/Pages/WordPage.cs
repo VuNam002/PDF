@@ -114,7 +114,7 @@ public sealed class WordPage : BaseView
 
         var line = new BoxView();
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
-        var ribbon = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(new GridLength(1))] };
+        var ribbon = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(new GridLength(ShadTheme.Hairline))] };
         ribbon.SetToken(BackgroundColorProperty, ShadToken.Card);
         ribbon.Add(top, 0, 0);
         ribbon.Add(body, 0, 1);
@@ -274,7 +274,7 @@ public sealed class WordPage : BaseView
             sample.VerticalOptions = LayoutOptions.Center;
             body.Add(sample, 0, 0);
             body.Add(name, 0, 1);
-            var card = new Border { WidthRequest = 92, HeightRequest = 66, Padding = new Thickness(4, 4), StrokeThickness = 0.5, StrokeShape = new RoundRectangle { CornerRadius = 4 }, Content = body };
+            var card = new Border { WidthRequest = 92, HeightRequest = 66, Padding = new Thickness(4, 4), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 4 }, Content = body };
             Shad.OnHover(card, hover => card.SetToken(BackgroundColorProperty, hover ? ShadToken.Hover : ShadToken.Card));
             Shad.OnTap(card, () => _viewModel.Run("style", style.Id));
             ToolTipProperties.SetText(card, $"Kiểu {style.Label}");
@@ -494,7 +494,7 @@ public sealed class WordPage : BaseView
             for (var c = 0; c < columns; c++)
             {
                 var (row, column) = (r + 1, c + 1);
-                var cell = cells[r, c] = new Border { StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 2 } };
+                var cell = cells[r, c] = new Border { StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 2 } };
                 cell.SetTokenBrush(Border.StrokeProperty, ShadToken.Input);
                 cell.SetToken(BackgroundColorProperty, ShadToken.Card);
                 Shad.OnHover(cell, hover =>

@@ -25,13 +25,13 @@ public class Separator : BoxView
     {
         if (Orientation == ShadOrientation.Horizontal)
         {
-            HeightRequest = 1;
+            HeightRequest = ShadTheme.Hairline;
             WidthRequest = -1;
             HorizontalOptions = LayoutOptions.Fill;
         }
         else
         {
-            WidthRequest = 1;
+            WidthRequest = ShadTheme.Hairline;
             HeightRequest = -1;
             VerticalOptions = LayoutOptions.Fill;
         }
@@ -133,7 +133,7 @@ public class Kbd : Border
     {
         Content = _label;
         Padding = new Thickness(6, 1);
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new RoundRectangle { CornerRadius = 4 };
         HorizontalOptions = LayoutOptions.Start;
         VerticalOptions = LayoutOptions.Center;

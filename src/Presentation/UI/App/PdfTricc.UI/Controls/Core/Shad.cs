@@ -44,7 +44,7 @@ public static class Shad
         {
             Content = content,
             Padding = padding ?? new Thickness(4),
-            StrokeThickness = 1,
+            StrokeThickness = ShadTheme.Hairline,
             StrokeShape = new RoundRectangle { CornerRadius = radius },
             Shadow = new Shadow { Brush = new SolidColorBrush(Colors.Black), Opacity = 0.16f, Radius = 16, Offset = new Point(0, 4) }
         };

@@ -48,7 +48,7 @@ public class EmptyState : Border
             Children = { iconBox, _title, _description, _action }
         };
         Padding = new Thickness(48);
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeDashArray = [4, 4];
         StrokeShape = new RoundRectangle { CornerRadius = 8 };
         this.SetTokenBrush(StrokeProperty, ShadToken.Border);
@@ -167,7 +167,7 @@ public class ItemRow : Border
 
     private void ApplyVariant()
     {
-        StrokeThickness = Variant == ItemVariant.Outline ? 1 : 0;
+        StrokeThickness = Variant == ItemVariant.Outline ? ShadTheme.Hairline : 0;
         this.SetTokenBrush(StrokeProperty, ShadToken.Border);
         if (Variant == ItemVariant.Muted)
         {

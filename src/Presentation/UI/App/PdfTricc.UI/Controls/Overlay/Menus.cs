@@ -369,7 +369,7 @@ public class ShadMenubar : Border
     {
         Content = _stack;
         Padding = new Thickness(4);
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 6 };
         HorizontalOptions = LayoutOptions.Start;
         this.SetToken(BackgroundColorProperty, ShadToken.Background);

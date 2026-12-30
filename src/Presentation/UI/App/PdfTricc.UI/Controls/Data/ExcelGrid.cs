@@ -141,7 +141,7 @@ public sealed class ExcelGrid : Border
     public ExcelGrid()
     {
         Padding = new Thickness(0);
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = new CornerRadius(4, 4, 0, 0) };
         this.SetTokenBrush(StrokeProperty, ShadToken.GridLine);
         this.SetToken(BackgroundColorProperty, ShadToken.GridCell);

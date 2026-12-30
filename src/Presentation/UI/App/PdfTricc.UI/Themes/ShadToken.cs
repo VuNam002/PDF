@@ -47,6 +47,27 @@ public static class ShadTheme
     public const string FontSemibold = "OpenSansSemibold";
     public const string FontIcon = LucideIcons.FontFamily;
 
+    /// <summary>
+    /// Độ dày mọi đường viền, vạch ngăn: đúng một điểm ảnh của màn hình, như viền trong menu chuột phải của màn Word.
+    /// Ghi 1 thì ở mức phóng 150% Windows vẽ thành hai điểm ảnh, nhìn dày và nhoè.
+    /// </summary>
+    public static readonly double Hairline = OnePixel();
+
+    private static double OnePixel()
+    {
+#if WINDOWS
+        var scale = GetDpiForSystem() / 96d;
+        return scale > 1 ? Math.Floor(scale) / scale : 1;
+#else
+        return 1;
+#endif
+    }
+
+#if WINDOWS
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetDpiForSystem")]
+    private static extern uint GetDpiForSystem();
+#endif
+
     public static bool IsDark => Application.Current?.RequestedTheme == AppTheme.Dark;
 
     public static Color Light(ShadToken token) => token switch

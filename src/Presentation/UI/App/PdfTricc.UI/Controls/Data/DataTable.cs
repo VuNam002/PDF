@@ -59,7 +59,7 @@ public class DataTable : Border
     {
         Content = _root;
         Padding = new Thickness(0);
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 };
         this.SetTokenBrush(StrokeProperty, ShadToken.Border);
         Columns.CollectionChanged += (_, _) => QueueRender();

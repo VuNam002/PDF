@@ -81,7 +81,7 @@ public class ShadSwitch : HorizontalStackLayout
         {
             WidthRequest = 40,
             HeightRequest = 22,
-            StrokeThickness = 1,
+            StrokeThickness = ShadTheme.Hairline,
             Padding = 0,
             VerticalOptions = LayoutOptions.Center,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 11 },

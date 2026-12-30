@@ -37,7 +37,7 @@ public class InputGroup : Border
         Content = _grid;
         Padding = new Thickness(10, 0);
         MinimumHeightRequest = 36;
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new RoundRectangle { CornerRadius = 6 };
         this.SetToken(BackgroundColorProperty, ShadToken.Background);
         this.SetTokenBrush(StrokeProperty, ShadToken.Input);

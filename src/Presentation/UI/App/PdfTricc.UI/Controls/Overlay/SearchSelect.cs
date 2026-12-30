@@ -34,7 +34,7 @@ public sealed class SearchSelect : ContentView
         var grid = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], ColumnSpacing = 6 };
         grid.Add(_text, 0);
         grid.Add(Shad.Icon(ShadIcons.ChevronDown, 10, ShadToken.MutedForeground), 1);
-        _trigger = new Border { Content = grid, Padding = new Thickness(10, 0), StrokeThickness = 0.5, StrokeShape = new RoundRectangle { CornerRadius = 6 } };
+        _trigger = new Border { Content = grid, Padding = new Thickness(10, 0), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 6 } };
         _trigger.SetToken(BackgroundColorProperty, ShadToken.Card);
         _trigger.SetTokenBrush(Border.StrokeProperty, ShadToken.Input);
         Shad.OnHover(_trigger, hover => _trigger.SetTokenBrush(Border.StrokeProperty, hover ? ShadToken.Primary : ShadToken.Input));
@@ -260,7 +260,7 @@ public sealed class SearchSelect : ContentView
 
         top.Add(search, 1);
         var panel = Shad.Surface(new VerticalStackLayout { Spacing = 4, Children = { top, new Separator(), scroll } }, ShadToken.Popover, 6, new Thickness(4));
-        (panel.WidthRequest, panel.StrokeThickness) = (width, 0.5);
+        (panel.WidthRequest, panel.StrokeThickness) = (width, ShadTheme.Hairline);
 
         // Đè lên đúng ô chọn, nên bấm vào ô là như gõ thẳng vào nó.
         _handle = ShadOverlay.Show(panel, new OverlayOptions { Anchor = _trigger, Placement = OverlayPlacement.Bottom, Offset = -_trigger.Height });

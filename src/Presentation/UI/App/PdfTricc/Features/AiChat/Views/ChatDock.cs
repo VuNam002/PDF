@@ -50,7 +50,7 @@ internal sealed class ChatDock : Grid
 
         var line = new BoxView();
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
-        _dock = new Grid { IsVisible = false, ColumnDefinitions = [new(new GridLength(1)), new(new GridLength(340))] };
+        _dock = new Grid { IsVisible = false, ColumnDefinitions = [new(new GridLength(ShadTheme.Hairline)), new(new GridLength(340))] };
         _dock.SetToken(BackgroundColorProperty, ShadToken.Card);
         _dock.Add(line, 0);
 

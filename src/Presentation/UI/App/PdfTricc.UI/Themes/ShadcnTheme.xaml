@@ -153,7 +153,7 @@
         <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={x:Static t:ShadcnColors.Background}, Dark={x:Static t:ShadcnColors.DarkBackground}}" />
         <Setter Property="TextColor" Value="{AppThemeBinding Light={x:Static t:ShadcnColors.Foreground}, Dark={x:Static t:ShadcnColors.DarkForeground}}" />
         <Setter Property="BorderColor" Value="{AppThemeBinding Light={x:Static t:ShadcnColors.Input}, Dark={x:Static t:ShadcnColors.DarkInput}}" />
-        <Setter Property="BorderWidth" Value="1" />
+        <Setter Property="BorderWidth" Value="{x:Static t:ShadTheme.Hairline}" />
         <Setter Property="CornerRadius" Value="6" />
         <Setter Property="FontFamily" Value="OpenSansSemibold" />
         <Setter Property="FontSize" Value="14" />
@@ -397,7 +397,7 @@
 
     <Style TargetType="Border">
         <Setter Property="Stroke" Value="{AppThemeBinding Light={x:Static t:ShadcnColors.Border}, Dark={x:Static t:ShadcnColors.DarkBorder}}" />
-        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeThickness" Value="{x:Static t:ShadTheme.Hairline}" />
         <Setter Property="StrokeShape" Value="RoundRectangle 6" />
     </Style>
 

@@ -134,7 +134,7 @@ public sealed class ConvertPage : BaseView
             new SideItem(LucideIcons.Scissors, "Tách PDF", () => _viewModel.EditAsync(OrganizeMode.Split).FireAndForget(), "Chọn một file, rồi bấm vào chỗ cần cắt trong màn chỉnh sửa"),
         ]);
 
-        var line = new BoxView { WidthRequest = 1, HorizontalOptions = LayoutOptions.End, InputTransparent = true };
+        var line = new BoxView { WidthRequest = ShadTheme.Hairline, HorizontalOptions = LayoutOptions.End, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         var side = new Grid { Children = { new ScrollView { Content = groups }, line } };
         side.SetToken(BackgroundColorProperty, ShadToken.Card);
@@ -228,7 +228,7 @@ public sealed class ConvertPage : BaseView
     {
         var tile = new Border
         {
-            WidthRequest = 48, HeightRequest = 48, StrokeThickness = 1, HorizontalOptions = LayoutOptions.Center,
+            WidthRequest = 48, HeightRequest = 48, StrokeThickness = ShadTheme.Hairline, HorizontalOptions = LayoutOptions.Center,
             StrokeShape = new RoundRectangle { CornerRadius = 8 },
             Content = new ShadIcon { Glyph = LucideIcons.Upload, Size = 22, HorizontalOptions = LayoutOptions.Center },
         };
@@ -239,7 +239,7 @@ public sealed class ConvertPage : BaseView
         var box = new Border
         {
             Margin = new Thickness(24, 0, 24, 20),
-            StrokeThickness = 1,
+            StrokeThickness = ShadTheme.Hairline,
             StrokeDashArray = [5, 4],
             StrokeShape = new RoundRectangle { CornerRadius = 8 },
             Content = new VerticalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, Children = { tile, _emptyTitle, _emptyHint, buttons } },
@@ -261,7 +261,7 @@ public sealed class ConvertPage : BaseView
         var table = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Star)] };
         table.Add(header, 0, 0);
         table.Add(_list, 0, 1);
-        var box = new Border { Margin = new Thickness(24, 0, 24, 20), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 8 }, Content = table };
+        var box = new Border { Margin = new Thickness(24, 0, 24, 20), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 8 }, Content = table };
         box.SetToken(BackgroundColorProperty, ShadToken.Card);
         box.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
         return box;
@@ -316,7 +316,7 @@ public sealed class ConvertPage : BaseView
 
     private static BoxView RowLine()
     {
-        var line = new BoxView { HeightRequest = 1, VerticalOptions = LayoutOptions.End, InputTransparent = true };
+        var line = new BoxView { HeightRequest = ShadTheme.Hairline, VerticalOptions = LayoutOptions.End, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         Grid.SetColumnSpan(line, 6);
         return line;
@@ -385,7 +385,7 @@ public sealed class ConvertPage : BaseView
         bottom.Add(_dpiField, 2);
         bottom.Add(_ocrField, 2);
         bottom.Add(new VerticalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.End, WidthRequest = 170, Children = { _progress, _convert } }, 3);
-        var line = new BoxView { HeightRequest = 1, VerticalOptions = LayoutOptions.Start, InputTransparent = true };
+        var line = new BoxView { HeightRequest = ShadTheme.Hairline, VerticalOptions = LayoutOptions.Start, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         var box = new Grid { Children = { bottom, line } };
         box.SetToken(BackgroundColorProperty, ShadToken.Card);

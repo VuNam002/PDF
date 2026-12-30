@@ -200,11 +200,11 @@ public class RibbonGroup : Grid
     public RibbonGroup()
     {
         RowDefinitions = [new(new GridLength(76)), new(new GridLength(18))];
-        ColumnDefinitions = [new(GridLength.Auto), new(new GridLength(1))];
+        ColumnDefinitions = [new(GridLength.Auto), new(new GridLength(ShadTheme.Hairline))];
         ColumnSpacing = 8;
         Margin = new Thickness(8, 0, 0, 0);
         _title.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
-        var line = new BoxView { WidthRequest = 1, Margin = new Thickness(0, 2, 0, 4) };
+        var line = new BoxView { WidthRequest = ShadTheme.Hairline, Margin = new Thickness(0, 2, 0, 4) };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         this.Add(_title, 0, 1);
         this.Add(line, 1, 0);

@@ -69,7 +69,7 @@ internal static class ColorPalette
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Start,
             Margin = new Thickness(2, 0),
-            StrokeThickness = 1,
+            StrokeThickness = ShadTheme.Hairline,
             BackgroundColor = Rgb(color),
         };
         swatch.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);

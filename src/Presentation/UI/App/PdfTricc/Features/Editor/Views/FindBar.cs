@@ -18,7 +18,7 @@ public sealed class FindBar : Border
 
     public FindBar()
     {
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new RoundRectangle { CornerRadius = 12 };
         Padding = 10;
         Shadow = new Shadow { Brush = new SolidColorBrush(Colors.Black), Opacity = 0.16f, Radius = 16, Offset = new Point(0, 4) };

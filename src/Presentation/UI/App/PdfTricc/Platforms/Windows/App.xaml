@@ -30,10 +30,10 @@
                     <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#6B6B6B" />
                     <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#6B6B6B" />
                     <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#6B6B6B" />
-                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#BCC4CF" />
-                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#BCC4CF" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#CCD2DA" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#CCD2DA" />
                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#0265DC" />
-                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#BCC4CF" />
+                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#CCD2DA" />
                     <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#0265DC" />
                     <SolidColorBrush x:Key="TextControlButtonForeground" Color="#6B6B6B" />
                     <SolidColorBrush x:Key="TextControlButtonForegroundPointerOver" Color="#222222" />
@@ -41,26 +41,26 @@
                     <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#EDEDED" />
                     <SolidColorBrush x:Key="ComboBoxBackgroundFocused" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#EDEDED" />
-                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#BCC4CF" />
-                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#BCC4CF" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#CCD2DA" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#CCD2DA" />
                     <SolidColorBrush x:Key="ComboBoxBorderBrushFocused" Color="#0265DC" />
-                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#BCC4CF" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#CCD2DA" />
                     <SolidColorBrush x:Key="ComboBoxForeground" Color="#222222" />
                     <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#BCC4CF" />
+                    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#CCD2DA" />
                     <SolidColorBrush x:Key="CalendarDatePickerBackground" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="CalendarDatePickerBackgroundPointerOver" Color="#EDEDED" />
-                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrush" Color="#BCC4CF" />
-                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPointerOver" Color="#BCC4CF" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrush" Color="#CCD2DA" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPointerOver" Color="#CCD2DA" />
                     <SolidColorBrush x:Key="CalendarDatePickerTextForeground" Color="#222222" />
                     <SolidColorBrush x:Key="CalendarDatePickerTextForegroundSelected" Color="#222222" />
                     <SolidColorBrush x:Key="DatePickerButtonBackground" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="DatePickerButtonBackgroundPointerOver" Color="#EDEDED" />
-                    <SolidColorBrush x:Key="DatePickerButtonBorderBrush" Color="#BCC4CF" />
-                    <SolidColorBrush x:Key="DatePickerButtonBorderBrushPointerOver" Color="#BCC4CF" />
+                    <SolidColorBrush x:Key="DatePickerButtonBorderBrush" Color="#CCD2DA" />
+                    <SolidColorBrush x:Key="DatePickerButtonBorderBrushPointerOver" Color="#CCD2DA" />
                     <SolidColorBrush x:Key="DatePickerButtonForeground" Color="#222222" />
-                    <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="#BCC4CF" />
-                    <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="#BCC4CF" />
+                    <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="#CCD2DA" />
+                    <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="#CCD2DA" />
                     <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#0265DC" />
                     <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#F8F8F8" />
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#F8F8F8" />
@@ -110,10 +110,10 @@
                     <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#A8A8A8" />
                     <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#A8A8A8" />
                     <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#A8A8A8" />
-                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#444444" />
-                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#444444" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#484C54" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#484C54" />
                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#378EF0" />
-                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#444444" />
+                    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#484C54" />
                     <SolidColorBrush x:Key="TextControlElevationBorderFocusedBrush" Color="#378EF0" />
                     <SolidColorBrush x:Key="TextControlButtonForeground" Color="#A8A8A8" />
                     <SolidColorBrush x:Key="TextControlButtonForegroundPointerOver" Color="#EBEBEB" />
@@ -121,26 +121,26 @@
                     <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#444444" />
                     <SolidColorBrush x:Key="ComboBoxBackgroundFocused" Color="#1D1D1D" />
                     <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#444444" />
-                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#444444" />
-                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#444444" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#484C54" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#484C54" />
                     <SolidColorBrush x:Key="ComboBoxBorderBrushFocused" Color="#378EF0" />
-                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#444444" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#484C54" />
                     <SolidColorBrush x:Key="ComboBoxForeground" Color="#EBEBEB" />
                     <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#1D1D1D" />
-                    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#444444" />
+                    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#484C54" />
                     <SolidColorBrush x:Key="CalendarDatePickerBackground" Color="#1D1D1D" />
                     <SolidColorBrush x:Key="CalendarDatePickerBackgroundPointerOver" Color="#444444" />
-                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrush" Color="#444444" />
-                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPointerOver" Color="#444444" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrush" Color="#484C54" />
+                    <SolidColorBrush x:Key="CalendarDatePickerBorderBrushPointerOver" Color="#484C54" />
                     <SolidColorBrush x:Key="CalendarDatePickerTextForeground" Color="#EBEBEB" />
                     <SolidColorBrush x:Key="CalendarDatePickerTextForegroundSelected" Color="#EBEBEB" />
                     <SolidColorBrush x:Key="DatePickerButtonBackground" Color="#1D1D1D" />
                     <SolidColorBrush x:Key="DatePickerButtonBackgroundPointerOver" Color="#444444" />
-                    <SolidColorBrush x:Key="DatePickerButtonBorderBrush" Color="#444444" />
-                    <SolidColorBrush x:Key="DatePickerButtonBorderBrushPointerOver" Color="#444444" />
+                    <SolidColorBrush x:Key="DatePickerButtonBorderBrush" Color="#484C54" />
+                    <SolidColorBrush x:Key="DatePickerButtonBorderBrushPointerOver" Color="#484C54" />
                     <SolidColorBrush x:Key="DatePickerButtonForeground" Color="#EBEBEB" />
-                    <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="#444444" />
-                    <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="#444444" />
+                    <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="#484C54" />
+                    <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="#484C54" />
                     <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#147AF3" />
                     <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#252525" />
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#252525" />

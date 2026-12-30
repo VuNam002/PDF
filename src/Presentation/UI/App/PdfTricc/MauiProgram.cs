@@ -42,13 +42,30 @@ public static class MauiProgram
             if (view is not PdfTricc.UI.Controls.BareEntry)
             {
                 ApplyInputColors(handler.PlatformView);
+                ThinBorder(handler.PlatformView);
             }
         });
-        Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("ShadInputBorder", (handler, _) => ApplyInputColors(handler.PlatformView));
+        Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("ShadInputBorder", (handler, view) =>
+        {
+            ApplyInputColors(handler.PlatformView);
+            if (view is not PdfTricc.UI.Controls.BareTextarea)
+            {
+                ThinBorder(handler.PlatformView);
+            }
+        });
 #endif
     }
 
 #if WINDOWS
+    // Viền ô nhập mỏng bằng các viền khác, kể cả lúc đang gõ (Windows vốn kẻ đậm cạnh dưới).
+    private static void ThinBorder(Microsoft.UI.Xaml.Controls.TextBox box)
+    {
+        var thin = new Microsoft.UI.Xaml.Thickness(PdfTricc.UI.Themes.ShadTheme.Hairline);
+        box.Resources["TextControlBorderThemeThickness"] = thin;
+        box.Resources["TextControlBorderThemeThicknessFocused"] = thin;
+        box.BorderThickness = thin;
+    }
+
     private static void ApplyInputColors(Microsoft.UI.Xaml.Controls.TextBox box)
     {
         Apply(box);
@@ -78,7 +95,7 @@ public static class MauiProgram
         try
         {
             var dark = PdfTricc.UI.Themes.ShadTheme.IsDark;
-            var border = dark ? "#62676F" : "#BCC4CF";
+            var border = dark ? "#484C54" : "#CCD2DA";
             var hover = dark ? "#7C7C7C" : "#8E8E8E";
             var focus = dark ? "#378EF0" : "#0265DC";
             var back = dark ? "#1D1D1D" : "#FFFFFF";

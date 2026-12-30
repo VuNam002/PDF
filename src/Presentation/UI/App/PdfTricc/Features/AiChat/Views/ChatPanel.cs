@@ -229,7 +229,7 @@ internal sealed class ChatPanel : ContentView
         {
             Content = inner,
             Padding = new Thickness(12, 10),
-            StrokeThickness = 1,
+            StrokeThickness = ShadTheme.Hairline,
             StrokeShape = new RoundRectangle { CornerRadius = 14 },
         };
         box.SetToken(BackgroundColorProperty, ShadToken.Card);
@@ -306,7 +306,7 @@ internal sealed class ChatPanel : ContentView
 
     private static Border Chip(View content)
     {
-        var chip = new Border { Content = content, Padding = new Thickness(6, 4), MinimumHeightRequest = 30, Margin = new Thickness(0, 0, 6, 4), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 8 } };
+        var chip = new Border { Content = content, Padding = new Thickness(6, 4), MinimumHeightRequest = 30, Margin = new Thickness(0, 0, 6, 4), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 8 } };
         chip.SetToken(BackgroundColorProperty, ShadToken.Background);
         chip.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
         return chip;
@@ -667,7 +667,7 @@ internal sealed class ChatPanel : ContentView
 
     private static BoxView Line()
     {
-        var line = new BoxView { HeightRequest = 1 };
+        var line = new BoxView { HeightRequest = ShadTheme.Hairline };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         return line;
     }

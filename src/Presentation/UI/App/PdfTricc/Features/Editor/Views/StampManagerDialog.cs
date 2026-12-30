@@ -144,7 +144,7 @@ internal sealed class StampManagerDialog(StampLibrary library, IReadOnlyList<str
             WidthRequest = 154,
             Margin = new Thickness(0, 0, 8, 8),
             Padding = 6,
-            StrokeThickness = isOn ? 2 : 1,
+            StrokeThickness = isOn ? 2 : ShadTheme.Hairline,
             StrokeShape = new RoundRectangle { CornerRadius = 8 },
             BackgroundColor = Colors.Transparent,
             Content = new VerticalStackLayout { Spacing = 4, InputTransparent = true, Children = { StampMenu.Paper(StampPictures.Thumbnail(library, stamp, 120, 70)), name } },

@@ -103,7 +103,7 @@ public sealed class HomePage : BaseView
         var grid = new Grid { Padding = new Thickness(16, 28, 16, 20), RowDefinitions = [new(GridLength.Star), new(GridLength.Auto)] };
         grid.Add(top, 0, 0);
         grid.Add(bottom, 0, 1);
-        var line = new BoxView { WidthRequest = 1, HorizontalOptions = LayoutOptions.End, InputTransparent = true };
+        var line = new BoxView { WidthRequest = ShadTheme.Hairline, HorizontalOptions = LayoutOptions.End, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         var left = new Grid { Children = { grid, line } };
         left.SetToken(BackgroundColorProperty, ShadToken.Card);
@@ -147,7 +147,7 @@ public sealed class HomePage : BaseView
         var box = new Border
         {
             Padding = new Thickness(24, 20, 24, 24),
-            StrokeThickness = 1,
+            StrokeThickness = ShadTheme.Hairline,
             StrokeShape = new RoundRectangle { CornerRadius = 16 },
             Content = new VerticalStackLayout
             {
@@ -295,7 +295,7 @@ public sealed class HomePage : BaseView
 
         var row = Row(name, opened, size, MoreButton(file));
         row.HeightRequest = 56;
-        var line = new BoxView { HeightRequest = 1, VerticalOptions = LayoutOptions.End, InputTransparent = true };
+        var line = new BoxView { HeightRequest = ShadTheme.Hairline, VerticalOptions = LayoutOptions.End, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         Grid.SetColumnSpan(line, 4);
         row.Add(line);
@@ -379,7 +379,7 @@ public sealed class HomePage : BaseView
     /// <param name="background">Nền lúc thường, có viền mảnh; null là trong suốt, không viền.</param>
     private static Border Surface(View content, double radius, ShadToken? background)
     {
-        var border = new Border { Content = content, StrokeThickness = background is null ? 0 : 1, StrokeShape = new RoundRectangle { CornerRadius = radius } };
+        var border = new Border { Content = content, StrokeThickness = background is null ? 0 : ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = radius } };
         border.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
         OnHover(border, background);
         return border;

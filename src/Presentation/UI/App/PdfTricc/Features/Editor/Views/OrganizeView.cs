@@ -127,7 +127,7 @@ internal sealed class OrganizeView : ContentView
         side.Add(head, 0, 0);
         side.Add(_mergePanel, 0, 1);
         side.Add(_splitPanel, 0, 1);
-        var line = new BoxView { WidthRequest = 1, HorizontalOptions = LayoutOptions.Start, InputTransparent = true };
+        var line = new BoxView { WidthRequest = ShadTheme.Hairline, HorizontalOptions = LayoutOptions.Start, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         side.Add(line, 0, 0);
         Grid.SetRowSpan(line, 2);
@@ -374,7 +374,7 @@ internal sealed class OrganizeView : ContentView
             line.Add(new Label { Text = count == 1 ? $"Trang {first + 1}" : $"Trang {first + 1}–{first + count}", FontSize = 13, VerticalOptions = LayoutOptions.Center }, 1);
             line.Add(size, 2);
             line.Add(Glyph(LucideIcons.File, 14, ShadToken.MutedForeground), 3);
-            var row = new Border { Padding = new Thickness(8, 0, 12, 0), HeightRequest = 44, StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 10 }, Content = line };
+            var row = new Border { Padding = new Thickness(8, 0, 12, 0), HeightRequest = 44, StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 10 }, Content = line };
             row.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
             _parts.Children.Add(row);
         }

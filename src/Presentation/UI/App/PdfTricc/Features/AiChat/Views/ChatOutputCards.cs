@@ -57,7 +57,7 @@ internal sealed class ChatOutputCards : VerticalStackLayout
         var row = new Grid { ColumnSpacing = 6, ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)] };
         row.Add(main, 0);
         row.Add(folder, 1);
-        var card = new Border { Content = row, Padding = new Thickness(10, 8, 6, 8), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 10 } };
+        var card = new Border { Content = row, Padding = new Thickness(10, 8, 6, 8), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 10 } };
         card.SetToken(BackgroundColorProperty, ShadToken.Background);
         card.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
         Shad.OnHover(main, over => card.SetToken(BackgroundColorProperty, over ? ShadToken.Hover : ShadToken.Background));

@@ -12,7 +12,6 @@ public sealed record DocxSave(byte[] Content, IReadOnlyList<string> Lost, int Ve
 
 public sealed partial class DocxFile
 {
-    /// <summary>Ghép nội dung lấy từ hàm save() của editor.js vào file gốc. File gốc trong bộ nhớ không đổi, nên lưu bao nhiêu lần cũng được.</summary>
     public DocxSave Save(string json)
     {
         var data = JsonNode.Parse(json)!.AsObject();

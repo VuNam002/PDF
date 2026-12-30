@@ -140,7 +140,7 @@ public class ShadButton : Button
 
         if (border is ShadToken borderToken)
         {
-            BorderWidth = 1;
+            BorderWidth = ShadTheme.Hairline;
             this.SetToken(BorderColorProperty, borderToken);
         }
         else

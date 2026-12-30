@@ -24,7 +24,7 @@
                         <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Undo2}" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTipProperties.Text="Hoàn tác (Ctrl+Z)" HeightRequest="28" />
                         <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Redo2}" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTipProperties.Text="Làm lại (Ctrl+Y)" HeightRequest="28" />
                     </HorizontalStackLayout>
-                    <BoxView WidthRequest="1" HeightRequest="16" VerticalOptions="Center" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
+                    <BoxView WidthRequest="{x:Static themes:ShadTheme.Hairline}" HeightRequest="16" VerticalOptions="Center" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
                     <controls:RibbonTabs x:Name="Tabs" />
                 </HorizontalStackLayout>
                 <Label Grid.Column="1" Margin="16,4,16,0" HorizontalOptions="Center" VerticalOptions="Center" LineBreakMode="TailTruncation" MaxLines="1" InputTransparent="True" IsVisible="{Binding HasDocument}">
@@ -296,7 +296,7 @@
             <BoxView Grid.Row="2" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
         </Grid>
 
-        <Border Grid.Row="1" Margin="12,8" Padding="12,6" StrokeThickness="1" StrokeShape="RoundRectangle 6" IsVisible="{Binding IsViewOnly}"
+        <Border Grid.Row="1" Margin="12,8" Padding="12,6" StrokeThickness="{x:Static themes:ShadTheme.Hairline}" StrokeShape="RoundRectangle 6" IsVisible="{Binding IsViewOnly}"
                 Stroke="{x:Static themes:ShadcnColors.AccentAmber}"
                 BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
@@ -323,7 +323,7 @@
                                 IsTwoPages="{Binding IsTwoPages}" IsContinuous="{Binding IsContinuous}" AutoScroll="{Binding AutoScroll}"
                                 BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Secondary}, Dark={x:Static themes:ShadcnColors.DarkMuted}}" />
 
-            <Border Grid.Column="2" x:Name="QuickBar" IsVisible="{Binding CanEdit}" HorizontalOptions="Start" VerticalOptions="Start" Margin="14,8,0,0" Padding="4" StrokeThickness="1" StrokeShape="RoundRectangle 24"
+            <Border Grid.Column="2" x:Name="QuickBar" IsVisible="{Binding CanEdit}" HorizontalOptions="Start" VerticalOptions="Start" Margin="14,8,0,0" Padding="4" StrokeThickness="{x:Static themes:ShadTheme.Hairline}" StrokeShape="RoundRectangle 24"
                     Stroke="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}"
                     BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
                 <Border.Shadow>
@@ -343,7 +343,7 @@
                 </VerticalStackLayout>
             </Border>
 
-            <Border Grid.Column="2" x:Name="HintBar" InputTransparent="True" VerticalOptions="Start" HorizontalOptions="Center" Margin="8" Padding="16,7" StrokeThickness="1" StrokeShape="RoundRectangle 16"
+            <Border Grid.Column="2" x:Name="HintBar" InputTransparent="True" VerticalOptions="Start" HorizontalOptions="Center" Margin="8" Padding="16,7" StrokeThickness="{x:Static themes:ShadTheme.Hairline}" StrokeShape="RoundRectangle 16"
                     Stroke="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}"
                     BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
                 <Label Text="{Binding ToolHint}" FontSize="13" />
@@ -392,7 +392,7 @@
             <HorizontalStackLayout Spacing="2" VerticalOptions="Center">
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ChevronFirst}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding TurnPageCommand}" CommandParameter="first" ToolTipProperties.Text="Trang đầu (Ctrl+Home)" />
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ChevronLeft}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding TurnPageCommand}" CommandParameter="previous" ToolTipProperties.Text="Trang trước (Page Up)" />
-                <Border WidthRequest="52" HeightRequest="30" Padding="0" StrokeThickness="1" StrokeShape="RoundRectangle 6">
+                <Border WidthRequest="52" HeightRequest="30" Padding="0" StrokeThickness="{x:Static themes:ShadTheme.Hairline}" StrokeShape="RoundRectangle 6">
                     <controls:BareEntry x:Name="PageBox" FontSize="12" MinimumWidthRequest="0" MinimumHeightRequest="0" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" Completed="OnPageTyped" Unfocused="OnPageBoxLeft" ToolTipProperties.Text="Gõ số trang rồi bấm Enter" />
                 </Border>
                 <Label Text="{Binding PageCountText}" FontSize="12" VerticalOptions="Center" Margin="4,0" />
@@ -409,7 +409,7 @@
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.BookOpen}" WidthRequest="30" HeightRequest="28" Padding="0" IsActive="{Binding IsTwoPages}" Command="{Binding ToggleTwoPagesCommand}" ToolTipProperties.Text="Hai trang cạnh nhau" />
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Presentation}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding StartSlideShowCommand}" ToolTipProperties.Text="Trình chiếu (F5)" />
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Expand}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding ToggleFullScreenCommand}" ToolTipProperties.Text="Toàn màn hình (F11)" />
-                <BoxView WidthRequest="1" HeightRequest="16" Margin="4,0" VerticalOptions="Center" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
+                <BoxView WidthRequest="{x:Static themes:ShadTheme.Hairline}" HeightRequest="16" Margin="4,0" VerticalOptions="Center" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ZoomOut}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding ZoomOutCommand}" ToolTipProperties.Text="Thu nhỏ (Ctrl -)" />
                 <Slider WidthRequest="120" Maximum="2" Minimum="-2" Value="{Binding ZoomSlider}" VerticalOptions="Center" ToolTipProperties.Text="Kéo để phóng to, thu nhỏ" />
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ZoomIn}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding ZoomInCommand}" ToolTipProperties.Text="Phóng to (Ctrl +)" />

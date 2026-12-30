@@ -295,7 +295,7 @@ public partial class EditorPage : BaseView
                 WidthRequest = 24,
                 HeightRequest = 24,
                 Margin = 3,
-                StrokeThickness = 1,
+                StrokeThickness = ShadTheme.Hairline,
                 Stroke = ShadcnColors.Border,
                 StrokeShape = new RoundRectangle { CornerRadius = 4 },
                 BackgroundColor = Color.FromRgb(value >> 16 & 255, value >> 8 & 255, value & 255),

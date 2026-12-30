@@ -67,7 +67,7 @@ public class Toggle : Button
             this.SetToken(TextColorProperty, ShadToken.Foreground);
         }
 
-        BorderWidth = IsOutline ? 1 : 0;
+        BorderWidth = IsOutline ? ShadTheme.Hairline : 0;
         if (IsOutline)
         {
             this.SetToken(BorderColorProperty, ShadToken.Input);

@@ -158,9 +158,9 @@ internal sealed class TabStrip : Grid
     private sealed class TabItem : Grid
     {
         private readonly HitButton _back = new() { Variant = ButtonVariant.Ghost, CornerRadius = 0, Padding = 0, HeightRequest = TabHeight, MinimumHeightRequest = TabHeight };
-        private readonly Border _active = new() { InputTransparent = true, IsVisible = false, StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = Corner } };
+        private readonly Border _active = new() { InputTransparent = true, IsVisible = false, StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = Corner } };
         private readonly Border _hover = new() { InputTransparent = true, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = Corner }, Opacity = 0 };
-        private readonly BoxView _line = new() { InputTransparent = true, WidthRequest = 1, HeightRequest = 14, TranslationX = (Gap + 1) / 2, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
+        private readonly BoxView _line = new() { InputTransparent = true, WidthRequest = ShadTheme.Hairline, HeightRequest = 14, TranslationX = (Gap + 1) / 2, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
         private readonly Label _title = new() { FontSize = 12.5, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1, InputTransparent = true };
         private readonly Label _dot = new() { Text = "●", FontSize = 9, VerticalOptions = LayoutOptions.Center, TextColor = ShadcnColors.AccentAmber, InputTransparent = true };
         private readonly RibbonButton _close = new() { Icon = LucideIcons.X, IconSize = 13, WidthRequest = 22, HeightRequest = 22, MinimumWidthRequest = 22, MinimumHeightRequest = 22, CornerRadius = 6, VerticalOptions = LayoutOptions.Center, Padding = 0, HorizontalOptions = LayoutOptions.Center };

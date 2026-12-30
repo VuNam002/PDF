@@ -27,7 +27,7 @@ public class Badge : Border
 
         Content = _label;
         Padding = new Thickness(10, 2);
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new RoundRectangle { CornerRadius = 999 };
         HorizontalOptions = LayoutOptions.Start;
         VerticalOptions = LayoutOptions.Center;

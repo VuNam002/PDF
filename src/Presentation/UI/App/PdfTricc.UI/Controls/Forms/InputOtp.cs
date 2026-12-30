@@ -54,7 +54,7 @@ public class InputOtp : HorizontalStackLayout
                 Content = entry,
                 WidthRequest = 40,
                 HeightRequest = 40,
-                StrokeThickness = 1,
+                StrokeThickness = ShadTheme.Hairline,
                 StrokeShape = new RoundRectangle { CornerRadius = 6 }
             };
             box.SetToken(BackgroundColorProperty, ShadToken.Background);

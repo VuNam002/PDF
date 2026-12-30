@@ -8,7 +8,7 @@ public class Card : Border
     public Card()
     {
         Padding = new Thickness(24);
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new RoundRectangle { CornerRadius = 8 };
         this.SetThemeColor(BackgroundColorProperty, ShadcnColors.Card, ShadcnColors.DarkCard);
         this.SetThemeBrush(StrokeProperty, ShadcnColors.Border, ShadcnColors.DarkBorder);

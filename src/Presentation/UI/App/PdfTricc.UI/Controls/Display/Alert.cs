@@ -27,7 +27,7 @@ public class Alert : Border
 
         Content = new VerticalStackLayout { Spacing = 4, Children = { _title, _description } };
         Padding = new Thickness(16, 12);
-        StrokeThickness = 1;
+        StrokeThickness = ShadTheme.Hairline;
         StrokeShape = new RoundRectangle { CornerRadius = 8 };
         this.SetThemeColor(BackgroundColorProperty, ShadcnColors.Background, ShadcnColors.DarkBackground);
         ApplyVariant();
