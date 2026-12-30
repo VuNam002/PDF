@@ -473,7 +473,8 @@ public partial class App : Microsoft.Maui.Controls.Application
         static bool IsDown(global::Windows.System.VirtualKey key) =>
             Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down);
 
-        bool IsTyping() => root.XamlRoot is { } shown && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(shown) is Microsoft.UI.Xaml.Controls.TextBox or Microsoft.UI.Xaml.Controls.PasswordBox;
+        bool IsTyping() => root.XamlRoot is { } shown && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(shown) is Microsoft.UI.Xaml.Controls.TextBox or Microsoft.UI.Xaml.Controls.PasswordBox
+            or Microsoft.UI.Xaml.Controls.TextBlock { SelectedText.Length: > 0 }; // đang bôi đen chữ trong khung chat
     }
 
     private static Microsoft.UI.Xaml.FrameworkElement? FindByName(Microsoft.UI.Xaml.DependencyObject parent, string name)

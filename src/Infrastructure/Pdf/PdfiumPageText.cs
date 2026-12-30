@@ -398,7 +398,7 @@ internal static class PdfiumPageText
         return Box(page, size, row, from, to);
     }
 
-    private static PdfTextLine ToLine(IntPtr page, PdfPageSize size, TextRow row, int id)
+    public static PdfTextLine ToLine(IntPtr page, PdfPageSize size, TextRow row, int id)
     {
         var box = Box(page, size, row, row.First.Start, row.End);
         var (dx, dy) = row.First.Direction;

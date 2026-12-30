@@ -33,7 +33,7 @@ public sealed class FindBar : Border
         var replaceRow = new HorizontalStackLayout
         {
             Spacing = 4,
-            Children = { replace, Button("Thay", string.Empty, nameof(EditorPageViewModel.ReplaceOneCommand), "Thay chỗ đang đánh dấu. Chữ trong ảnh scan thì che đi rồi gõ đè tên mới", nameof(EditorPageViewModel.CanReplace)), Button("Thay tất cả", string.Empty, nameof(EditorPageViewModel.ReplaceAllCommand), "Thay mọi chỗ trong cả file. Trang scan phải đọc xong mới bấm được", nameof(EditorPageViewModel.CanReplaceAll)) },
+            Children = { replace, Button("Thay", string.Empty, nameof(EditorPageViewModel.ReplaceOneCommand), "Thay chỗ đang đánh dấu. Chữ trong ảnh scan thì che đi rồi gõ đè tên mới", nameof(EditorPageViewModel.CanReplace)), Button("Thay tất cả", string.Empty, nameof(EditorPageViewModel.ReplaceAllCommand), "Thay mọi chỗ trong cả file. Trang scan phải đọc xong, và phải là chữ khớp hẳn thì mới bấm được", nameof(EditorPageViewModel.CanReplaceAll)) },
         };
         replaceRow.SetBinding(IsVisibleProperty, nameof(EditorPageViewModel.IsReplacing));
         var replacing = Option("Thay thế", nameof(EditorPageViewModel.IsReplacing), "Thay chữ tìm thấy bằng chữ mới, kể cả chữ trong ảnh scan (Ctrl+H)");
@@ -42,6 +42,10 @@ public sealed class FindBar : Border
         scanning.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
         scanning.SetBinding(Label.TextProperty, nameof(EditorPageViewModel.ScanStatus));
         scanning.SetBinding(IsVisibleProperty, nameof(EditorPageViewModel.IsReadingScans));
+        var near = new Label { FontSize = 12, Margin = new Thickness(8, 0), MaximumWidthRequest = 420, LineBreakMode = LineBreakMode.WordWrap };
+        near.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
+        near.SetBinding(Label.TextProperty, nameof(EditorPageViewModel.NearText));
+        near.SetBinding(IsVisibleProperty, new Binding($"{nameof(EditorPageViewModel.NearText)}.Length", converter: new NotZero()));
         Content = new VerticalStackLayout
         {
             Spacing = 6,
@@ -71,6 +75,7 @@ public sealed class FindBar : Border
                     },
                 },
                 scanning,
+                near,
             },
         };
     }
@@ -94,6 +99,13 @@ public sealed class FindBar : Border
         toggle.SetBinding(Toggle.IsOnProperty, path, BindingMode.TwoWay);
         ToolTipProperties.SetText(toggle, hint);
         return toggle;
+    }
+
+    private sealed class NotZero : IValueConverter
+    {
+        public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => value is > 0;
+
+        public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
     }
 
     internal void Attach(PdfPagesView viewer, EditorPageViewModel viewModel)
@@ -132,7 +144,7 @@ public sealed class FindBar : Border
         _find.SelectionLength = _find.Text?.Length ?? 0;
     });
 
-    // Chỗ đang đứng màu cam, luôn là vệt đầu tiên; các chỗ khác ở trang đang xem và trang liền kề màu vàng.
+    // Chỗ đang đứng màu cam, luôn là vệt đầu tiên; các chỗ khác ở trang đang xem và trang liền kề màu vàng, chỗ chỉ gần giống màu xanh.
     private void Mark()
     {
         if (_viewer is null || _viewModel is null)
@@ -141,10 +153,12 @@ public sealed class FindBar : Border
         }
 
         var (matches, current, page) = (_viewModel.Matches, _viewModel.MatchIndex, _viewModel.CurrentPage);
-        var shown = matches.Where((m, i) => i != current && Math.Abs(m.Page - page) <= 1).Take(MaxMarks).ToList();
+        var shown = matches.Where((m, i) => i != current && Math.Abs(m.Page - page) <= 1).SelectMany(m => m.Parts.Select(p => (m.Page, Area: p, m.IsNear))).Take(MaxMarks).ToList();
+        var active = 0;
         if (current >= 0 && current < matches.Count)
         {
-            shown.Insert(0, matches[current]);
+            shown.InsertRange(0, matches[current].Parts.Select(p => (matches[current].Page, p, matches[current].IsNear)));
+            active = matches[current].Parts.Count;
         }
 
         while (_marks.Count > shown.Count)
@@ -160,8 +174,8 @@ public sealed class FindBar : Border
 
         for (var i = 0; i < shown.Count; i++)
         {
-            _marks[i].Color = i == 0 && current >= 0 ? Color.FromRgba(255, 120, 0, 110) : Color.FromRgba(255, 215, 0, 90);
-            var (area, scale) = (shown[i].Bounds, _viewer.PixelsPerPoint);
+            _marks[i].Color = i < active ? Color.FromRgba(255, 120, 0, 110) : shown[i].IsNear ? Color.FromRgba(60, 150, 255, 80) : Color.FromRgba(255, 215, 0, 90);
+            var (area, scale) = (shown[i].Area, _viewer.PixelsPerPoint);
             _viewer.PlaceOverlay(_marks[i], shown[i].Page, new Rect(area.X * scale - 1, area.Y * scale, area.Width * scale + 2, area.Height * scale));
         }
     }

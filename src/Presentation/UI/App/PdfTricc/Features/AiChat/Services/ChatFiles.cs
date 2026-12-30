@@ -5,16 +5,21 @@ using System.Xml;
 using System.Xml.Linq;
 using PdfTricc.Application.Common.Ai;
 using PdfTricc.Application.Common.Interfaces;
+using PdfTricc.Application.Common.Models;
+using PdfTricc.Application.Common.Ocr;
 using PdfTricc.Features.Editor.Services;
 
 namespace PdfTricc.Features.AiChat.Services;
 
 /// <summary>Đọc file người dùng đính kèm vào câu hỏi: ảnh thì thu gọn, còn lại lấy chữ ra. Mọi việc làm trên máy này.</summary>
-public sealed class ChatFiles(IPdfEngine engine)
+public sealed class ChatFiles(IPdfEngine engine, IOcrEngine ocr)
 {
     private const long MaxBytes = 50 * 1024 * 1024;
     private const int MaxText = 100_000;
-    private const int MaxScans = 5;
+    private const long MaxPdfBytes = 500 * 1024 * 1024;
+    private const int MaxScans = 5; // số hình gửi kèm
+    private const int MaxRead = 40; // số trang scan đọc chữ, khoảng 10 giây
+    private const int ReadBatch = 8;
 
     private static readonly string[] Pictures = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"];
     private static readonly string[] Texts = [".txt", ".md", ".csv", ".json", ".xml", ".log", ".html", ".htm", ".yaml", ".yml", ".ini", ".sql", ".cs", ".py", ".js", ".ts"];
@@ -28,16 +33,17 @@ public sealed class ChatFiles(IPdfEngine engine)
         var kind = Path.GetExtension(path).ToLowerInvariant();
         try
         {
-            if (new FileInfo(path).Length > MaxBytes)
+            var most = kind == ".pdf" ? MaxPdfBytes : MaxBytes;
+            if (new FileInfo(path).Length > most)
             {
-                throw new ChatModelException($"{name} lớn hơn 50 MB.");
+                throw new ChatModelException($"{name} lớn hơn {most / 1024 / 1024} MB.");
             }
 
             if (Pictures.Contains(kind))
             {
                 using var file = File.OpenRead(path);
                 using var stream = file.AsRandomAccessStream();
-                return new ChatFile { Name = name, Pictures = [await ImageFiles.ToSmallJpegAsync(stream)] };
+                return new ChatFile { Name = name, Path = path, Pictures = [await ImageFiles.ToSmallJpegAsync(stream)] };
             }
 
             if (kind == ".pdf")
@@ -52,7 +58,7 @@ public sealed class ChatFiles(IPdfEngine engine)
                 _ when Texts.Contains(kind) => await File.ReadAllTextAsync(path),
                 _ => throw new ChatModelException($"Chưa đọc được loại file {(kind.Length > 0 ? kind : "này")}. Hãy dùng ảnh, PDF, Word (.docx), Excel (.xlsx) hoặc file chữ."),
             };
-            return string.IsNullOrWhiteSpace(text) ? throw new ChatModelException($"{name} không có chữ nào.") : new ChatFile { Name = name, Text = Cut(text) };
+            return string.IsNullOrWhiteSpace(text) ? throw new ChatModelException($"{name} không có chữ nào.") : new ChatFile { Name = name, Path = path, Text = Cut(text) };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or XmlException or System.Runtime.InteropServices.COMException)
         {
@@ -66,41 +72,78 @@ public sealed class ChatFiles(IPdfEngine engine)
         var opened = await engine.OpenAsync(path);
         if (opened.Document is not { } document)
         {
-            throw new ChatModelException(opened.Status == Application.Common.Models.PdfOpenStatus.PasswordRequired ? $"{name} có mật khẩu nên chưa đọc được." : $"Không mở được {name}.");
+            throw new ChatModelException(opened.Status == PdfOpenStatus.PasswordRequired ? $"{name} có mật khẩu nên chưa đọc được." : $"Không mở được {name}.");
         }
 
         await using (document)
         {
-            var text = new StringBuilder();
-            var scans = new List<byte[]>();
-            var skipped = 0;
-            for (var i = 0; i < document.Pages.Count && text.Length < MaxText; i++)
+            return await ReadAsync(document, name, path);
+        }
+    }
+
+    /// <summary>Đọc một file PDF đang mở, kể cả phần vừa sửa chưa lưu. Trang scan thì máy tự đọc chữ, kèm vài hình đầu tiên.</summary>
+    public async Task<ChatFile> ReadAsync(IPdfDocument document, string name, string? path)
+    {
+        var text = new StringBuilder();
+        var pictures = new List<byte[]>();
+        var read = new Dictionary<int, IReadOnlyList<OcrLine>>();
+        var (tried, skipped) = (0, 0);
+        for (var i = 0; i < document.Pages.Count && text.Length < MaxText; i++)
+        {
+            text.Append($"--- Trang {i + 1} ---\n");
+            if (await LinesAsync(i) is { Count: > 0 } lines)
             {
-                var page = await document.ReadTextAsync(i);
-                var lines = page.Lines.Count > 0 ? page.Lines : page.Hidden;
-                text.Append($"--- Trang {i + 1} ---\n");
-                if (lines.Count > 0)
+                text.AppendJoin('\n', lines).Append('\n');
+                continue;
+            }
+
+            if (!read.ContainsKey(i) && tried < MaxRead)
+            {
+                // Đọc luôn vài trang scan kế tiếp cùng lúc cho nhanh.
+                var batch = new List<int>();
+                for (var next = i; next < document.Pages.Count && batch.Count < Math.Min(ReadBatch, MaxRead - tried); next++)
                 {
-                    text.AppendJoin('\n', lines.Select(line => line.Text)).Append('\n');
+                    if ((await LinesAsync(next)).Count == 0)
+                    {
+                        batch.Add(next);
+                    }
                 }
-                else if (scans.Count < MaxScans && await document.RenderAsync(i, 1200) is { } picture)
+
+                tried += batch.Count;
+                foreach (var (page, seen) in await OcrPages.ReadAsync(document, batch, ocr, OcrLanguage.Vietnamese))
                 {
-                    scans.Add(await ImageFiles.FromBmpAsync(picture, jpeg: true, 96));
-                    text.Append($"(trang ảnh, xem hình thứ {scans.Count} của file này)\n");
-                }
-                else
-                {
-                    skipped++;
-                    text.Append("(trang ảnh, không gửi kèm)\n");
+                    read[page] = seen;
                 }
             }
 
-            if (skipped > 0)
+            if (!read.TryGetValue(i, out var words))
             {
-                text.Append($"Chỉ gửi kèm hình của {MaxScans} trang ảnh đầu tiên, còn {skipped} trang ảnh chưa gửi.\n");
+                skipped++;
+                text.Append("(trang scan, chưa đọc)\n");
+                continue;
             }
 
-            return new ChatFile { Name = name, Text = Cut(text.ToString()), Pictures = scans };
+            text.Append("(trang scan, máy đọc chữ từ hình nên có thể sai vài chỗ");
+            if (pictures.Count < MaxScans && await document.RenderAsync(i, 1200) is { } picture)
+            {
+                pictures.Add(await ImageFiles.FromBmpAsync(picture, jpeg: true, 96));
+                text.Append($"; nếu có hình kèm thì là hình thứ {pictures.Count} của file này");
+            }
+
+            text.Append(")\n").AppendJoin('\n', words.Select(line => line.Text)).Append('\n');
+        }
+
+        if (skipped > 0)
+        {
+            text.Append($"Còn {skipped} trang scan chưa đọc. Người dùng cần xem các trang đó thì mở file ở tab riêng rồi hỏi trong khung chat của tab đó.\n");
+        }
+
+        return new ChatFile { Name = name, Path = path, Text = Cut(text.ToString()), Pictures = pictures };
+
+        async Task<List<string>> LinesAsync(int page)
+        {
+            var found = await document.ReadTextAsync(page);
+            return [.. (found.Lines.Count > 0 ? found.Lines : found.Hidden).Select(line => line.Text)];
         }
     }
 

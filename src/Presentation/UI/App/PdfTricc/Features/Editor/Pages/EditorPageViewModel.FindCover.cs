@@ -25,30 +25,30 @@ public sealed partial class EditorPageViewModel
         }
 
         var hidden = matches.Where(m => m.IsHidden).ToList();
-        var covers = matches.Count == 1 ? await PlanCoversAsync(document, hidden, query, by, null, default)
+        var plan = matches.Count == 1 ? await PlanCoversAsync(document, hidden, query, by, null, default)
             : await WithProgressAsync("Đang thay chữ trong ảnh scan…", (progress, cancel) => PlanCoversAsync(document, hidden, query, by, progress, cancel));
-        if (covers is null || !ReferenceEquals(Document, document))
+        if (plan is null || !ReferenceEquals(Document, document))
         {
             return; // đã huỷ, chưa đổi gì
         }
 
         var (done, problem) = (0, (string?)null);
-        if (covers.Count > 0)
+        if (plan.Count > 0)
         {
-            foreach (var result in await document.CoverAsync(covers))
-            {
-                done += result.Status == PdfTextStatus.Success ? 1 : 0;
-                problem ??= Problem(result);
-            }
+            var results = await document.CoverAsync([.. plan.Select(p => p.Cover)]);
+            done = plan.Zip(results).GroupBy(p => p.First.Match).Count(g => g.All(p => p.Second.Status == PdfTextStatus.Success));
+            problem = results.Select(Problem).FirstOrDefault(p => p is not null);
         }
 
         var missed = hidden.Count - done;
         var real = matches.Where(m => !m.IsHidden).ToList();
         if (real.Count > 0)
         {
-            var result = await document.RewriteTextAsync([.. real.Select(m => m.Page).Distinct()], null, (_, l) => query.In(l.Text).Any() ? new PdfTextRewrite(query.Replace(l.Text, by), PdfTextChange.None) : null, PdfTextFit.Shrink);
+            var (texts, broken) = await RewordAsync(document, real, query, by);
+            var result = await document.RewriteTextAsync([.. real.Select(m => m.Page).Distinct()], null, (p, l) => texts.TryGetValue((p, l.Id), out var text) ? new PdfTextRewrite(text, PdfTextChange.None) : null, PdfTextFit.Shrink);
             ExplainFailed(result);
-            done += result.Changed > 0 ? real.Count - result.Failed : 0;
+            ExplainBroken(broken);
+            done += result.Changed > 0 ? Math.Max(1, real.Count - broken - result.Failed) : 0;
         }
 
         if (done > 0)
@@ -64,7 +64,8 @@ public sealed partial class EditorPageViewModel
         }
     }, "Không thay được");
 
-    private async Task<IReadOnlyList<PdfCover>> PlanCoversAsync(IPdfDocument document, IReadOnlyList<PdfTextMatch> matches, PdfFind query, string by, IProgress<double>? progress, CancellationToken cancel)
+    /// <returns>Các miếng che kèm số thứ tự chỗ khớp; chỗ nào không chắc dù chỉ một dòng thì bỏ cả chỗ đó.</returns>
+    private async Task<IReadOnlyList<(int Match, PdfCover Cover)>> PlanCoversAsync(IPdfDocument document, IReadOnlyList<PdfTextMatch> matches, PdfFind query, string by, IProgress<double>? progress, CancellationToken cancel)
     {
         var scans = ScansOf(document);
 
@@ -72,24 +73,35 @@ public sealed partial class EditorPageViewModel
         var unread = matches.Select(m => m.Page).Distinct().Where(p => scans.LinesOf(p) is null).ToList();
         if (unread.Count > 0)
         {
-            scans.Keep(await OcrPages.ReadAsync(document, unread, ocr, OcrLanguage.Vietnamese, n => progress?.Report(0.5 * n / unread.Count), cancel));
+            scans.Keep(await OcrPages.ReadAsync(document, unread, ocr, OcrLanguage.Vietnamese, n => progress?.Report(0.5 * n / unread.Count), cancel, spares: true));
         }
 
         using var options = JsonDocument.Parse(new JsonObject { ["find"] = query.Text.Trim() }.ToJsonString());
-        var covers = new List<PdfCover>();
+        var (spots, owners) = (new List<Spot>(), new List<int>());
         for (var i = 0; i < matches.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
             var (match, lines) = (matches[i], scans.LinesOf(matches[i].Page) ?? []);
-            var spot = SpotsIn(match.Page, [.. lines.Where(l => l.Turn == 0)], lines, query, document.Pages[match.Page].Width).Find(s => ScanPages.Overlaps(s.Box, match.Bounds));
-            if (spot is not null)
+            var find = matches[i].IsNear ? query with { IgnoreAccents = true } : query;
+            if (match.IsWrapped)
             {
-                covers.Add(await PlanCoverAsync(document, spot, by, options.RootElement));
+                var rows = WrappedSpots(match, lines, find, by, document.Pages[match.Page].Width, i);
+                spots.AddRange(rows);
+                owners.AddRange(rows.Select(_ => i));
+                continue;
             }
 
-            progress?.Report((unread.Count > 0 ? 0.5 : 0) + (unread.Count > 0 ? 0.5 : 1) * (i + 1) / matches.Count);
+            var spot = SpotsIn(match.Page, [.. lines.Where(l => l.Turn == 0)], lines, find, document.Pages[match.Page].Width).Find(s => ScanPages.Overlaps(s.Box, match.Bounds));
+            if (spot is not null)
+            {
+                spots.Add(spot);
+                owners.Add(i);
+            }
         }
 
-        return covers;
+        var read = unread.Count > 0 ? 0.5 : 0;
+        var covers = await PlanCoversAsync(document, spots, by, options.RootElement, share => progress?.Report(read + (1 - read) * share), cancel);
+        var unsure = owners.Where((_, i) => covers[i] is null).ToHashSet();
+        return [.. owners.Zip(covers).Where(p => !unsure.Contains(p.First)).Select(p => (p.First, p.Second!))];
     }
 }

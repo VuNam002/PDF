@@ -9,31 +9,35 @@ namespace PdfTricc.Infrastructure.Ocr;
 /// <summary>Nhận dạng chữ bằng Tesseract.</summary>
 public sealed class TesseractOcr : IOcrEngine
 {
-    private const float LeastSure = 30;      // dưới mức này là vết bẩn, hoa văn chứ không phải chữ
-    private const float LeastSureSigns = 60; // chỉ có dấu, không có chữ hay số
+    private const float LeastSure = 30;      
+    private const float LeastSureInCell = 8; 
+    private const float LeastSureSigns = 60; 
 
-    // Trang đứng đúng chiều thì phần lớn chữ được đọc chắc chắn; nằm ngang hay lộn ngược thì ra chữ vô nghĩa với độ chắc thấp.
     private const float QuiteSure = 75;
     private const double MostlySure = 0.35;
     private const int FewLetters = 12;
-    private const double MuchMore = 1.1; // lượt tìm chữ rải rác đọc được nhiều hơn hẳn: trang là bảng hoặc bản vẽ
+    private const double MuchMore = 1.1; 
+
+    private static readonly double[] Stretches = [1, 1.6, 2]; 
 
     private readonly ConcurrentDictionary<OcrLanguage, Lazy<byte[]>> _data = new();
 
-    public Task<IReadOnlyList<OcrLine>> ReadAsync(PdfPicture picture, OcrLanguage language, CancellationToken cancellationToken = default) =>
-        Task.Run(() => Read(picture, language, cancellationToken), cancellationToken);
+    public Task<IReadOnlyList<OcrLine>> ReadAsync(PdfPicture picture, OcrLanguage language, CancellationToken cancellationToken = default, bool spares = false) =>
+        Task.Run(() => Read(picture, language, spares, cancellationToken), cancellationToken);
 
-    private IReadOnlyList<OcrLine> Read(PdfPicture picture, OcrLanguage language, CancellationToken cancel)
+    private IReadOnlyList<OcrLine> Read(PdfPicture picture, OcrLanguage language, bool spares, CancellationToken cancel)
     {
         var dpi = picture.Width * 72 / Math.Max(1, picture.Bounds.Width);
-        var gray = PagePaper.Whiten(picture, dpi);
+        var red = PagePaper.Red(picture);
+        var gray = PagePaper.Whiten(picture, dpi, keepRed: false);
         cancel.ThrowIfCancellationRequested();
 
-        // Mỗi lần đọc một bộ máy riêng, không dùng chung giữa các luồng. Dữ liệu nhỏ nên dựng lại không đáng kể.
+        var others = new List<OcrLine>();
+        var sureness = new Dictionary<OcrWord, float>(ReferenceEqualityComparer.Instance);
+
         var api = TessBaseAPICreate();
         try
         {
-            // Đưa dữ liệu qua bộ nhớ: Tesseract không mở được file trong thư mục có dấu tiếng Việt.
             var data = _data.GetOrAdd(language, l => new Lazy<byte[]>(() => Load(l))).Value;
             if (TessBaseAPIInit5(api, data, data.Length, Code(language), NeuralNetOnly, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero, 0, 0) != 0)
             {
@@ -43,10 +47,9 @@ public sealed class TesseractOcr : IOcrEngine
             var best = ReadTurned(0);
             if (best.Sure >= FewLetters && best.Sure >= MostlySure * best.All)
             {
-                return WithScattered(best);
+                return WithCells(WithScattered(best), best.Turn);
             }
 
-            // Có thể trang nằm ngang hoặc lộn ngược: thử các hướng còn lại, chỉ đổi khi đọc được rõ ràng hơn hẳn.
             var upright = best.Sure;
             foreach (var turn in new[] { 1, 3, 2 })
             {
@@ -58,21 +61,19 @@ public sealed class TesseractOcr : IOcrEngine
                 }
             }
 
-            return WithScattered(best);
+            return WithCells(WithScattered(best), best.Turn);
         }
         finally
         {
             TessBaseAPIDelete(api);
         }
 
-        // Cách đọc thường coi bảng kẻ, bản vẽ là tranh nên bỏ sót chữ trong khung tên, trong bảng: đọc thêm một lượt tìm chữ rải rác.
-        IReadOnlyList<OcrLine> WithScattered((List<OcrLine> Lines, int Sure, int All, int Turn) read)
+        List<OcrLine> WithScattered((List<OcrLine> Lines, int Sure, int All, int Turn) read)
         {
             cancel.ThrowIfCancellationRequested();
             var scattered = ReadTurned(read.Turn, SegmentSparse);
             foreach (var side in new[] { 1, 3 })
             {
-                // Bản vẽ dày nét có khi làm Tesseract tưởng cả trang là chữ chạy dọc: xoay ảnh đi thì lại đọc được.
                 if (scattered.Sure < MostlySure * scattered.All)
                 {
                     cancel.ThrowIfCancellationRequested();
@@ -81,7 +82,9 @@ public sealed class TesseractOcr : IOcrEngine
                 }
             }
 
-            return scattered.Sure > MuchMore * read.Sure ? Fill(scattered.Lines, read.Lines) : Fill(read.Lines, scattered.Lines);
+            var (first, second) = scattered.Sure > MuchMore * read.Sure ? (scattered.Lines, read.Lines) : (read.Lines, scattered.Lines);
+            others.AddRange(second);
+            return Fill(first, second);
         }
 
         (List<OcrLine> Lines, int Sure, int All, int Turn) ReadTurned(int turn, int mode = SegmentAuto)
@@ -95,8 +98,57 @@ public sealed class TesseractOcr : IOcrEngine
                 throw new InvalidOperationException("Tesseract không đọc được ảnh.");
             }
 
-            var (lines, sure, all) = Collect(api, picture, turn);
+            var (lines, sure, all) = Collect(api, picture, turn, sureness);
             return (lines, sure, all, turn);
+        }
+
+        List<OcrLine> WithCells(List<OcrLine> lines, int turn)
+        {
+            if (turn == 0)
+            {
+                foreach (var cell in TableCells.Find(gray, picture.Width, picture.Height, dpi))
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var place = BoundsOf(cell);
+                    var inside = lines.SelectMany(l => l.Words).Where(w => Shared(place, w.Bounds) > 0.5).ToHashSet(ReferenceEqualityComparer.Instance);
+                    var readings = lines.Select(l => Keep(l, [.. l.Words.Where(inside.Contains)])).OfType<OcrLine>()
+                        .Concat(Stretches.SelectMany(stretch => ReadPart(gray, cell, stretch, SegmentBlock))).OrderByDescending(l => l.Words.Sum(Worth)).ToList();
+
+                    var best = new List<OcrLine>();
+                    foreach (var line in readings)
+                    {
+                        Fill(best, [line]);
+                    }
+
+                    lines = [.. lines.Select(l => Keep(l, [.. l.Words.Where(w => !inside.Contains(w))])).OfType<OcrLine>(), .. Joined(best)];
+                    others.AddRange(readings);
+                }
+
+                if (red is { } marks)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    lines = Fill(lines, ReadPart(PagePaper.Whiten(picture, dpi), marks, 1, SegmentSparse));
+                }
+            }
+
+            return spares ? [.. lines, .. others.Select(l => l with { IsSpare = true })] : lines;
+        }
+
+        double Worth(OcrWord word) => word.Text.Count(char.IsLetterOrDigit) * Math.Max(0, sureness.GetValueOrDefault(word) - 40) / 60;
+
+        PdfRect BoundsOf((int Left, int Top, int Width, int Height) part)
+        {
+            var (sx, sy) = (picture.Bounds.Width / picture.Width, picture.Bounds.Height / picture.Height);
+            return new PdfRect(picture.Bounds.X + part.Left * sx, picture.Bounds.Y + part.Top * sy, part.Width * sx, part.Height * sy);
+        }
+
+        List<OcrLine> ReadPart(byte[] from, (int Left, int Top, int Width, int Height) part, double stretch, int mode)
+        {
+            var width = (int)(part.Width * stretch);
+            TessBaseAPISetPageSegMode(api, mode);
+            TessBaseAPISetImage(api, Cut(from, picture.Width, part, width), width, part.Height, 1, width);
+            TessBaseAPISetSourceResolution(api, (int)Math.Clamp(dpi, 70, 1200));
+            return TessBaseAPIRecognize(api, IntPtr.Zero) == 0 ? Collect(api, new PdfPicture(width, part.Height, [], BoundsOf(part)), 0, sureness, mode == SegmentBlock ? LeastSureInCell : LeastSure).Lines : [];
         }
     }
 
@@ -107,13 +159,55 @@ public sealed class TesseractOcr : IOcrEngine
         foreach (var line in more)
         {
             var words = line.Words.Where(w => w.Text.Any(char.IsLetterOrDigit) && !taken.Exists(t => Shared(t, w.Bounds) > 0.2)).ToList();
-            if (words.Count > 0)
+            if (Keep(line, words) is { } kept)
             {
-                lines.Add(line with { Words = words, Bounds = words.Select(w => w.Bounds).Aggregate((a, b) => a.Union(b)) });
+                lines.Add(kept);
             }
         }
 
         return lines;
+    }
+
+    /// <summary>Nối các mẩu nằm liền nhau trên cùng một dòng, vì từng mẩu có thể lấy từ lượt đọc khác nhau.</summary>
+    private static List<OcrLine> Joined(List<OcrLine> lines)
+    {
+        var result = new List<OcrLine>();
+        foreach (var line in lines.OrderBy(l => l.Bounds.X))
+        {
+            var (first, height) = (line.Words[0].Bounds, line.Words.Max(w => w.Bounds.Height));
+            var at = result.FindIndex(l => l.Turn == line.Turn && l.Words[^1].Bounds is var last && first.X - last.Right > -0.3 * height && first.X - last.Right < height
+                && Math.Abs(first.Bottom - last.Bottom) < 0.35 * height && Math.Abs(l.To.Y - line.From.Y) < 0.35 * height);
+            if (at < 0)
+            {
+                result.Add(line);
+            }
+            else
+            {
+                result[at] = new OcrLine([.. result[at].Words, .. line.Words], result[at].Bounds.Union(line.Bounds), result[at].From, line.To, line.Turn);
+            }
+        }
+
+        return result;
+    }
+
+    private static OcrLine? Keep(OcrLine line, List<OcrWord> words) =>
+        words.Count == 0 ? null : line with { Words = words, Bounds = words.Select(w => w.Bounds).Aggregate((a, b) => a.Union(b)) };
+
+    /// <summary>Cắt một phần ảnh, kéo giãn ngang tới bề rộng <paramref name="wide"/>.</summary>
+    private static byte[] Cut(byte[] gray, int width, (int Left, int Top, int Width, int Height) part, int wide)
+    {
+        var result = new byte[wide * part.Height];
+        for (var y = 0; y < part.Height; y++)
+        {
+            for (var x = 0; x < wide; x++)
+            {
+                var at = Math.Clamp((x + 0.5) * part.Width / wide - 0.5, 0, part.Width - 1);
+                var (left, start) = ((int)at, (part.Top + y) * width + part.Left);
+                result[y * wide + x] = (byte)(gray[start + left] + (gray[start + Math.Min(left + 1, part.Width - 1)] - gray[start + left]) * (at - left) + 0.5);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Phần chung của hai khung, tính theo khung nhỏ hơn.</summary>
@@ -149,7 +243,7 @@ public sealed class TesseractOcr : IOcrEngine
     }
 
     /// <returns>Các dòng, số ký tự đọc chắc chắn, và số ký tự của mọi từ kể cả từ bị bỏ.</returns>
-    private static (List<OcrLine> Lines, int Sure, int All) Collect(IntPtr api, PdfPicture picture, int turn)
+    private static (List<OcrLine> Lines, int Sure, int All) Collect(IntPtr api, PdfPicture picture, int turn, Dictionary<OcrWord, float> sureness, float least = LeastSure)
     {
         var lines = new List<OcrLine>();
         var (letters, all) = (0, 0);
@@ -207,9 +301,11 @@ public sealed class TesseractOcr : IOcrEngine
                 var sure = TessResultIteratorConfidence(iterator, LevelWord);
                 all += text.Length;
                 letters += sure >= QuiteSure && text.Count(char.IsLetterOrDigit) >= 2 ? text.Length : 0;
-                if (text.Length > 0 && sure >= (text.Any(char.IsLetterOrDigit) ? LeastSure : LeastSureSigns) && Box(LevelWord) is { Width: > 0, Height: > 0 } box)
+                if (text.Length > 0 && sure >= (text.Any(char.IsLetterOrDigit) ? least : LeastSureSigns) && Box(LevelWord) is { Width: > 0, Height: > 0 } box)
                 {
-                    words.Add(new OcrWord(text, box));
+                    var word = new OcrWord(text, box);
+                    words.Add(word);
+                    sureness[word] = sure;
                 }
             }
             while (TessResultIteratorNext(iterator, LevelWord) != 0);

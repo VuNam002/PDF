@@ -16,6 +16,9 @@ public sealed record OcrWord(string Text, PdfRect Bounds);
 /// <param name="Turn">Phải xoay trang mấy góc vuông theo chiều kim đồng hồ thì dòng này mới đứng thẳng.</param>
 public sealed record OcrLine(IReadOnlyList<OcrWord> Words, PdfRect Bounds, (double X, double Y) From, (double X, double Y) To, int Turn = 0)
 {
+    /// <summary>Lượt đọc phụ của một chỗ đã có dòng khác: chỉ để tìm, không phải nội dung của trang.</summary>
+    public bool IsSpare { get; init; }
+
     public string Text => string.Join(' ', Words.Select(w => w.Text));
 
     /// <summary>Khung của các từ chứa đoạn chữ này trong <see cref="Text"/>.</summary>

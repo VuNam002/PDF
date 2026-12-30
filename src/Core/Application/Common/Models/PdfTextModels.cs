@@ -6,6 +6,9 @@ namespace PdfTricc.Application.Common.Models;
 /// <param name="Color">Màu 0xRRGGBB.</param>
 public sealed record PdfTextStyle(string Family, double Size, bool Bold, bool Italic, int Color)
 {
+    /// <summary>Độ rộng của chữ so với phông gốc: 0,8 là chữ hẹp lại còn 80%, chiều cao giữ nguyên.</summary>
+    public double Stretch { get; init; } = 1;
+
     /// <summary>Phông mã cũ TCVN3 (.VnTime) hoặc VNI: gõ Unicode vào sẽ sai chữ. Phông tiếng Việt của LaTeX (VNR10, VNBX12) thì không phải.</summary>
     public static bool IsLegacyFont(string name) =>
         Regex.IsMatch(name, "^(\\.?Vn|VNI)", RegexOptions.IgnoreCase) && !Regex.IsMatch(name, "^VN[A-Z]+[0-9]+$", RegexOptions.IgnoreCase);

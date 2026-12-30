@@ -18,7 +18,14 @@ public sealed partial class EditorPageViewModel
     private ChatViewModel? _chat;
 
     /// <summary>Tạo khi lần đầu mở khung chat; mỗi tab một bộ hội thoại riêng.</summary>
-    public ChatViewModel Chat => _chat ??= new ChatViewModel(chatModels, BuildToolsAsync, DescribeDocumentAsync, ConfirmToolAsync, OpenAiSettings, services.GetRequiredService<ChatStore>(), services.GetRequiredService<ChatFiles>(), () => CurrentPath);
+    public ChatViewModel Chat => _chat ??= new ChatViewModel(chatModels, BuildToolsAsync, DescribeDocumentAsync, ConfirmToolAsync, OpenAiSettings, services.GetRequiredService<ChatStore>(), services.GetRequiredService<ChatFiles>(), () => CurrentPath)
+    {
+        OtherFiles = () => [.. tabs.Items.Select(tab => tab.Editor).OfType<EditorPageViewModel>().Where(editor => editor != this && editor.HasDocument)
+            .Select(editor => new OpenFile(editor.NameForChat, editor.CurrentPath, () => editor.Document))],
+        OpenOutputAsync = OpenChatOutputAsync,
+    };
+
+    private string NameForChat => FileName.Length > 0 ? FileName : "File mới chưa lưu";
 
     private void OpenAiSettings() => new AiSettingsDialog(mcpHost, services.GetRequiredService<ExternalTools>()).ShowAsync().FireAndForget();
 
@@ -108,7 +115,7 @@ public sealed partial class EditorPageViewModel
         },
         new ChatToolDef
         {
-            Spec = new ChatTool("find_text", "Tìm một đoạn chữ trong cả file; trả về các trang chứa nó.", StringArg("query", "Đoạn chữ cần tìm")),
+            Spec = new ChatTool("find_text", "Tìm một đoạn chữ trong cả file, kể cả chữ trong ảnh scan; trả về từng chỗ. File nhiều trang scan thì lần đầu mất khoảng nửa phút.", StringArg("query", "Đoạn chữ cần tìm")),
             Describe = a => $"Tìm \"{Said(a, "query")}\"",
             RunAsync = FindTextToolAsync,
         },
@@ -133,6 +140,7 @@ public sealed partial class EditorPageViewModel
             RunAsync = (_, cancel) => ExportWordAsync(cancel),
         },
         .. BuildEditTools(),
+        .. BuildFileTools(),
     ];
 
     private static string Said(JsonElement arguments, string name) => arguments.TryGetProperty(name, out var value) ? value.ToString() : "?";
@@ -179,9 +187,10 @@ public sealed partial class EditorPageViewModel
 
         var text = (await document.ReadTextAsync(page)).WithHidden();
         var body = string.Join("\n", text.Lines.Select(line => line.Text));
-        if (body.Length == 0 && IsScan(text))
+        if (IsScan(text) && (body.Length == 0 || !text.IsHiddenThorough)
+            && string.Join("\n", (await OcrPages.ReadAsync(document, [page], ocr, OcrLanguage.Vietnamese, null, cancel))[0].Lines.Select(line => line.Text)) is { Length: > 0 } seen) // đọc tạm, file không đổi
         {
-            body = string.Join("\n", (await OcrPages.ReadAsync(document, [page], ocr, OcrLanguage.Vietnamese, null, cancel))[0].Lines.Select(line => line.Text)); // đọc tạm, file không đổi
+            body = seen;
         }
 
         return body.Length == 0
@@ -201,18 +210,19 @@ public sealed partial class EditorPageViewModel
             return "Thiếu đoạn chữ cần tìm.";
         }
 
-        var pages = await PdfExporter.ReadPagesAsync(document);
-        var hits = new List<string>();
-        for (var i = 0; i < pages.Count; i++)
+        if (await LocateAsync(document, query, PagesOf(arguments, document.Pages.Count), false, cancel) is { Count: > 0 } spots)
+        {
+            return $"Tìm thấy {spots.Count} chỗ ở {spots.Select(s => s.Page).Distinct().Count()} trang:\n" + string.Join("\n", spots.Take(60).Select(s => $"Trang {s.Page + 1}: {s.Line}")) + (spots.Count > 60 ? "\n…" : string.Empty);
+        }
+
+        // Đoạn chữ vắt qua nhiều dòng; các trang scan đã đọc ở trên.
+        var (find, scans, hits) = (new PdfFind(query.Trim()), ScansOf(document), new List<string>());
+        for (var i = 0; i < document.Pages.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
-            var text = string.Join("\n", pages[i].WithHidden().Lines.Select(line => line.Text));
-            var at = text.IndexOf(query, StringComparison.OrdinalIgnoreCase);
-            if (at >= 0)
+            if (scans.Add(i, find, await document.FindTextAsync(i, find)).Count(m => m.IsWrapped) is > 0 and var count)
             {
-                var start = Math.Max(0, at - 30);
-                var snippet = text.Substring(start, Math.Min(text.Length - start, query.Length + 60)).Replace('\n', ' ').Trim();
-                hits.Add($"Trang {i + 1}: …{snippet}…");
+                hits.Add($"Trang {i + 1}: {count} chỗ, chữ nằm trên nhiều dòng (muốn thay thì thay từng dòng)");
             }
         }
 
@@ -278,6 +288,7 @@ public sealed partial class EditorPageViewModel
         var folder = Path.GetDirectoryName(document.Path) is { Length: > 0 } dir ? dir : Directory.GetCurrentDirectory();
         var path = PdfExporter.FreePath(folder, Path.GetFileNameWithoutExtension(document.Path), ".docx");
         await File.WriteAllBytesAsync(path, bytes, cancel);
+        ChatOutputs.Add(path);
         return $"Đã xuất file Word: {path}";
     }
 

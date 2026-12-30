@@ -4,6 +4,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PdfTricc.Application.Common.Ai;
+using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Features.AiChat.Services;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.UI.Controls;
@@ -16,6 +17,7 @@ public enum ChatTurnKind
     User,
     Assistant,
     Tool,
+    Output,
 }
 
 /// <summary>Một bong bóng trong hội thoại. Chữ đổi dần khi câu trả lời chảy về.</summary>
@@ -28,6 +30,9 @@ public sealed partial class ChatTurn(ChatTurnKind kind, string text) : Observabl
     public bool IsTool => Kind == ChatTurnKind.Tool;
 
     public IReadOnlyList<ChatFile> Files { get; init; } = [];
+
+    /// <summary>Đường dẫn các file trợ lý vừa xuất ra (chỉ ở loại <see cref="ChatTurnKind.Output"/>).</summary>
+    public IReadOnlyList<string> Outputs { get; init; } = [];
 
     [ObservableProperty]
     private string _text = text;
@@ -50,6 +55,9 @@ public sealed record ChatToolDef
     /// <summary>Câu mô tả thao tác để hỏi xác nhận; null thì dùng mô tả của công cụ.</summary>
     public Func<JsonElement, string>? Describe { get; init; }
 }
+
+/// <summary>Một file PDF đang mở ở tab khác. <paramref name="Document"/> trả về null khi tab đã đóng.</summary>
+public sealed record OpenFile(string Name, string? Path, Func<IPdfDocument?> Document);
 
 /// <summary>Khung chat AI: hỏi đáp và nhờ AI thao tác file PDF đang mở (có xác nhận khi đổi file).</summary>
 public sealed partial class ChatViewModel : ObservableObject
@@ -99,8 +107,23 @@ public sealed partial class ChatViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAttaching;
 
+    /// <summary>File PDF đang mở ở các tab khác, và cách đọc nó.</summary>
+    public Func<IReadOnlyList<OpenFile>> OtherFiles { get; init; } = () => [];
+
+    /// <summary>Mở một file trợ lý đã xuất ra.</summary>
+    public Func<string, Task> OpenOutputAsync { get; init; } = _ => Task.CompletedTask;
+
+    /// <summary>File đã đính kèm có tên này, để công cụ dùng đúng file dù nó nằm ở thư mục nào.</summary>
+    public string? PathOfAttached(string name) => Messages.Reverse().SelectMany(turn => turn.Files).Concat(Attached)
+        .FirstOrDefault(file => file.Path is not null && string.Equals(file.Name, name, StringComparison.OrdinalIgnoreCase))?.Path;
+
     /// <summary>Đính kèm các file; file nào không đọc được thì báo lý do.</summary>
-    public async Task AttachAsync(IReadOnlyList<string> paths)
+    public Task AttachAsync(IReadOnlyList<string> paths) => AttachAsync(paths.Select(path => (Func<Task<ChatFile>>)(() => _files.ReadAsync(path))));
+
+    /// <summary>Đính kèm file đang mở ở tab khác, kể cả phần chưa lưu.</summary>
+    public Task AttachAsync(OpenFile file) => AttachAsync([() => file.Document() is { } document ? _files.ReadAsync(document, file.Name, file.Path) : throw new ChatModelException($"{file.Name} vừa được đóng.")]);
+
+    private async Task AttachAsync(IEnumerable<Func<Task<ChatFile>>> reads)
     {
         if (IsAttaching)
         {
@@ -110,7 +133,7 @@ public sealed partial class ChatViewModel : ObservableObject
         IsAttaching = true;
         try
         {
-            foreach (var path in paths)
+            foreach (var read in reads)
             {
                 if (Attached.Count >= MaxFiles)
                 {
@@ -120,11 +143,20 @@ public sealed partial class ChatViewModel : ObservableObject
 
                 try
                 {
-                    Attached.Add(await _files.ReadAsync(path));
+                    var file = await read();
+                    if (!Attached.Any(other => other.Path is not null && string.Equals(other.Path, file.Path, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        Attached.Add(file);
+                    }
                 }
                 catch (ChatModelException error)
                 {
                     Toaster.Info("Chưa đính kèm được", error.Message);
+                }
+                catch (Exception error)
+                {
+                    Log.Error(error, "Đính kèm file cho trợ lý AI thất bại");
+                    Toaster.Info("Chưa đính kèm được", "Không đọc được file này.");
                 }
             }
         }
@@ -224,7 +256,7 @@ public sealed partial class ChatViewModel : ObservableObject
         Messages.Clear();
         foreach (var turn in chat.Turns)
         {
-            Messages.Add(new ChatTurn(turn.Kind, turn.Text) { Files = turn.Files });
+            Messages.Add(new ChatTurn(turn.Kind, turn.Text) { Files = turn.Files, Outputs = turn.Outputs });
         }
 
         NotifyMessages();
@@ -250,7 +282,7 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         _saved.File = _file() ?? _saved.File;
         _saved.Updated = DateTime.Now;
-        _saved.Turns = Messages.Where(turn => turn.Text.Length > 0).Select(turn => new SavedTurn { Kind = turn.Kind, Text = turn.Text, Files = [.. turn.Files] }).ToList();
+        _saved.Turns = Messages.Where(turn => turn.Text.Length > 0).Select(turn => new SavedTurn { Kind = turn.Kind, Text = turn.Text, Files = [.. turn.Files], Outputs = [.. turn.Outputs] }).ToList();
         _store.Save(_saved);
     }
 
@@ -261,7 +293,7 @@ public sealed partial class ChatViewModel : ObservableObject
     private void RebuildHistory()
     {
         _history.Clear();
-        foreach (var turn in Messages.Where(t => !t.IsTool && t.Text.Trim().Length > 0 && (t.IsUser || !t.Text.StartsWith(Warning, StringComparison.Ordinal))))
+        foreach (var turn in Messages.Where(t => t.Kind is ChatTurnKind.User or ChatTurnKind.Assistant && t.Text.Trim().Length > 0 && (t.IsUser || !t.Text.StartsWith(Warning, StringComparison.Ordinal))))
         {
             var role = turn.IsUser ? ChatRole.User : ChatRole.Assistant;
             if (_history.Count > 0 && _history[^1] is var last && last.Role == role)
@@ -297,13 +329,15 @@ public sealed partial class ChatViewModel : ObservableObject
             return;
         }
 
-        if (Attached.Any(file => file.Pictures.Count > 0) && !AiSettings.SeesPictures(config.Provider))
+        var seesPictures = AiSettings.SeesPictures(config.Provider);
+        if (Attached.Any(file => file.Text.Length == 0) && !seesPictures)
         {
             Toaster.Info("Mô hình này chưa xem được hình", "Bấm tên mô hình để đổi sang Claude Code hoặc ChatGPT, rồi gửi lại.");
             return;
         }
 
-        List<ChatFile> files = [.. Attached];
+        // Trang scan đã có chữ máy đọc: AI không xem được hình thì chỉ gửi chữ.
+        List<ChatFile> files = [.. Attached.Select(file => seesPictures || file.Pictures.Count == 0 ? file : new ChatFile { Name = file.Name, Path = file.Path, Text = file.Text })];
         Attached.Clear();
         text = text.Length == 0 ? NoWords : text;
         Input = string.Empty;
@@ -463,6 +497,7 @@ public sealed partial class ChatViewModel : ObservableObject
         var what = tool.Describe?.Invoke(arguments) ?? tool.Spec.Description;
         var note = new ChatTurn(ChatTurnKind.Tool, (tool.Mutates ? "⚙ " : "↳ ") + what + "…");
         show?.Invoke(note);
+        var outputs = ChatOutputs.Collect();
 
         try
         {
@@ -491,6 +526,13 @@ public sealed partial class ChatViewModel : ObservableObject
         {
             note.Text = "✖ " + what + ": " + error.Message;
             return new ToolResult(call.Id, "Lỗi: " + error.Message, true);
+        }
+        finally
+        {
+            if (outputs.Count > 0) // dừng hay lỗi giữa chừng thì những file đã ghi xong vẫn dùng được
+            {
+                show?.Invoke(new ChatTurn(ChatTurnKind.Output, $"Đã xuất {outputs.Count} file") { Outputs = outputs });
+            }
         }
     }
 
@@ -525,8 +567,10 @@ public sealed partial class ChatViewModel : ObservableObject
         builder.AppendLine($"Hôm nay là {DateTime.Now.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN"))}.");
         builder.AppendLine("Viết chữ thường, không dùng ký hiệu Markdown như ** hay #, vì khung chat hiện nguyên các ký hiệu đó.");
         builder.AppendLine("Bạn có các công cụ để xem và thao tác file PDF đang mở. Hãy dùng công cụ để đọc nội dung thay vì đoán.");
-        builder.AppendLine("Bạn sửa được file: thay chữ, che và gõ đè trên trang scan, thêm chữ, tô sáng, ghi chú, xoay, xoá, chuyển trang, số trang, hình mờ, hoàn tác, lưu… Người dùng bảo làm gì thì gọi công cụ làm luôn việc đó, đừng chỉ hướng dẫn; phần mềm tự hỏi xác nhận trước khi đổi file, nên đừng hỏi lại lần nữa.");
-        builder.AppendLine("Đổi chữ trên trang scan thì dùng replace_text kèm số trang. Chỉ làm đúng chỗ người dùng nói; nếu họ không nói rõ chỗ nào mà có nhiều chỗ giống nhau thì hỏi lại. Nếu trong hội thoại trước đó bạn từng nói không sửa được thì lời đó không còn đúng: hãy xem lại các công cụ đang có.");
+        builder.AppendLine("Bạn sửa được file: thay chữ, che và gõ đè trên trang scan, thêm chữ, tô sáng, ghi chú, xoay, xoá, chuyển trang, số trang, hình mờ, viền, hình, bảng, liên kết, căn lề, hoàn tác, lưu… Bạn cũng ghép, tách, trích trang, giảm dung lượng, xuất file, mở file khác và đổi Word, Excel, PowerPoint, ảnh sang PDF và ngược lại được. Chưa biết tên file thì xem bằng list_files. Người dùng bảo làm gì thì gọi công cụ làm luôn việc đó, đừng chỉ hướng dẫn; phần mềm tự hỏi xác nhận trước khi đổi file, nên đừng hỏi lại lần nữa.");
+        builder.AppendLine("Đổi chữ trên trang scan thì dùng replace_text; công cụ tự tìm trong mọi trang scan. Chỉ làm đúng chỗ người dùng nói; nếu họ không nói rõ chỗ nào mà có nhiều chỗ giống nhau thì hỏi lại. Nếu trong hội thoại trước đó bạn từng nói không sửa được thì lời đó không còn đúng: hãy xem lại các công cụ đang có.");
+        builder.AppendLine("File người dùng đính kèm thì đọc nội dung ngay trong tin nhắn. Muốn ghép, chèn, mở hay chuyển đổi file đính kèm thì đưa đúng tên file đó cho công cụ, không cần đường dẫn.");
+        builder.AppendLine("File xuất ra tự hiện thành thẻ bấm được trong khung chat, nên chỉ cần nói tên file, đừng viết cả đường dẫn.");
         builder.AppendLine("Chỉ nói đã làm xong khi công cụ báo xong; công cụ báo lỗi thì nói rõ lý do.");
         builder.AppendLine(string.IsNullOrWhiteSpace(document) ? "Hiện chưa có file PDF nào mở." : "Thông tin file đang mở: " + document);
         return builder.ToString();

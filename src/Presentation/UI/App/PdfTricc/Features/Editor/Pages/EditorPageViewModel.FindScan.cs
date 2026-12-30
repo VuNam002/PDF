@@ -50,7 +50,7 @@ public sealed partial class EditorPageViewModel
             for (var i = 0; i < count; i++)
             {
                 var page = (CurrentPage + i) % count; // trang đang xem trước
-                if (scans.LinesOf(page) is null && await document.ReadTextAsync(page) is { IsHiddenThorough: false } text && IsScan(text))
+                if (scans.LinesOf(page) is null && IsScan(await document.ReadTextAsync(page))) // có lớp chữ ẩn vẫn đọc: lớp đó chỉ ghi một cách đọc, thiếu các chỗ khó
                 {
                     pages.Add(page);
                     ScanStatus = "Đang đọc chữ trong ảnh scan…";
@@ -65,12 +65,17 @@ public sealed partial class EditorPageViewModel
             {
                 ScanStatus = $"Đang đọc chữ trong ảnh scan {done}/{pages.Count} trang…";
                 IsReadingScans = true;
-                var read = await OcrPages.ReadAsync(document, batch, ocr, OcrLanguage.Vietnamese, null, stop.Token);
+                var read = await OcrPages.ReadAsync(document, batch, ocr, OcrLanguage.Vietnamese, null, stop.Token, spares: true);
                 stop.Token.ThrowIfCancellationRequested();
                 scans.Keep(read);
                 done += batch.Length;
                 IsReadingScans = done < pages.Count;
                 await FindAsync(show: false);
+            }
+
+            if (pages.Count == 0 && Matches.Count == 0)
+            {
+                await FindAsync(show: false); // không có gì phải đọc thêm: giờ mới biết chắc là không khớp hẳn
             }
         }
         catch (Exception ex)
@@ -109,21 +114,21 @@ public sealed partial class EditorPageViewModel
         {
             foreach (var (page, lines) in read)
             {
-                _lines[(document.PageIds[page], document.Pages[page])] = lines;
+                _lines[(document.PageIds[page], document.Pages[page])] = [.. lines.OrderBy(l => l.Bounds.Y)]; // chỗ sau trên trang thì số dòng lớn hơn
             }
         }
 
         /// <summary>Thêm các chỗ khớp trong ảnh. Lớp chữ ẩn sẵn có trong file hay có khung lệch, nên trùng chỗ thì lấy chỗ đọc từ ảnh.</summary>
         public List<PdfTextMatch> Add(int page, PdfFind find, IReadOnlyList<PdfTextMatch> real)
         {
-            var seen = (LinesOf(page) ?? [])
-                .SelectMany((line, i) => find.In(line.Text).Select(at => new PdfTextMatch(page, 2 * PdfPageText.FirstHidden + i, at, find.Length, line.PartOf(at, find.Length))))
-                .Where(m => !real.Any(r => !r.IsHidden && Overlaps(r.Bounds, m.Bounds))).ToList();
-            return [.. real.Where(r => !r.IsHidden || !seen.Exists(m => Overlaps(r.Bounds, m.Bounds))), .. seen];
+            var seen = OcrSearch.Find(LinesOf(page) ?? [], find)
+                .Select(s => new PdfTextMatch(page, 2 * PdfPageText.FirstHidden + s.Order, s.At, s.Length, s.Box) { Parts = s.Parts })
+                .Where(m => !real.Any(r => !r.IsHidden && Same(r, m))).ToList();
+            return [.. real.Where(r => !r.IsHidden || !seen.Exists(m => Same(r, m))), .. seen];
         }
 
-        public static bool Overlaps(PdfRect a, PdfRect b) =>
-            Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X) > 0.3 * Math.Min(a.Width, b.Width)
-            && Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y) > 0.3 * Math.Min(a.Height, b.Height);
+        private static bool Same(PdfTextMatch a, PdfTextMatch b) => a.Parts.Any(x => b.Parts.Any(y => Overlaps(x, y)));
+
+        public static bool Overlaps(PdfRect a, PdfRect b) => OcrSearch.IsSame(a, b);
     }
 }

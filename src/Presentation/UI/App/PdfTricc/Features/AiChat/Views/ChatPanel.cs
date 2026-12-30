@@ -134,9 +134,14 @@ internal sealed class ChatPanel : ContentView
             }
         };
 
-        var attach = IconButton(LucideIcons.Paperclip, "Thêm ảnh hoặc file (hoặc bấm Ctrl+V để dán)", () => PickFilesAsync().FireAndForget());
-        attach.VerticalOptions = LayoutOptions.Center;
-        var files = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, IsVisible = false };
+        // Kéo file từ Windows thả vào khung chat là đính kèm, không mở tab mới.
+        var drop = new DropGestureRecognizer { AllowDrop = true };
+        drop.DragOver += (_, e) => FileDrop.Accept(e);
+        drop.Drop += (_, e) => FileDrop.OpenAsync(e, _viewModel.AttachAsync).FireAndForget();
+        GestureRecognizers.Add(drop);
+
+        var attach = AddChip();
+        var files = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, AlignItems = Microsoft.Maui.Layouts.FlexAlignItems.Center };
         void ShowFiles()
         {
             files.Children.Clear();
@@ -149,9 +154,13 @@ internal sealed class ChatPanel : ContentView
             {
                 files.Children.Add(Shad.Text("Đang đọc file…", 12, false, ShadToken.MutedForeground));
             }
-
-            files.IsVisible = files.Children.Count > 0;
+            else
+            {
+                files.Children.Add(attach);
+            }
         }
+
+        ShowFiles();
 
         _viewModel.Attached.CollectionChanged += (_, _) => ShowFiles();
         _viewModel.PropertyChanged += (_, e) =>
@@ -198,11 +207,10 @@ internal sealed class ChatPanel : ContentView
         action.Add(send);
         action.Add(stop);
 
-        var bottom = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)], ColumnSpacing = 6, VerticalOptions = LayoutOptions.End };
-        bottom.Add(attach, 0);
-        bottom.Add(_picker, 1);
-        bottom.Add(_quota, 2);
-        bottom.Add(action, 3);
+        var bottom = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)], ColumnSpacing = 6, VerticalOptions = LayoutOptions.End };
+        bottom.Add(_picker, 0);
+        bottom.Add(_quota, 1);
+        bottom.Add(action, 2);
 
         var inner = new Grid { RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto)], RowSpacing = 6 };
         inner.Add(files, 0, 0);
@@ -238,6 +246,61 @@ internal sealed class ChatPanel : ContentView
         await _viewModel.AttachAsync(await PdfOpener.PickManyAsync(new PickOptions { PickerTitle = "Chọn ảnh hoặc file để hỏi", FileTypes = types }));
     }
 
+    private Border AddChip()
+    {
+        var text = Shad.Text("Thêm file", 12);
+        text.VerticalOptions = LayoutOptions.Center;
+        var chip = Chip(new HorizontalStackLayout { Spacing = 5, Children = { Shad.Icon(LucideIcons.Plus, 14, ShadToken.MutedForeground), text } });
+        Shad.OnTap(chip, () => ShowAddMenu(chip));
+        Shad.OnHover(chip, over => chip.BackgroundColor = ShadTheme.Current(over ? ShadToken.Hover : ShadToken.Background));
+        ToolTipProperties.SetText(chip, "Gửi kèm file khác để AI xem: ảnh, PDF, Word, Excel. Cũng có thể kéo thả vào đây hoặc bấm Ctrl+V");
+        return chip;
+    }
+
+    /// <summary>Chọn file đang mở ở tab khác hoặc file ngoài; không có tab nào khác thì mở luôn hộp chọn file.</summary>
+    private void ShowAddMenu(View anchor)
+    {
+        var others = _viewModel.OtherFiles();
+        if (others.Count == 0)
+        {
+            PickFilesAsync().FireAndForget();
+            return;
+        }
+
+        List<MenuEntry> entries = [new MenuEntry { Kind = MenuEntryKind.Label, Text = "Đang mở ở tab khác" }];
+        foreach (var other in others)
+        {
+            var added = _viewModel.Attached.FirstOrDefault(file => file.Name == other.Name && file.Path == other.Path);
+            var entry = new MenuEntry { Kind = MenuEntryKind.Checkbox, Text = other.Name, IsChecked = added is not null };
+            entry.Clicked += (_, _) =>
+            {
+                if (added is not null)
+                {
+                    _viewModel.Attached.Remove(added);
+                }
+                else
+                {
+                    _viewModel.AttachAsync(other).FireAndForget();
+                }
+            };
+            entries.Add(entry);
+        }
+
+        entries.Add(new MenuEntry { Kind = MenuEntryKind.Separator });
+        var pick = new MenuEntry { Text = "Chọn file từ máy…", Icon = LucideIcons.FolderOpen };
+        pick.Clicked += (_, _) => PickFilesAsync().FireAndForget();
+        entries.Add(pick);
+        ShadMenu.Show(entries, new OverlayOptions { Placement = OverlayPlacement.Top, Anchor = anchor }, width: 270, maxHeight: Math.Clamp(Height - 150, 160, 420));
+    }
+
+    private static Border Chip(View content)
+    {
+        var chip = new Border { Content = content, Padding = new Thickness(6, 4), MinimumHeightRequest = 30, Margin = new Thickness(0, 0, 6, 4), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 8 } };
+        chip.SetToken(BackgroundColorProperty, ShadToken.Background);
+        chip.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
+        return chip;
+    }
+
     /// <summary>Thẻ nhỏ của một file đính kèm: ảnh thu nhỏ hoặc biểu tượng, tên, và nút bỏ khi chưa gửi.</summary>
     private static View FileChip(ChatFile file, Action? remove)
     {
@@ -259,9 +322,7 @@ internal sealed class ChatPanel : ContentView
             row.Add(cross);
         }
 
-        var chip = new Border { Content = row, Padding = new Thickness(6, 4), Margin = new Thickness(0, 0, 6, 4), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 8 } };
-        chip.SetToken(BackgroundColorProperty, ShadToken.Background);
-        chip.SetTokenBrush(Border.StrokeProperty, ShadToken.Border);
+        var chip = Chip(row);
         ToolTipProperties.SetText(chip, file.Name);
         return chip;
     }
@@ -399,6 +460,12 @@ internal sealed class ChatPanel : ContentView
     /// <summary>Các bước AI làm liền nhau gom vào một nút "…"; còn lại mỗi lượt một bong bóng.</summary>
     private void Show(ChatTurn turn)
     {
+        if (turn.Outputs.Count > 0)
+        {
+            _list.Children.Add(_views[turn] = new ChatOutputCards(turn.Outputs, _viewModel.OpenOutputAsync));
+            return;
+        }
+
         if (!turn.IsTool || turn.Text.StartsWith('(')) // "(đã dừng)" là lời báo, không phải một bước
         {
             _list.Children.Add(_views[turn] = Bubble(turn));
@@ -428,6 +495,7 @@ internal sealed class ChatPanel : ContentView
         var label = new Label { FontSize = 14, LineBreakMode = LineBreakMode.WordWrap };
         label.SetBinding(Label.TextProperty, new Binding(nameof(ChatTurn.Text), source: turn, converter: Tidy));
         label.SetToken(Label.TextColorProperty, turn.IsUser ? ShadToken.PrimaryForeground : ShadToken.Foreground);
+        AllowSelecting(label, turn.IsUser);
 
         var bubble = new Border
         {
@@ -456,10 +524,50 @@ internal sealed class ChatPanel : ContentView
             stack.Add(bubble);
             said = stack;
         }
+        else if (!turn.IsUser)
+        {
+            said = new VerticalStackLayout { Spacing = 2, Children = { bubble, CopyButton(turn) } };
+        }
 
         row.Add(said, turn.IsUser ? 0 : 1);
         row.Add(Portrait(turn.IsUser), turn.IsUser ? 1 : 0);
         return row;
+    }
+
+    /// <summary>Bôi đen được từng đoạn để sao chép (Ctrl+C hoặc chuột phải).</summary>
+    private static void AllowSelecting(Label label, bool onPrimary)
+    {
+#if WINDOWS
+        label.HandlerChanged += (_, _) =>
+        {
+            if (label.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.TextBlock text)
+            {
+                text.IsTextSelectionEnabled = true;
+                if (onPrimary) // nền đã xanh thì vệt chọn phải khác màu mới thấy
+                {
+                    text.SelectionHighlightColor = new Microsoft.UI.Xaml.Media.SolidColorBrush(global::Windows.UI.Color.FromArgb(255, 15, 23, 42));
+                }
+            }
+        };
+#endif
+    }
+
+    /// <summary>Nút nhỏ dưới câu trả lời: chép cả câu.</summary>
+    private static RibbonButton CopyButton(ChatTurn turn)
+    {
+        var copy = IconButton(LucideIcons.Copy, "Sao chép câu trả lời", () => { });
+        (copy.WidthRequest, copy.HeightRequest, copy.HorizontalOptions) = (26, 24, LayoutOptions.Start);
+        copy.Clicked += async (_, _) =>
+        {
+            SystemClipboard.SetText(turn.Text.Trim());
+            copy.Icon = LucideIcons.Check; // báo đã chép ngay tại nút
+            await Task.Delay(1500);
+            copy.Icon = LucideIcons.Copy;
+        };
+        void Update() => copy.IsVisible = !string.IsNullOrWhiteSpace(turn.Text);
+        turn.PropertyChanged += (_, _) => Update();
+        Update();
+        return copy;
     }
 
     /// <summary>Hình tròn cạnh bong bóng: người dùng hoặc trợ lý AI (cùng màu với nút tròn mở chat).</summary>

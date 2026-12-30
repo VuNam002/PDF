@@ -88,6 +88,15 @@ public sealed record PdfRewriteResult(int Changed, int Failed, PdfTextStatus? Pr
 /// <summary>Một chỗ tìm thấy.</summary>
 public sealed record PdfTextMatch(int Page, int LineId, int Start, int Length, PdfRect Bounds)
 {
+    /// <summary>Khung ở từng dòng; đoạn chữ xuống dòng thì có nhiều khung.</summary>
+    public IReadOnlyList<PdfRect> Parts { get; init; } = [Bounds];
+
+    /// <summary>Nằm trên nhiều dòng: tìm được, nhưng thay thì phải làm từng dòng.</summary>
+    public bool IsWrapped => Parts.Count > 1;
+
+    /// <summary>Chữ trong ảnh scan chỉ khác dấu với chữ cần tìm: có thể máy đọc sai dấu, cũng có thể là chữ khác.</summary>
+    public bool IsNear { get; init; }
+
     /// <summary>Nằm trong ảnh scan: tìm thấy nhưng không thay được.</summary>
     public bool IsHidden => LineId >= PdfPageText.FirstHidden;
 }

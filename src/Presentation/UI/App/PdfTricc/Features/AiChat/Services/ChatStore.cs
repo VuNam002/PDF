@@ -13,6 +13,8 @@ public sealed class SavedTurn
     public string Text { get; set; } = string.Empty;
 
     public List<ChatFile> Files { get; set; } = [];
+
+    public List<string> Outputs { get; set; } = [];
 }
 
 /// <summary>Một hội thoại đã lưu, gắn với file PDF đang mở lúc trò chuyện.</summary>

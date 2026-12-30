@@ -302,7 +302,7 @@ public sealed class FileConverter(IPdfEngine engine, IOcrEngine ocr)
         }
     }
 
-    private static string FreeFolder(string folder, string name)
+    internal static string FreeFolder(string folder, string name)
     {
         var path = Path.Combine(folder, name);
         for (var i = 2; Path.Exists(path); i++)

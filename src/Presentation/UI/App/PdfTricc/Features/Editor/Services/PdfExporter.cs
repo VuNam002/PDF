@@ -32,14 +32,20 @@ public sealed class PdfExporter(IAppNavigator navigator)
     /// <param name="parts">Mỗi phần: trang đầu (chỉ số từ 0) và số trang.</param>
     public async Task SplitAsync(IPdfDocument document, string name, IReadOnlyList<(int First, int Count)> parts)
     {
-        if (await FolderDialog.ShowAsync() is not { } folder)
+        if (await FolderDialog.ShowAsync() is { } folder)
         {
-            return;
+            await SplitAsync(document, name, parts, folder);
         }
+    }
 
+    /// <returns>Kết quả ghi và file đầu tiên.</returns>
+    public async Task<(PdfSaveStatus Status, string First)> SplitAsync(IPdfDocument document, string name, IReadOnlyList<(int First, int Count)> parts, string folder)
+    {
         var digits = document.Pages.Count.ToString().Length;
         var files = parts.Select(p => (Name(p.First + 1, p.First + p.Count), (IReadOnlyList<int>)[.. Enumerable.Range(p.First, p.Count)])).ToList();
-        Report(await document.ExportPagesAsync(files), $"Đã tách thành {files.Count} file", files[0].Item1);
+        var status = await document.ExportPagesAsync(files);
+        Report(status, $"Đã tách thành {files.Count} file", files[0].Item1);
+        return (status, files[0].Item1);
 
         string Name(int first, int last) => FreePath(folder, $"{Path.GetFileNameWithoutExtension(name)}_trang-{Number(first)}" + (last > first ? $"-{Number(last)}" : string.Empty), ".pdf");
         string Number(int page) => page.ToString().PadLeft(digits, '0');
@@ -55,9 +61,16 @@ public sealed class PdfExporter(IAppNavigator navigator)
             return;
         }
 
-        var (jpeg, dots, first) = (format.SelectedIndex == 1, sharpness[dpi.SelectedIndex], string.Empty);
+        await ExportImagesAsync(document, name, pages, format.SelectedIndex == 1, sharpness[dpi.SelectedIndex], folder);
+    }
+
+    /// <returns>Kết quả ghi và ảnh đầu tiên.</returns>
+    public async Task<(PdfSaveStatus Status, string First)> ExportImagesAsync(IPdfDocument document, string name, IReadOnlyList<int> pages, bool jpeg, int dots, string folder, CancellationToken cancel = default)
+    {
+        var first = string.Empty;
         for (var i = 0; i < pages.Count; i++)
         {
+            cancel.ThrowIfCancellationRequested();
             var page = pages[i];
             if (await document.RenderAsync(page, (int)Math.Round(document.Pages[page].Width / 72 * dots)) is not { } bmp)
             {
@@ -70,13 +83,14 @@ public sealed class PdfExporter(IAppNavigator navigator)
             if (status != PdfSaveStatus.Success)
             {
                 Report(status, string.Empty, path);
-                return;
+                return (status, path);
             }
 
             first = first.Length == 0 ? path : first;
         }
 
         Report(PdfSaveStatus.Success, $"Đã xuất {pages.Count} ảnh", first);
+        return (PdfSaveStatus.Success, first);
     }
 
     /// <param name="format">"xlsx" hoặc "txt". Chỉ có chữ, không có hình và đường kẻ bảng.</param>

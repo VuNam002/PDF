@@ -34,8 +34,7 @@ public sealed partial class EditorPageViewModel
 
         var level = FormDialog.Choice(0, "Vừa: xem và in thường (ảnh 150 dpi)", "Nhỏ nhất: chỉ xem trên màn hình (96 dpi)", "In đẹp (ảnh 220 dpi)", "Giữ nguyên chất lượng ảnh");
         if (await FormDialog.ShowAsync("Giảm dung lượng", "Lưu thành một file mới, file đang mở giữ nguyên. File nhiều ảnh, bản scan màu giảm được nhiều nhất.", "Tiếp tục", null, ("Mức giảm", level)) != FormAnswer.Accept
-            || (document.IsSigned && !await AppNavigator.ConfirmAsync("File đã được ký số", "Chữ ký số sẽ mất hiệu lực trong bản mới. File đang mở không đổi.", "Vẫn làm", "Huỷ", kind: MessageKind.Signature))
-            || (document.IsProtected && !await AppNavigator.ConfirmAsync("File đang có mật khẩu", "Bản mới sẽ không có mật khẩu và ai cũng mở được. Muốn đặt lại thì mở bản mới rồi bấm Mật khẩu.", "Vẫn làm", "Huỷ", kind: MessageKind.Password))
+            || !await AllowPlainCopyAsync(document)
             || await CompressWithProgressAsync(document, CompressionLevels[Math.Max(0, level.SelectedIndex)]) is not { } result)
         {
             return;
@@ -63,6 +62,11 @@ public sealed partial class EditorPageViewModel
             ShowSaveError(status);
         }
     }
+
+    /// <summary>Bản nén không giữ được chữ ký số và mật khẩu: hỏi trước.</summary>
+    private async Task<bool> AllowPlainCopyAsync(IPdfDocument document) =>
+        (!document.IsSigned || await AppNavigator.ConfirmAsync("File đã được ký số", "Chữ ký số sẽ mất hiệu lực trong bản mới. File đang mở không đổi.", "Vẫn làm", "Huỷ", kind: MessageKind.Signature))
+        && (!document.IsProtected || await AppNavigator.ConfirmAsync("File đang có mật khẩu", "Bản mới sẽ không có mật khẩu và ai cũng mở được. Muốn đặt lại thì mở bản mới rồi bấm Mật khẩu.", "Vẫn làm", "Huỷ", kind: MessageKind.Password));
 
     private static Task<PdfCompressed?> CompressWithProgressAsync(IPdfDocument document, PdfCompression level) =>
         WithProgressAsync("Đang giảm dung lượng…", (progress, cancel) => document.CompressAsync(level, Jpeg, progress, cancel));

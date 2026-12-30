@@ -5,6 +5,9 @@ public sealed class ChatFile
 {
     public string Name { get; init; } = string.Empty;
 
+    /// <summary>Chỗ của file trên máy; null là ảnh dán. Không gửi cho AI, chỉ để công cụ dùng đúng file khi AI gọi bằng tên.</summary>
+    public string? Path { get; init; }
+
     public string Text { get; init; } = string.Empty;
 
     /// <summary>Ảnh JPEG.</summary>

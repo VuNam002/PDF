@@ -162,8 +162,9 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
         var angle = FPDFPage_GetRotation(page) * Math.PI / 2;
         var (cos, sin) = ((float)Math.Round(Math.Cos(angle)), (float)Math.Round(Math.Sin(angle)));
         var (left, bottom) = PdfiumPageText.FromDisplay(page, size, x, y);
+        var wide = (float)style.Stretch;
         var color = ((uint)style.Color >> 16 & 255, (uint)style.Color >> 8 & 255, (uint)style.Color & 255, 255u);
-        var origin = new TextRun(IntPtr.Zero, -1, IntPtr.Zero, style.Family, (float)style.Size, new Matrix(cos, sin, -sin, cos, (float)left, (float)bottom), 0, color);
+        var origin = new TextRun(IntPtr.Zero, -1, IntPtr.Zero, style.Family, (float)style.Size, new Matrix(cos * wide, sin * wide, -sin, cos, (float)left, (float)bottom), 0, color);
         origin.End = origin.TextEnd = origin.Start;
         return origin;
     }

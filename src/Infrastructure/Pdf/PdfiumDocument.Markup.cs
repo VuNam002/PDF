@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using PdfTricc.Application.Common.Models;
+using PdfTricc.Application.Common.Ocr;
 using static PdfTricc.Infrastructure.Pdf.PdfiumNative;
 
 namespace PdfTricc.Infrastructure.Pdf;
@@ -18,14 +20,28 @@ internal sealed partial class PdfiumDocument
 
         try
         {
-            var rows = PdfiumPageText.Rows(page).Select((row, i) => (Row: row, Id: i))
-                .Concat(PdfiumPageText.HiddenRows(page).Select((row, i) => (Row: row, Id: PdfPageText.FirstHidden + i)));
-            return [.. rows.SelectMany(r => find.In(r.Row.Text).Select(at =>
-                new PdfTextMatch(pageIndex, r.Id, at, find.Length, PdfiumPageText.PartOf(page, Pages[pageIndex], r.Row, at, find.Length))))];
+            var (rows, hidden) = (PdfiumPageText.Rows(page), PdfiumPageText.HiddenRows(page));
+            return [.. Whole(rows, 0), .. Wrapped(rows, 0), .. Whole(hidden, PdfPageText.FirstHidden), .. Wrapped(hidden, PdfPageText.FirstHidden)];
         }
         finally
         {
             ClosePage(_order[pageIndex], page);
+        }
+
+        IEnumerable<PdfTextMatch> Whole(List<TextRow> rows, int first) => rows.SelectMany((row, i) => find.In(row.Text).Select(at =>
+            new PdfTextMatch(pageIndex, first + i, at, find.Length, PdfiumPageText.PartOf(page, Pages[pageIndex], row, at, find.Length))));
+
+        // Đoạn chữ xuống dòng: chỉ đo khung từng từ khi trang có đủ các từ cần tìm.
+        IEnumerable<PdfTextMatch> Wrapped(List<TextRow> rows, int first)
+        {
+            var wanted = find.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (wanted.Length < 2 || !wanted.All(w => rows.Exists(r => (find with { Text = w, WholeWord = false }).In(r.Text).Any())))
+            {
+                return [];
+            }
+
+            var lines = rows.Select(row => new OcrLine([.. Regex.Matches(row.Text, @"\S+").Select(m => new OcrWord(m.Value, PdfiumPageText.PartOf(page, Pages[pageIndex], row, m.Index, m.Length)))], default, default, default, PdfiumPageText.ToLine(page, Pages[pageIndex], row, 0).Turn)).ToList();
+            return OcrSearch.Wrapped(lines, find).Select(h => new PdfTextMatch(pageIndex, first + h.Order, h.At, h.Length, h.Box) { Parts = h.Parts });
         }
     });
 

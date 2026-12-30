@@ -99,6 +99,7 @@ Bên trái trang có bốn khung: các trang, mục lục, ghi chú, file đính
 | Ctrl+F, Ctrl+H, F3, Shift+F3 | Tìm, thay thế, chỗ kế tiếp, chỗ trước |
 | Page Up/Down, Ctrl+Home/End, Ctrl+G | Trang trước/sau, trang đầu/cuối, tới trang |
 | Ctrl + / − / 0 / 1 / 2 | Phóng to, thu nhỏ, 100%, vừa cả trang, vừa bề ngang |
+| Bấm con lăn chuột | Cuộn theo hướng đưa chuột, bấm lần nữa để dừng |
 | F5, F11 | Trình chiếu, toàn màn hình |
 | Ctrl+Shift+G, F1 | Thông tin file, bảng phím tắt |
 | Esc | Đóng hộp thoại, thôi công cụ, bỏ chọn, đóng thanh tìm |

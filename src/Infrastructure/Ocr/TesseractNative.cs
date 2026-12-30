@@ -9,6 +9,7 @@ internal static class TesseractNative
 
     public const int NeuralNetOnly = 1;
     public const int SegmentAuto = 3;
+    public const int SegmentBlock = 6;
     public const int SegmentSparse = 11;
     public const int LevelLine = 2;
     public const int LevelWord = 3;

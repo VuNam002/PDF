@@ -22,8 +22,22 @@ public sealed partial class EditorPageViewModel
     /// <param name="Seen">Chữ đúng như trên trang; ở trang scan thì gồm cả dấu câu dính liền.</param>
     /// <param name="Line">Cả dòng chứa nó.</param>
     /// <param name="Centered">Đang căn giữa theo dòng gần đó, như tên dưới chỗ ký.</param>
-    private sealed record Spot(int Page, PdfRect Box, double Room, string Seen, int At, int Length, bool IsPicture, string Line, bool Centered = false)
+    /// <param name="Ink">Vùng nét chữ trong ảnh scan, đo bằng <see cref="TightenAsync"/>: chỉ che đúng vùng này.</param>
+    private sealed record Spot(int Page, PdfRect Box, double Room, string Seen, int At, int Length, bool IsPicture, string Line, bool Centered = false, PdfRect? Ink = null)
     {
+        /// <summary>Nét chữ cũ trong ảnh, để chọn kiểu giống nó; null là hình quá mờ.</summary>
+        public Look? Look { get; init; }
+
+        /// <summary>Phần chữ cần tìm và chữ mới của riêng dòng này, khi đoạn chữ nằm trên nhiều dòng.</summary>
+        public string? Old { get; init; }
+
+        public string? New { get; init; }
+
+        /// <summary>Các dòng của cùng một chỗ khớp có chung số này.</summary>
+        public int? Group { get; init; }
+
+        public PdfRect Area => Ink ?? Box;
+
         public double Size => Box.Height / LineShare;
 
         public double Baseline => Box.Y + Size * 0.95;
@@ -33,11 +47,11 @@ public sealed partial class EditorPageViewModel
     [
         Define("page_layout", "Xem vị trí từng dòng chữ và khổ của một trang (điểm, 72 điểm = 1 inch, gốc ở góc trên trái). Dùng khi cần toạ độ. Trang scan được nhận dạng tạm để biết vị trí.", false,
             a => $"Xem vị trí chữ trang {Said(a, "page")}", PageLayoutAsync, ("page!", "integer", "Số trang")),
-        Define("replace_text", "Thay chữ trên trang. Chữ thật thì sửa thẳng; chữ trong ảnh scan thì tự che chữ cũ bằng màu giấy rồi gõ đè chữ mới đúng chỗ, đúng cỡ (chức năng Che và gõ đè). Không cần OCR trước nếu có số trang. Để replace rỗng là xoá hoặc che chữ đó.", true,
+        Define("replace_text", "Thay chữ trên trang. Chữ thật thì sửa thẳng; chữ trong ảnh scan thì tự che chữ cũ bằng màu giấy rồi gõ đè chữ mới đúng chỗ, đúng cỡ (chức năng Che và gõ đè). Tự tìm trong mọi trang scan, không cần OCR trước. Để replace rỗng là xoá hoặc che chữ đó.", true,
             a => (Str(a, "replace").Length == 0 ? $"Xoá \"{Said(a, "find")}\"" : $"Thay \"{Said(a, "find")}\" bằng \"{Str(a, "replace")}\"") + (Whole(a, "nth") is { } n ? $", chỗ thứ {n}" : Flag(a, "all") == true ? ", tất cả các chỗ" : string.Empty) + OnPages(a), ReplaceTextAsync,
-            ("find!", "string", "Chữ đang có trên trang"), ("replace!", "string", "Chữ mới"), ("pages", "string", PagesHelp + ". Bỏ trống là cả file; trang scan chưa nhận dạng thì phải ghi số trang"),
-            ("nth", "integer", "Thay chỗ thứ mấy, tính từ 1, từ trên xuống. Khi có nhiều chỗ khớp mà chưa chọn, công cụ sẽ đưa danh sách"), ("all", "boolean", "true chỉ khi người dùng muốn thay mọi chỗ"), ("align", "string", "Chỉ cho trang scan: left hoặc center. Bỏ trống là tự nhận"), ("bold", "boolean", "Chỉ cho trang scan: chữ đậm. Bỏ trống là tự nhận theo chữ cũ"), ("italic", "boolean", "Chỉ cho trang scan: chữ nghiêng"),
-            ("size", "number", "Chỉ cho trang scan: cỡ chữ. Bỏ trống là tự khớp chữ cũ"), ("font", "string", "Chỉ cho trang scan: tên phông"), ("color", "string", ColorHelp)) with { CheckAsync = CheckReplaceAsync },
+            ("find!", "string", "Chữ đang có trên trang"), ("replace!", "string", "Chữ mới"), ("pages", "string", PagesHelp + ". Bỏ trống là cả file"),
+            ("nth", "integer", "Thay chỗ thứ mấy, tính từ 1, từ trên xuống. Khi có nhiều chỗ khớp mà chưa chọn, công cụ sẽ đưa danh sách"), ("all", "boolean", "true chỉ khi người dùng muốn thay mọi chỗ"), ("align", "string", "Chỉ cho trang scan: left hoặc center. Bỏ trống là tự nhận"), ("bold", "boolean", "Chỉ cho trang scan: chữ đậm. Bỏ trống là tự nhận theo chữ cũ"), ("italic", "boolean", "Chỉ cho trang scan: chữ nghiêng. Bỏ trống là tự nhận"),
+            ("size", "number", "Chỉ cho trang scan: cỡ chữ. Bỏ trống là tự khớp chữ cũ"), ("font", "string", "Chỉ cho trang scan: tên phông. Bỏ trống là tự nhận"), ("color", "string", ColorHelp + ". Bỏ trống là theo màu chữ cũ")) with { CheckAsync = CheckReplaceAsync },
         Define("cover_area", "Che một vùng bằng màu giấy xung quanh rồi gõ chữ lên (Che và gõ đè), theo toạ độ lấy từ page_layout. Dùng khi replace_text không tìm ra chữ. Nội dung cũ chỉ bị che, vẫn còn trong file.", true,
             a => $"Che một vùng ở trang {Said(a, "page")}" + (Str(a, "text") is { Length: > 0 } t ? $" và gõ \"{t}\"" : string.Empty), CoverAreaAsync,
             ("page!", "integer", "Số trang"), ("x!", "number", "Mép trái"), ("y!", "number", "Mép trên"), ("width!", "number", "Bề ngang"), ("height!", "number", "Chiều cao"), ("text", "string", "Chữ gõ đè"),
@@ -70,6 +84,7 @@ public sealed partial class EditorPageViewModel
         Define("watermark", "Đặt chữ mờ lớn chéo trang (hình mờ), hoặc bỏ đi.", true, a => Flag(a, "remove") == true ? "Bỏ hình mờ" : $"Đặt hình mờ \"{Said(a, "text")}\"" + OnPages(a), WatermarkToolAsync,
             ("text", "string", "Chữ mờ"), ("color", "string", ColorHelp), ("pages", "string", PagesHelp), ("remove", "boolean", "true là bỏ")),
         Define("undo", "Hoàn tác các bước sửa gần nhất.", true, a => $"Hoàn tác {Whole(a, "steps") ?? 1} bước", UndoToolAsync, ("steps", "integer", "Số bước, mặc định 1")),
+        Define("redo", "Làm lại các bước vừa hoàn tác.", true, a => $"Làm lại {Whole(a, "steps") ?? 1} bước", RedoToolAsync, ("steps", "integer", "Số bước, mặc định 1")),
         Define("save_file", "Lưu file. App tự hỏi người dùng nơi lưu nếu là lần đầu.", true, _ => "Lưu file", SaveToolAsync),
         Define("open_tool", "Mở sẵn một chức năng của phần mềm để người dùng làm tiếp bằng tay, khi không công cụ nào khác làm được.", false, a => "Mở chức năng " + Said(a, "name"), OpenToolAsync,
             ("name!", "string", "Một trong: " + string.Join(", ", ToolDoors.Keys))),
@@ -121,16 +136,15 @@ public sealed partial class EditorPageViewModel
     private sealed class ToolProblem(string message) : Exception(message);
 
     /// <summary>Chạy một việc sửa theo đúng các điều kiện của nút bấm trên màn hình.</summary>
-    private async Task<string> EditByToolAsync(Func<IPdfDocument, Task<string>> edit)
+    private Task<string> EditByToolAsync(Func<IPdfDocument, Task<string>> edit) =>
+        Document is not null && !CanEdit ? throw new ToolProblem("Chưa sửa được: " + ViewOnlyText) : WorkByToolAsync(edit);
+
+    /// <summary>Chạy một việc trên file đang mở, không cần quyền sửa.</summary>
+    private async Task<string> WorkByToolAsync(Func<IPdfDocument, Task<string>> work)
     {
         if (Document is null)
         {
             throw new ToolProblem("Chưa có file PDF nào mở.");
-        }
-
-        if (!CanEdit)
-        {
-            throw new ToolProblem("Chưa sửa được: " + ViewOnlyText);
         }
 
         if (!await CommitTextAsync())
@@ -146,7 +160,7 @@ public sealed partial class EditorPageViewModel
         IsBusy = true;
         try
         {
-            return Document is { } document ? await edit(document) : throw new ToolProblem("File đã đóng.");
+            return Document is { } document ? await work(document) : throw new ToolProblem("File đã đóng.");
         }
         finally
         {
@@ -174,7 +188,7 @@ public sealed partial class EditorPageViewModel
 
     // ---- Tìm chỗ ----
 
-    /// <summary>Các chỗ có đoạn chữ này. Trang scan được nhận dạng lại từ hình đang thấy nên chữ đã che không còn bị tính.</summary>
+    /// <summary>Các chỗ có đoạn chữ này, kể cả trong ảnh scan (đọc ngầm một lần rồi nhớ, dùng chung với ô tìm). Chữ đã che không còn bị tính.</summary>
     private async Task<List<Spot>> LocateAsync(IPdfDocument document, string text, IReadOnlyList<int> pages, bool named, CancellationToken cancel)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -188,13 +202,13 @@ public sealed partial class EditorPageViewModel
         {
             cancel.ThrowIfCancellationRequested();
             var read = await document.ReadTextAsync(page);
-            foreach (var match in (await document.FindTextAsync(page, new PdfFind(text))).Where(m => !m.IsHidden))
+            foreach (var match in (await document.FindTextAsync(page, new PdfFind(text))).Where(m => !m.IsHidden && !m.IsWrapped))
             {
                 var seen = read.Lines.FirstOrDefault(l => l.Id == match.LineId)?.Text ?? text;
                 spots.Add(new Spot(page, match.Bounds, document.Pages[page].Width - match.Bounds.X, seen, match.Start, match.Length, false, seen));
             }
 
-            if (IsScan(read) && (named || (await document.FindTextAsync(page, new PdfFind(text, IgnoreAccents: true))).Any(m => m.IsHidden)))
+            if (IsScan(read))
             {
                 scans.Add(page);
             }
@@ -202,12 +216,21 @@ public sealed partial class EditorPageViewModel
 
         if (scans.Count > 0)
         {
-            foreach (var (page, lines) in await OcrPages.ReadAsync(document, scans, ocr, OcrLanguage.Vietnamese, null, cancel))
+            var known = ScansOf(document);
+            if (scans.Where(p => known.LinesOf(p) is null).ToList() is { Count: > 0 } unread)
             {
-                var real = (await document.ReadTextAsync(page)).Lines;
-                var visible = lines.Where(l => l.Turn == 0 && !real.Any(r => r.Contains(l.Bounds.X + l.Bounds.Width / 2, l.Bounds.Y + l.Bounds.Height / 2))).ToList();
-                var found = SpotsIn(page, visible, lines, new PdfFind(text), document.Pages[page].Width);
-                spots.AddRange(found.Count > 0 ? found : SpotsIn(page, visible, lines, new PdfFind(text, IgnoreAccents: true), document.Pages[page].Width)); // máy hay đọc sai dấu
+                known.Keep(await OcrPages.ReadAsync(document, unread, ocr, OcrLanguage.Vietnamese, null, cancel, spares: true));
+            }
+
+            foreach (var page in scans)
+            {
+                var (lines, real, covers) = (known.LinesOf(page) ?? [], (await document.ReadTextAsync(page)).Lines, await document.ReadCoversAsync(page));
+                List<Spot> Seen(PdfFind find) => [.. SpotsIn(page, [.. lines.Where(l => l.Turn == 0)], lines, find, document.Pages[page].Width).Where(s =>
+                    (s.Box.X + s.Box.Width / 2, s.Box.Y + s.Box.Height / 2) is var (x, y) && !real.Any(r => r.Contains(x, y)) && !covers.Any(c => c.Contains(x, y)))];
+                var found = Seen(new PdfFind(text));
+
+
+                spots.AddRange(found.Count > 0 || !(named || text.Contains(' ')) ? found : Seen(new PdfFind(text, IgnoreAccents: true)));
             }
         }
 
@@ -217,14 +240,16 @@ public sealed partial class EditorPageViewModel
     private static List<Spot> SpotsIn(int page, IReadOnlyList<OcrLine> lines, IReadOnlyList<OcrLine> all, PdfFind find, double pageWidth)
     {
         var spots = new List<Spot>();
-        foreach (var line in lines)
+        all = [.. all.Where(l => !l.IsSpare)];
+        foreach (var found in OcrSearch.Find(lines, find).Where(f => !f.IsWrapped).GroupBy(f => f.Line))
         {
-            foreach (var at in find.In(line.Text))
+            var line = found.Key;
+            foreach (var (at, length) in found.Select(f => (f.At, f.Length)))
             {
                 var (start, words, begin) = (0, new List<OcrWord>(), -1);
                 foreach (var word in line.Words)
                 {
-                    if (start < at + find.Length && start + word.Text.Length > at)
+                    if (start < at + length && start + word.Text.Length > at)
                     {
                         begin = begin < 0 ? start : begin;
                         words.Add(word);
@@ -238,22 +263,29 @@ public sealed partial class EditorPageViewModel
                     continue;
                 }
 
-                var (left, right) = (words.Min(w => w.Bounds.X), words.Max(w => w.Bounds.Right));
-                var size = Math.Max(4, line.Bounds.Height * 0.95);
-                var baseline = line.From.Y + (line.To.X > line.From.X ? (line.To.Y - line.From.Y) * ((left + right) / 2 - line.From.X) / (line.To.X - line.From.X) : 0);
-                var box = new PdfRect(left, baseline - size * 0.95, right - left, size * LineShare);
-                var beside = all.SelectMany(l => l.Words).Select(w => w.Bounds).Where(b => b.X >= right && b.Y < box.Bottom - size * 0.3 && b.Bottom > box.Y + size * 0.3).Select(b => b.X - 2);
-                var centered = words.Count == line.Words.Count && all.Any(l => l != line && Math.Abs(l.Bounds.Y - line.Bounds.Y) < 12 * size
-                    && Math.Abs(l.Bounds.X + l.Bounds.Width / 2 - (left + right) / 2) < 0.6 * size && Math.Abs(l.Bounds.X - left) > size);
-                spots.Add(new Spot(page, box, beside.Append(pageWidth - 14).Min() - left, string.Join(' ', words.Select(w => w.Text)), at - begin, find.Length, true, line.Text, centered));
+                spots.Add(SpotOf(page, line, words, at - begin, length, all, pageWidth));
             }
         }
 
         return spots;
     }
 
-    private string NotFound(string text, bool named) => $"Không tìm thấy \"{text}\"."
-        + (named ? " Đọc lại trang bằng read_page để xem chữ thật sự trên trang, hoặc dùng page_layout rồi cover_area." : " Nếu chữ nằm trong ảnh scan thì gọi lại kèm số trang.");
+    /// <summary>Chỗ của mấy từ này trên một dòng đọc từ ảnh.</summary>
+    private static Spot SpotOf(int page, OcrLine line, List<OcrWord> words, int at, int length, IReadOnlyList<OcrLine> all, double pageWidth)
+    {
+        var (left, right) = (words.Min(w => w.Bounds.X), words.Max(w => w.Bounds.Right));
+        var size = Math.Max(4, line.Bounds.Height * 0.95);
+        var baseline = line.From.Y + (line.To.X > line.From.X ? (line.To.Y - line.From.Y) * ((left + right) / 2 - line.From.X) / (line.To.X - line.From.X) : 0);
+        var box = new PdfRect(left, baseline - size * 0.95, right - left, size * LineShare);
+        var beside = all.SelectMany(l => l.Words).Select(w => w.Bounds).Where(b => b.X >= right && b.Y < box.Bottom - size * 0.3 && b.Bottom > box.Y + size * 0.3).Select(b => b.X - 2);
+        var flush = all.Count(l => l != line && Math.Abs(l.From.Y - baseline) < 6 * size && l.Words.Any(w => Math.Abs(w.Bounds.X - left) < 0.2 * size)) >= 2;
+        var centered = !flush && words.Count == line.Words.Count && all.Any(l => l != line && Math.Abs(l.Bounds.Y - line.Bounds.Y) < 12 * size
+            && Math.Abs(l.Bounds.X + l.Bounds.Width / 2 - (left + right) / 2) < 0.6 * size && Math.Abs(l.Bounds.X - left) > size);
+        return new Spot(page, box, beside.Append(pageWidth - 14).Min() - left, string.Join(' ', words.Select(w => w.Text)), at, length, true, line.Text, centered);
+    }
+
+    private string NotFound(string text, bool named) => $"Không tìm thấy \"{text}\" trên cùng một dòng; nếu đoạn này nằm trên nhiều dòng thì gọi riêng cho chữ của từng dòng."
+        + (named ? " Đọc lại trang bằng read_page để xem chữ thật sự trên trang, hoặc dùng page_layout rồi cover_area." : " Đã tìm cả trong ảnh scan. Nếu biết trang nào thì gọi lại kèm số trang, máy sẽ tìm cả chữ đọc sai dấu.");
 
     // ---- Chữ ----
 
@@ -321,17 +353,21 @@ public sealed partial class EditorPageViewModel
         }
 
         var (done, problems) = (new List<string>(), new List<string>());
-        foreach (var spot in spots.Where(s => s.IsPicture))
+        var pictures = spots.Where(s => s.IsPicture).ToList();
+        if (pictures.Count > 0)
         {
-            cancel.ThrowIfCancellationRequested();
-            var result = await RetypeAsync(document, spot, by, a);
-            if (Problem(result) is { } why)
+            var covers = await PlanCoversAsync(document, pictures, by, a, null, cancel);
+            problems.AddRange(pictures.Where((_, i) => covers[i] is null).Select(s => $"trang {s.Page + 1}: không rõ chữ cũ nằm tới đâu, hãy dùng page_layout rồi cover_area"));
+            foreach (var (spot, result) in pictures.Where((_, i) => covers[i] is not null).Zip(await document.CoverAsync([.. covers.OfType<PdfCover>()]))) // mọi chỗ là một bước hoàn tác
             {
-                problems.Add($"trang {spot.Page + 1}: {why}");
-            }
-            else
-            {
-                done.Add(by.Length == 0 ? $"trang {spot.Page + 1} (đã che \"{spot.Seen}\" trên ảnh scan)" : $"trang {spot.Page + 1} (che \"{spot.Seen}\" trên ảnh scan rồi gõ đè)");
+                if (Problem(result) is { } why)
+                {
+                    problems.Add($"trang {spot.Page + 1}: {why}");
+                }
+                else
+                {
+                    done.Add($"trang {spot.Page + 1} ({(by.Length == 0 ? "che" : "che rồi gõ đè")} \"{spot.Seen}\" trên ảnh scan)");
+                }
             }
         }
 
@@ -369,145 +405,6 @@ public sealed partial class EditorPageViewModel
     // Trên trang ghi HOA hết thì chữ mới cũng ghi HOA.
     private static string SameCase(string old, string find, string by) =>
         old.Any(char.IsLetter) && old == old.ToUpper(Vietnamese) && find != find.ToUpper(Vietnamese) ? by.ToUpper(Vietnamese) : by;
-
-    /// <summary>Che chữ trong ảnh scan rồi gõ chữ mới cùng chân chữ, cùng cỡ; dài quá chỗ trống thì thu nhỏ.</summary>
-    private async Task<PdfTextResult> RetypeAsync(IPdfDocument document, Spot spot, string by, JsonElement a) =>
-        (await document.CoverAsync([await PlanCoverAsync(document, spot, by, a)]))[0];
-
-    private async Task<PdfCover> PlanCoverAsync(IPdfDocument document, Spot spot, string by, JsonElement a)
-    {
-        // Dấu câu dính vào chữ cũ thì phải gõ lại, vì che là che cả từ.
-        var end = Math.Min(spot.Seen.Length, spot.At + spot.Length);
-        var text = spot.Seen[..spot.At] + SameCase(spot.Seen[spot.At..end], Str(a, "find").Trim(), by) + spot.Seen[end..];
-        var style = StyleOf(a, spot.Size);
-        if (Num(a, "size") is null)
-        {
-            style = Str(a, "font").Length > 0 ? style : style with { Family = await LooksLikeAsync(document, spot, style) };
-            var (thin, thick) = (await FitAsync(document, spot, style with { Bold = false }), await FitAsync(document, spot, style with { Bold = true }));
-            style = Flag(a, "bold") ?? await LooksBoldAsync(document, spot, thin, thick) ? thick : thin;
-        }
-
-        var width = await MeasureAsync(document, spot.Page, text, style);
-        var centered = Str(a, "align") is { Length: > 0 } align ? align == "center" : spot.Centered;
-        var room = centered ? 2 * Math.Min(spot.Box.X + spot.Box.Width / 2 - 14, spot.Room - spot.Box.Width / 2) : spot.Room;
-        if (width > room && room > 0)
-        {
-            var shrink = Math.Max(0.5, room / width);
-            (style, width) = (style with { Size = style.Size * shrink }, width * shrink);
-        }
-
-        style = style with { Size = Math.Round(style.Size, 1) };
-        var x = centered && width > 0 ? spot.Box.X + (spot.Box.Width - width) / 2 : spot.Box.X;
-        var area = new PdfRect(spot.Box.X - 1, spot.Box.Y, spot.Box.Width + 2, spot.Box.Height).FitInside(document.Pages[spot.Page]);
-        return new PdfCover(spot.Page, area, x, spot.Baseline, text, style);
-    }
-
-    /// <summary>Phông giống chữ trong hình nhất: gõ thử chữ cũ bằng từng phông rồi so với hình. Không chắc thì giữ phông đang chọn.</summary>
-    private async Task<string> LooksLikeAsync(IPdfDocument document, Spot spot, PdfTextStyle style)
-    {
-        const double dpi = 200;
-        var (size, box) = (document.Pages[spot.Page], spot.Box.FitInside(document.Pages[spot.Page]));
-        var picture = await document.CaptureAsync(spot.Page, box, dpi);
-        var seen = Gray(picture.Pixels);
-        var (best, family) = (0.0, style.Family);
-        foreach (var name in new[] { style.Family, "Times New Roman", "Arial" }.Distinct().Where(n => engine.FontFamilies.Contains(n)))
-        {
-            foreach (var bold in new[] { false, true })
-            {
-                var typed = await FitAsync(document, spot, style with { Family = name, Bold = bold });
-                if (await document.PreviewTextAsync(spot.Page, new PdfTextPlace([], spot.Box.X, spot.Baseline, typed, box), spot.Seen, [], (int)(size.Width / 72 * dpi)) is { } drawn
-                    && Likeness(seen, picture.Width, picture.Height, drawn, (int)Math.Round(box.X / size.Width * drawn.PixelWidth), (int)Math.Round((box.Y / size.Height - drawn.Top) / drawn.Height * drawn.PixelHeight)) is var alike && alike > best)
-                {
-                    (best, family) = (alike, name);
-                }
-            }
-        }
-
-        return family;
-    }
-
-    private static byte[] Gray(byte[] pixels) => [.. Enumerable.Range(0, pixels.Length / 4).Select(i => pixels[i * 4 + 3] == 0 ? (byte)255 : (byte)((pixels[i * 4] + pixels[i * 4 + 1] * 2 + pixels[i * 4 + 2]) / 4))];
-
-    /// <summary>Hai hình giống nhau tới đâu (tương quan, 1 là y hệt), cho lệch nhau vài điểm ảnh.</summary>
-    private static double Likeness(byte[] seen, int width, int height, PdfTextPreview drawn, int left, int top)
-    {
-        var (typed, best) = (Gray(drawn.Pixels), 0.0);
-        for (var dy = -4; dy <= 4; dy++)
-        {
-            for (var dx = -4; dx <= 4; dx++)
-            {
-                double n = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0;
-                for (var y = 0; y < height; y++)
-                {
-                    for (var x = 0; x < width; x++)
-                    {
-                        var (column, row) = (left + x + dx, top + y + dy);
-                        double p = seen[y * width + x], q = column >= 0 && row >= 0 && column < drawn.PixelWidth && row < drawn.PixelHeight ? typed[row * drawn.PixelWidth + column] : 255;
-                        (n, a, b, aa, bb, ab) = (n + 1, a + p, b + q, aa + p * p, bb + q * q, ab + p * q);
-                    }
-                }
-
-                var spread = Math.Sqrt((aa - a * a / n) * (bb - b * b / n));
-                best = spread > 0 ? Math.Max(best, (ab - a * b / n) / spread) : best;
-            }
-        }
-
-        return best;
-    }
-
-    /// <summary>Cỡ chữ để chữ cũ rộng đúng như trên hình: bề ngang cho biết cỡ đúng hơn chiều cao.</summary>
-    private static async Task<PdfTextStyle> FitAsync(IPdfDocument document, Spot spot, PdfTextStyle style) =>
-        await MeasureAsync(document, spot.Page, spot.Seen, style) is > 0 and var old ? style with { Size = Math.Clamp(spot.Size * spot.Box.Width / old, spot.Size * 0.75, spot.Size * 1.2) } : style;
-
-    /// <summary>Chữ trong hình có đậm không: so lượng mực của nó với khi gõ thường và gõ đậm.</summary>
-    private static async Task<bool> LooksBoldAsync(IPdfDocument document, Spot spot, PdfTextStyle thin, PdfTextStyle thick)
-    {
-        var box = spot.Box.FitInside(document.Pages[spot.Page]);
-        var size = document.Pages[spot.Page];
-        var picture = await document.CaptureAsync(spot.Page, box, 200);
-        var ink = Ink(picture.Pixels, picture.Width, 0, picture.Width, 0, picture.Height);
-        var (light, heavy) = (await TypedAsync(thin), await TypedAsync(thick));
-        return ink > 0 && light > 0 && heavy > light && ink > light + 0.65 * (heavy - light);
-
-        // Gõ thử chữ cũ đè lên chính nó, chỉ để xem, file không đổi.
-        async Task<double> TypedAsync(PdfTextStyle style)
-        {
-            var place = new PdfTextPlace([], spot.Box.X, spot.Baseline, style, box);
-            if (await document.PreviewTextAsync(spot.Page, place, spot.Seen, [], (int)(size.Width / 72 * 200)) is not { } drawn)
-            {
-                return 0;
-            }
-
-            double Row(double y) => (y / size.Height - drawn.Top) / drawn.Height * drawn.PixelHeight;
-            double Column(double x) => x / size.Width * drawn.PixelWidth;
-            return Ink(drawn.Pixels, drawn.PixelWidth, (int)Math.Max(0, Column(box.X)), (int)Math.Min(drawn.PixelWidth, Column(box.Right)), (int)Math.Max(0, Row(box.Y)), (int)Math.Min(drawn.PixelHeight, Row(box.Bottom)));
-        }
-    }
-
-    /// <summary>Phần diện tích có mực, so chỗ đậm nhất với màu giấy; 0 là hình quá mờ.</summary>
-    private static double Ink(byte[] pixels, int stride, int left, int right, int top, int bottom)
-    {
-        var tones = new List<int>();
-        for (var y = top; y < bottom; y++)
-        {
-            for (var i = (y * stride + left) * 4; i < (y * stride + right) * 4; i += 4)
-            {
-                if (pixels[i + 3] > 0)
-                {
-                    tones.Add((pixels[i] + pixels[i + 1] * 2 + pixels[i + 2]) / 4);
-                }
-            }
-        }
-
-        if (tones.Count == 0)
-        {
-            return 0;
-        }
-
-        tones.Sort();
-        var (dark, paper) = (tones[tones.Count / 50], tones[tones.Count * 3 / 4]);
-        return paper - dark < 50 ? 0 : tones.Where(t => paper - t > 0.12 * (paper - dark)).Sum(t => Math.Min(1.0, (double)(paper - t) / (paper - dark))) / tones.Count; // bỏ qua hạt nhiễu của giấy
-    }
 
     /// <summary>Bề ngang của chữ khi gõ bằng kiểu này; 0 là không đo được.</summary>
     private static async Task<double> MeasureAsync(IPdfDocument document, int page, string text, PdfTextStyle style)
@@ -811,6 +708,24 @@ public sealed partial class EditorPageViewModel
         return $"Đã hoàn tác {done} bước.";
     });
 
+    private Task<string> RedoToolAsync(JsonElement a, CancellationToken cancel) => EditByToolAsync(async document =>
+    {
+        var done = 0;
+        for (var steps = Math.Clamp(Whole(a, "steps") ?? 1, 1, 50); done < steps && document.CanRedo; done++)
+        {
+            await document.RedoAsync();
+        }
+
+        if (done == 0)
+        {
+            return "Không có bước nào để làm lại.";
+        }
+
+        _placed = null;
+        AfterEdit(document, null);
+        return $"Đã làm lại {done} bước.";
+    });
+
     private async Task<string> SaveToolAsync(JsonElement a, CancellationToken cancel)
     {
         if (Document is null)
@@ -835,17 +750,10 @@ public sealed partial class EditorPageViewModel
     /// <summary>Các chức năng mở ra cho người dùng làm tiếp. Edits là cần quyền sửa file.</summary>
     private static readonly Dictionary<string, (string Name, bool Edits, Action<EditorPageViewModel> Open)> ToolDoors = new()
     {
-        ["merge"] = ("Ghép file", true, e => e.MergeCommand.Execute(null)),
-        ["split"] = ("Tách file", false, e => e.StartOrganizeCommand.Execute(OrganizeMode.Split)),
         ["word"] = ("Chuyển sang Word", false, e => e.StartOrganizeCommand.Execute(OrganizeMode.Word)),
-        ["compress"] = ("Nén file", false, e => e.CompressCommand.Execute(null)),
         ["protect"] = ("Đặt mật khẩu", false, e => e.ProtectCommand.Execute(null)),
         ["print"] = ("In", false, e => e.PrintCommand.Execute(null)),
-        ["export_images"] = ("Xuất ra ảnh", false, e => e.ExportImagesCommand.Execute(null)),
         ["save_as"] = ("Lưu thành file khác", false, e => e.SaveAsCommand.Execute(null)),
-        ["picture"] = ("Chèn hình", true, e => e.InsertPictureCommand.Execute(null)),
-        ["table"] = ("Chèn bảng", true, e => e.InsertTableCommand.Execute(null)),
-        ["border"] = ("Viền trang", true, e => e.PageBorderCommand.Execute(null)),
         ["signature"] = ("Lấy chữ ký, con dấu", true, e => e.Use(EditorTool.Signature)),
         ["cover"] = ("Che và gõ đè", true, e => e.Use(EditorTool.Cover)),
         ["pen"] = ("Bút vẽ", true, e => e.Use(EditorTool.Pen)),

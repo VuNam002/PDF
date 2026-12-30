@@ -92,6 +92,7 @@ public partial class EditorPage : BaseView
         QuickBar.HeightRequest = _isQuickBarFolded ? QuickCircle : -1;
         Viewer.SizeChanged += (_, _) => PlaceQuickBar();
         HookQuickDrag();
+        HookChatBubble();
         ShowSide();
         ShowPageNumber();
     }
@@ -161,24 +162,6 @@ public partial class EditorPage : BaseView
         }
     }
 
-    // Chat AI là cửa sổ nổi riêng bên phải; nút tròn là trạng thái thu gọn.
-    private void OnOpenChat(object? sender, EventArgs e) => OpenChat();
-
-    private void OpenChat()
-    {
-        ChatBubble.IsVisible = false;
-        ChatDock.IsVisible = true;
-        Motion.Enter(ChatDock, fromX: 24);
-        ViewModel.Chat.RefreshReadyAsync().FireAndForget();
-        ViewModel.Chat.RestoreAsync().FireAndForget();
-    }
-
-    private void CollapseChat()
-    {
-        ChatDock.IsVisible = false;
-        ChatBubble.IsVisible = true;
-    }
-
     /// <summary>
     /// Khung bên trái trượt ra, vào từ sau cột nút. Bố cục đổi ngay một lần tới chỗ cuối rồi mọi thứ mới trượt từ chỗ cũ tới,
     /// nên không phải dàn lại trang ở từng khung hình.
@@ -221,6 +204,11 @@ public partial class EditorPage : BaseView
 
         Motion.SlideAsync(Viewer, Viewer.TranslationX - change / 2).FireAndForget(); // trang nằm giữa vùng xem nên chỉ lệch một nửa
         Motion.SlideAsync(QuickBar, QuickBar.TranslationX - change * (1 - Math.Max(0, _quickSpot.X))).FireAndForget();
+        if (_bubbleSpot.X >= 0) // chưa kéo thì nút bám góc phải, không bị xê dịch
+        {
+            Motion.SlideAsync(ChatBubble, ChatBubble.TranslationX - change * (1 - _bubbleSpot.X)).FireAndForget();
+        }
+
         if (await Motion.SlideAsync(SideHost, SideHost.TranslationX, next is null ? change : 0) && next is null && _shownSide is null)
         {
             Thumbnails.IsVisible = _panel.IsVisible = false;

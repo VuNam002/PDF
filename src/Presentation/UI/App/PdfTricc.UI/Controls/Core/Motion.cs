@@ -25,6 +25,60 @@ public static class Motion
         _ = view.ScaleTo(to, down ? 70u : 160u, Easing.CubicOut);
     }
 
+    /// <summary>To ra hoặc nhỏ lại tại chỗ.</summary>
+    public static void Resize(VisualElement view, double to, uint length, bool isBouncy = false)
+    {
+        view.AbortAnimation("ScaleTo");
+        if (view.Handler is null || !IsOn)
+        {
+            view.Scale = 1;
+            return;
+        }
+
+        _ = view.ScaleTo(to, length, isBouncy ? Easing.SpringOut : Easing.CubicOut);
+    }
+
+    /// <summary>Xoay tròn một vòng tại chỗ. Đang xoay dở thì để xoay nốt.</summary>
+    public static void Spin(VisualElement view)
+    {
+        if (view.Handler is null || !IsOn || view.AnimationIsRunning("RotateTo"))
+        {
+            return;
+        }
+
+        view.Rotation = 0;
+        _ = view.RotateTo(360, 600, Easing.CubicInOut);
+    }
+
+    /// <summary>Bật ra từ nhỏ tới cỡ thật.</summary>
+    public static void Pop(VisualElement view)
+    {
+        view.AbortAnimation("FadeTo");
+        view.Opacity = 1;
+        view.Scale = IsOn ? 0.4 : 1;
+        Resize(view, 1, 320, isBouncy: true);
+    }
+
+    /// <summary>Thu nhỏ rồi mất hẳn.</summary>
+    public static async Task VanishAsync(VisualElement view)
+    {
+        view.AbortAnimation("ScaleTo");
+        if (view.Handler is not null && IsOn)
+        {
+            await Task.WhenAll(view.ScaleTo(0.4, 180, Easing.CubicIn), view.FadeTo(0, 180, Easing.CubicIn));
+        }
+    }
+
+    /// <summary>Vòng tròn toả ra ngoài rồi tan.</summary>
+    public static async Task RippleAsync(VisualElement ring)
+    {
+        if (ring.Handler is not null && IsOn)
+        {
+            (ring.Scale, ring.Opacity) = (0.9, 0.7);
+            await Task.WhenAll(ring.ScaleTo(1.9, 240, Easing.CubicOut), ring.FadeTo(0, 240, Easing.CubicIn));
+        }
+    }
+
     /// <summary>Hiện dần, trượt nhẹ tới chỗ của nó.</summary>
     public static void Enter(VisualElement view, double fromX = 0, double fromY = 0)
     {

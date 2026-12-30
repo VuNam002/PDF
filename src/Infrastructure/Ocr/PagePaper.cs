@@ -8,13 +8,14 @@ namespace PdfTricc.Infrastructure.Ocr;
 internal static class PagePaper
 {
     /// <summary>Ảnh xám, một byte mỗi điểm.</summary>
-    public static byte[] Whiten(PdfPicture picture, double dpi)
+    /// <param name="keepRed">false thì con dấu đỏ mờ đi như giấy, để đọc được chữ đen nằm dưới nó.</param>
+    public static byte[] Whiten(PdfPicture picture, double dpi, bool keepRed = true)
     {
         var (width, height, pixels) = (picture.Width, picture.Height, picture.Pixels);
         var gray = new byte[width * height];
         for (var i = 0; i < gray.Length; i++)
         {
-            gray[i] = (byte)((pixels[i * 4] * 29 + pixels[i * 4 + 1] * 150 + pixels[i * 4 + 2] * 77) >> 8);
+            gray[i] = !keepRed && IsRed(pixels, i) ? pixels[i * 4 + 2] : (byte)((pixels[i * 4] * 29 + pixels[i * 4 + 1] * 150 + pixels[i * 4 + 2] * 77) >> 8);
         }
 
         var cell = Math.Max(8, (int)(dpi / 6)); // khoảng 4 mm
@@ -34,6 +35,27 @@ internal static class PagePaper
 
         return gray;
     }
+
+    /// <summary>Khung bao mọi chỗ có mực đỏ (con dấu, chữ đỏ); null là gần như không có.</summary>
+    public static (int Left, int Top, int Width, int Height)? Red(PdfPicture picture)
+    {
+        var (columns, rows) = (new int[picture.Width], new int[picture.Height]);
+        for (var i = 0; i < picture.Width * picture.Height; i++)
+        {
+            if (IsRed(picture.Pixels, i))
+            {
+                columns[i % picture.Width]++;
+                rows[i / picture.Width]++;
+            }
+        }
+
+        const int few = 4; // vài điểm lạc màu thì không tính
+        var (left, right) = (Array.FindIndex(columns, n => n >= few), Array.FindLastIndex(columns, n => n >= few));
+        var (top, bottom) = (Array.FindIndex(rows, n => n >= few), Array.FindLastIndex(rows, n => n >= few));
+        return right - left < 10 || bottom - top < 5 ? null : (left, top, right - left + 1, bottom - top + 1);
+    }
+
+    private static bool IsRed(byte[] pixels, int i) => pixels[i * 4 + 2] - Math.Max(pixels[i * 4], pixels[i * 4 + 1]) > 25;
 
     /// <summary>Độ sáng của giấy ở từng ô: mức mà 80% điểm ảnh trong ô không sáng hơn.</summary>
     private static byte[] Lightness(byte[] gray, int width, int height, int cell, int columns, int rows)

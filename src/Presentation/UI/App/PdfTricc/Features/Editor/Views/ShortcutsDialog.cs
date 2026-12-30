@@ -52,6 +52,7 @@ internal static class ShortcutsDialog
         ("Xem",
         [
             ("Ctrl +, Ctrl −, Ctrl+lăn chuột", "Phóng to, thu nhỏ"),
+            ("Bấm con lăn chuột", "Cuộn theo hướng đưa chuột, bấm lần nữa để dừng"),
             ("Ctrl+0", "Về 100%"),
             ("Ctrl+1, Ctrl+2", "Vừa cả trang, vừa bề ngang"),
             ("F5, F11", "Trình chiếu, toàn màn hình"),

@@ -350,10 +350,12 @@
             </Border>
             <views:FindBar x:Name="Finder" Grid.Column="2" HorizontalOptions="End" VerticalOptions="Start" Margin="0,8,20,0" IsVisible="{Binding IsFinding}" />
 
-            <!-- Nút tròn mở chat (trạng thái thu gọn), nổi ở góc phải -->
-            <Border Grid.Column="2" x:Name="ChatBubble" ZIndex="3" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,20,20"
+            <!-- Nút tròn mở chat (trạng thái thu gọn), nổi trên trang, kéo đi được -->
+            <Border Grid.Column="2" x:Name="ChatRing" ZIndex="3" InputTransparent="True" Opacity="0" HorizontalOptions="Start" VerticalOptions="Start"
+                    WidthRequest="54" HeightRequest="54" Padding="0" StrokeThickness="3" StrokeShape="RoundRectangle 27" Stroke="{x:Static themes:ShadcnColors.AccentPurple}" BackgroundColor="Transparent" />
+            <Border Grid.Column="2" x:Name="ChatBubble" ZIndex="3" HorizontalOptions="Start" VerticalOptions="Start"
                     WidthRequest="54" HeightRequest="54" Padding="0" StrokeThickness="0" StrokeShape="RoundRectangle 27"
-                    ToolTipProperties.Text="Trợ lý AI">
+                    ToolTipProperties.Text="Trợ lý AI. Giữ và kéo để chuyển chỗ">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Color="{x:Static themes:ShadcnColors.AccentIndigo}" Offset="0" />
