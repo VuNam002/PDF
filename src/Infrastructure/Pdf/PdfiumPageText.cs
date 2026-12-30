@@ -124,7 +124,7 @@ internal static class PdfiumPageText
         {
             Hidden = [.. HiddenRows(page).Select((row, i) => ToLine(page, size, row, PdfPageText.FirstHidden + i))],
         };
-        return text with { IsPicture = HasPagePicture(page, size.Width * size.Height) };
+        return text with { IsPicture = HasPagePicture(page, size.Width * size.Height), IsHiddenThorough = text.Hidden.Count > 0 && PdfiumHiddenText.IsThorough(page) };
     }
 
     private static PdfPageTextKind KindWithoutRows(IntPtr page)

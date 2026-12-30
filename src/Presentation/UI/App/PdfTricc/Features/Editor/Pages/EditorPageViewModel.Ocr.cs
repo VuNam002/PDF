@@ -45,14 +45,14 @@ public sealed partial class EditorPageViewModel
             scopes.Add(($"{missing.Count} trang chưa có chữ", missing));
         }
 
-        if (scans.Contains(CurrentPage) && scans.Count > 1)
-        {
-            scopes.Add(($"Chỉ trang đang xem (trang {CurrentPage + 1})", [CurrentPage]));
-        }
-
         if (missing.Count < scans.Count)
         {
             scopes.Add(($"Đọc lại cả {scans.Count} trang scan", scans));
+        }
+
+        if (scans.Contains(CurrentPage) && scans.Count > 1)
+        {
+            scopes.Add(($"Chỉ trang đang xem (trang {CurrentPage + 1})", [CurrentPage]));
         }
 
         var (scope, language) = (FormDialog.Choice(0, [.. scopes.Select(s => s.Text)]), OcrLanguageInput());

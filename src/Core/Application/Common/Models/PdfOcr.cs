@@ -17,4 +17,21 @@ public sealed record OcrWord(string Text, PdfRect Bounds);
 public sealed record OcrLine(IReadOnlyList<OcrWord> Words, PdfRect Bounds, (double X, double Y) From, (double X, double Y) To, int Turn = 0)
 {
     public string Text => string.Join(' ', Words.Select(w => w.Text));
+
+    /// <summary>Khung của các từ chứa đoạn chữ này trong <see cref="Text"/>.</summary>
+    public PdfRect PartOf(int at, int length)
+    {
+        var (start, part) = (0, new List<PdfRect>());
+        foreach (var word in Words)
+        {
+            if (start < at + length && start + word.Text.Length > at)
+            {
+                part.Add(word.Bounds);
+            }
+
+            start += word.Text.Length + 1;
+        }
+
+        return part.Count == 0 ? Bounds : part.Aggregate((a, b) => a.Union(b));
+    }
 }

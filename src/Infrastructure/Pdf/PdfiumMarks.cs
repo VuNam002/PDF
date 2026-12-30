@@ -89,7 +89,27 @@ internal static class PdfiumMarks
         return obj;
     }
 
-    private static bool HasMark(IntPtr obj, string name)
+    /// <summary>Tên đánh dấu miếng che của “Che và gõ đè”.</summary>
+    public const string CoverName = "NPDF_Cover";
+
+    /// <summary>Các miếng che trên trang, theo toạ độ đang hiện.</summary>
+    public static IReadOnlyList<PdfRect> Covers(IntPtr page, PdfPageSize size)
+    {
+        var result = new List<PdfRect>();
+        for (var i = 0; i < FPDFPage_CountObjects(page); i++)
+        {
+            var obj = FPDFPage_GetObject(page, i);
+            if (FPDFPageObj_GetType(obj) == ObjectPath && HasMark(obj, CoverName) && FPDFPageObj_GetBounds(obj, out var left, out var bottom, out var right, out var top) != 0)
+            {
+                var (a, b) = (PdfiumPageText.ToDisplay(page, size, left, top), PdfiumPageText.ToDisplay(page, size, right, bottom));
+                result.Add(new PdfRect(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)));
+            }
+        }
+
+        return result;
+    }
+
+    public static bool HasMark(IntPtr obj, string name)
     {
         for (var i = 0; i < FPDFPageObj_CountMarks(obj); i++)
         {

@@ -101,6 +101,15 @@ public interface IPdfDocument : IAsyncDisposable
     /// </summary>
     Task<PdfTextResult> CoverAsync(int pageIndex, PdfRect area, double x, double y, string text, PdfTextStyle style, PdfTextFit fit = PdfTextFit.Ask);
 
+    /// <summary>Che và gõ đè nhiều chỗ, tính chung là một bước hoàn tác; chữ dài quá thì thu nhỏ. Trả về kết quả từng chỗ, chỗ không làm được thì giữ nguyên.</summary>
+    Task<IReadOnlyList<PdfTextResult>> CoverAsync(IReadOnlyList<PdfCover> covers);
+
+    /// <summary>Các vùng đã bị che (F14) trên trang: chữ trong ảnh ở đó không còn nhìn thấy.</summary>
+    Task<IReadOnlyList<PdfRect>> ReadCoversAsync(int pageIndex);
+
+    /// <summary>Số riêng của từng trang, không đổi khi dời chỗ, để nhận ra trang cũ.</summary>
+    IReadOnlyList<int> PageIds { get; }
+
     /// <summary>Các dòng chữ và hình chọn được trên trang, cái nằm trên đứng sau. Hình phủ gần hết trang (nền, trang scan) không tính.</summary>
     Task<IReadOnlyList<PdfPageItem>> ReadItemsAsync(int pageIndex);
 

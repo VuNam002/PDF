@@ -68,6 +68,9 @@ public sealed record PdfPageText(PdfPageTextKind Kind, IReadOnlyList<PdfTextLine
     /// <summary>Ảnh phủ quá nửa trang: trang scan hoặc ảnh chụp, kể cả khi đã đặt thêm chữ lên trên.</summary>
     public bool IsPicture { get; init; }
 
+    /// <summary>Lớp chữ ẩn do bộ đọc hiện nay của phần mềm này ghi. Lớp chữ của bản cũ hay phần mềm khác hay sót chữ trong bảng, khung tên.</summary>
+    public bool IsHiddenThorough { get; init; }
+
     /// <summary>Mọi chữ đọc được trên trang, dùng khi xuất ra.</summary>
     public PdfPageText WithHidden() => Hidden.Count == 0 ? this : this with { Lines = [.. Lines, .. Hidden] };
 }
@@ -110,3 +113,6 @@ public enum PdfTextStatus
 
 /// <param name="Detail">Success: tên font thay thế nếu font gốc thiếu ký tự (BR05). MissingGlyph: ký tự thiếu.</param>
 public sealed record PdfTextResult(PdfTextStatus Status, string? Detail = null);
+
+/// <summary>Một chỗ che rồi gõ đè; <paramref name="X"/>, <paramref name="Y"/> là đầu đường chân chữ.</summary>
+public sealed record PdfCover(int Page, PdfRect Area, double X, double Y, string Text, PdfTextStyle Style);

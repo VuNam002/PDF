@@ -16,6 +16,7 @@ public sealed class TesseractOcr : IOcrEngine
     private const float QuiteSure = 75;
     private const double MostlySure = 0.35;
     private const int FewLetters = 12;
+    private const double MuchMore = 1.1; // lượt tìm chữ rải rác đọc được nhiều hơn hẳn: trang là bảng hoặc bản vẽ
 
     private readonly ConcurrentDictionary<OcrLanguage, Lazy<byte[]>> _data = new();
 
@@ -39,11 +40,10 @@ public sealed class TesseractOcr : IOcrEngine
                 throw new InvalidOperationException("Tesseract không đọc được dữ liệu ngôn ngữ.");
             }
 
-            TessBaseAPISetPageSegMode(api, SegmentAuto);
             var best = ReadTurned(0);
             if (best.Sure >= FewLetters && best.Sure >= MostlySure * best.All)
             {
-                return best.Lines;
+                return WithScattered(best);
             }
 
             // Có thể trang nằm ngang hoặc lộn ngược: thử các hướng còn lại, chỉ đổi khi đọc được rõ ràng hơn hẳn.
@@ -58,15 +58,35 @@ public sealed class TesseractOcr : IOcrEngine
                 }
             }
 
-            return best.Lines;
+            return WithScattered(best);
         }
         finally
         {
             TessBaseAPIDelete(api);
         }
 
-        (List<OcrLine> Lines, int Sure, int All) ReadTurned(int turn)
+        // Cách đọc thường coi bảng kẻ, bản vẽ là tranh nên bỏ sót chữ trong khung tên, trong bảng: đọc thêm một lượt tìm chữ rải rác.
+        IReadOnlyList<OcrLine> WithScattered((List<OcrLine> Lines, int Sure, int All, int Turn) read)
         {
+            cancel.ThrowIfCancellationRequested();
+            var scattered = ReadTurned(read.Turn, SegmentSparse);
+            foreach (var side in new[] { 1, 3 })
+            {
+                // Bản vẽ dày nét có khi làm Tesseract tưởng cả trang là chữ chạy dọc: xoay ảnh đi thì lại đọc được.
+                if (scattered.Sure < MostlySure * scattered.All)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var turned = ReadTurned((read.Turn + side) % 4, SegmentSparse);
+                    scattered = turned.Sure > scattered.Sure ? turned : scattered;
+                }
+            }
+
+            return scattered.Sure > MuchMore * read.Sure ? Fill(scattered.Lines, read.Lines) : Fill(read.Lines, scattered.Lines);
+        }
+
+        (List<OcrLine> Lines, int Sure, int All, int Turn) ReadTurned(int turn, int mode = SegmentAuto)
+        {
+            TessBaseAPISetPageSegMode(api, mode);
             var (width, height) = turn % 2 == 0 ? (picture.Width, picture.Height) : (picture.Height, picture.Width);
             TessBaseAPISetImage(api, Turned(gray, picture.Width, picture.Height, turn), width, height, 1, width);
             TessBaseAPISetSourceResolution(api, (int)Math.Clamp(dpi, 70, 1200));
@@ -75,8 +95,32 @@ public sealed class TesseractOcr : IOcrEngine
                 throw new InvalidOperationException("Tesseract không đọc được ảnh.");
             }
 
-            return Collect(api, picture, turn);
+            var (lines, sure, all) = Collect(api, picture, turn);
+            return (lines, sure, all, turn);
         }
+    }
+
+    /// <summary>Thêm vào <paramref name="lines"/> những từ của <paramref name="more"/> nằm ở chỗ chưa có chữ.</summary>
+    private static List<OcrLine> Fill(List<OcrLine> lines, List<OcrLine> more)
+    {
+        var taken = lines.SelectMany(l => l.Words).Select(w => w.Bounds).ToList();
+        foreach (var line in more)
+        {
+            var words = line.Words.Where(w => w.Text.Any(char.IsLetterOrDigit) && !taken.Exists(t => Shared(t, w.Bounds) > 0.2)).ToList();
+            if (words.Count > 0)
+            {
+                lines.Add(line with { Words = words, Bounds = words.Select(w => w.Bounds).Aggregate((a, b) => a.Union(b)) });
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>Phần chung của hai khung, tính theo khung nhỏ hơn.</summary>
+    private static double Shared(PdfRect a, PdfRect b)
+    {
+        var (width, height) = (Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X), Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y));
+        return width <= 0 || height <= 0 ? 0 : width * height / Math.Max(0.01, Math.Min(a.Width * a.Height, b.Width * b.Height));
     }
 
     /// <summary>Xoay ảnh theo chiều kim đồng hồ <paramref name="turn"/> góc vuông.</summary>

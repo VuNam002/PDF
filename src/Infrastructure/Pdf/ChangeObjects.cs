@@ -36,6 +36,7 @@ internal sealed class ChangeObjects : PdfiumEdit
             var rect = FPDFPageObj_CreateNewRect(cover.Area.E, cover.Area.F, cover.Area.A, cover.Area.D);
             FPDFPath_SetDrawMode(rect, 1, 0);
             FPDFPageObj_SetFillColor(rect, cover.Color.R, cover.Color.G, cover.Color.B, cover.Color.A);
+            FPDFPageObj_AddMark(rect, PdfiumMarks.CoverName); // để ô tìm kiếm biết chữ bên dưới đã bị che
             added.Add(rect);
         }
 

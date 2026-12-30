@@ -371,7 +371,10 @@ public sealed partial class EditorPageViewModel
         old.Any(char.IsLetter) && old == old.ToUpper(Vietnamese) && find != find.ToUpper(Vietnamese) ? by.ToUpper(Vietnamese) : by;
 
     /// <summary>Che chữ trong ảnh scan rồi gõ chữ mới cùng chân chữ, cùng cỡ; dài quá chỗ trống thì thu nhỏ.</summary>
-    private async Task<PdfTextResult> RetypeAsync(IPdfDocument document, Spot spot, string by, JsonElement a)
+    private async Task<PdfTextResult> RetypeAsync(IPdfDocument document, Spot spot, string by, JsonElement a) =>
+        (await document.CoverAsync([await PlanCoverAsync(document, spot, by, a)]))[0];
+
+    private async Task<PdfCover> PlanCoverAsync(IPdfDocument document, Spot spot, string by, JsonElement a)
     {
         // Dấu câu dính vào chữ cũ thì phải gõ lại, vì che là che cả từ.
         var end = Math.Min(spot.Seen.Length, spot.At + spot.Length);
@@ -379,6 +382,7 @@ public sealed partial class EditorPageViewModel
         var style = StyleOf(a, spot.Size);
         if (Num(a, "size") is null)
         {
+            style = Str(a, "font").Length > 0 ? style : style with { Family = await LooksLikeAsync(document, spot, style) };
             var (thin, thick) = (await FitAsync(document, spot, style with { Bold = false }), await FitAsync(document, spot, style with { Bold = true }));
             style = Flag(a, "bold") ?? await LooksBoldAsync(document, spot, thin, thick) ? thick : thin;
         }
@@ -395,7 +399,60 @@ public sealed partial class EditorPageViewModel
         style = style with { Size = Math.Round(style.Size, 1) };
         var x = centered && width > 0 ? spot.Box.X + (spot.Box.Width - width) / 2 : spot.Box.X;
         var area = new PdfRect(spot.Box.X - 1, spot.Box.Y, spot.Box.Width + 2, spot.Box.Height).FitInside(document.Pages[spot.Page]);
-        return await document.CoverAsync(spot.Page, area, x, spot.Baseline, text, style, PdfTextFit.Shrink);
+        return new PdfCover(spot.Page, area, x, spot.Baseline, text, style);
+    }
+
+    /// <summary>Phông giống chữ trong hình nhất: gõ thử chữ cũ bằng từng phông rồi so với hình. Không chắc thì giữ phông đang chọn.</summary>
+    private async Task<string> LooksLikeAsync(IPdfDocument document, Spot spot, PdfTextStyle style)
+    {
+        const double dpi = 200;
+        var (size, box) = (document.Pages[spot.Page], spot.Box.FitInside(document.Pages[spot.Page]));
+        var picture = await document.CaptureAsync(spot.Page, box, dpi);
+        var seen = Gray(picture.Pixels);
+        var (best, family) = (0.0, style.Family);
+        foreach (var name in new[] { style.Family, "Times New Roman", "Arial" }.Distinct().Where(n => engine.FontFamilies.Contains(n)))
+        {
+            foreach (var bold in new[] { false, true })
+            {
+                var typed = await FitAsync(document, spot, style with { Family = name, Bold = bold });
+                if (await document.PreviewTextAsync(spot.Page, new PdfTextPlace([], spot.Box.X, spot.Baseline, typed, box), spot.Seen, [], (int)(size.Width / 72 * dpi)) is { } drawn
+                    && Likeness(seen, picture.Width, picture.Height, drawn, (int)Math.Round(box.X / size.Width * drawn.PixelWidth), (int)Math.Round((box.Y / size.Height - drawn.Top) / drawn.Height * drawn.PixelHeight)) is var alike && alike > best)
+                {
+                    (best, family) = (alike, name);
+                }
+            }
+        }
+
+        return family;
+    }
+
+    private static byte[] Gray(byte[] pixels) => [.. Enumerable.Range(0, pixels.Length / 4).Select(i => pixels[i * 4 + 3] == 0 ? (byte)255 : (byte)((pixels[i * 4] + pixels[i * 4 + 1] * 2 + pixels[i * 4 + 2]) / 4))];
+
+    /// <summary>Hai hình giống nhau tới đâu (tương quan, 1 là y hệt), cho lệch nhau vài điểm ảnh.</summary>
+    private static double Likeness(byte[] seen, int width, int height, PdfTextPreview drawn, int left, int top)
+    {
+        var (typed, best) = (Gray(drawn.Pixels), 0.0);
+        for (var dy = -4; dy <= 4; dy++)
+        {
+            for (var dx = -4; dx <= 4; dx++)
+            {
+                double n = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0;
+                for (var y = 0; y < height; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        var (column, row) = (left + x + dx, top + y + dy);
+                        double p = seen[y * width + x], q = column >= 0 && row >= 0 && column < drawn.PixelWidth && row < drawn.PixelHeight ? typed[row * drawn.PixelWidth + column] : 255;
+                        (n, a, b, aa, bb, ab) = (n + 1, a + p, b + q, aa + p * p, bb + q * q, ab + p * q);
+                    }
+                }
+
+                var spread = Math.Sqrt((aa - a * a / n) * (bb - b * b / n));
+                best = spread > 0 ? Math.Max(best, (ab - a * b / n) / spread) : best;
+            }
+        }
+
+        return best;
     }
 
     /// <summary>Cỡ chữ để chữ cũ rộng đúng như trên hình: bề ngang cho biết cỡ đúng hơn chiều cao.</summary>

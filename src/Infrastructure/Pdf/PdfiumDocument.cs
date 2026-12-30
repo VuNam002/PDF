@@ -148,6 +148,58 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
     public Task<PdfTextResult> CoverAsync(int pageIndex, PdfRect area, double x, double y, string text, PdfTextStyle style, PdfTextFit fit = PdfTextFit.Ask) =>
         ChangeTextAsync(pageIndex, editor => (editor.Add(x, y, text, style, fit, area, out var edit), edit));
 
+    public async Task<IReadOnlyList<PdfTextResult>> CoverAsync(IReadOnlyList<PdfCover> covers)
+    {
+        var results = new List<PdfTextResult>();
+        await ExecuteAsync(() =>
+        {
+            // Chỗ sau trên cùng trang phải nằm trên trang đã có chỗ trước, nên làm tới đâu áp dụng tới đó.
+            var edits = new List<PdfiumEdit>();
+            try
+            {
+                foreach (var cover in covers)
+                {
+                    var (_, physical, page, size, lossy) = KeepOpen(cover.Page);
+                    var editor = new PdfiumTextEditor(handle, physical, page, size, _fonts, lossy, () => NearbyPages(cover.Page));
+                    results.Add(editor.Add(cover.X, cover.Y, cover.Text, cover.Style, PdfTextFit.Shrink, cover.Area, out var edit));
+                    if (edit is not null)
+                    {
+                        edit.Apply(handle);
+                        edits.Add(edit);
+                        _losses.Remove(physical);
+                    }
+                }
+            }
+            catch
+            {
+                UndoAll(edits);
+                throw;
+            }
+
+            return edits.Count == 0 ? null : new EditGroup(edits, applied: true);
+        });
+        return results;
+    }
+
+    public Task<IReadOnlyList<PdfRect>> ReadCoversAsync(int pageIndex) => ReadAsync<IReadOnlyList<PdfRect>>(() =>
+    {
+        if (pageIndex >= _order.Length || OpenPage(_order[pageIndex]) is not (not 0 and var page))
+        {
+            return [];
+        }
+
+        try
+        {
+            return PdfiumMarks.Covers(page, Pages[pageIndex]);
+        }
+        finally
+        {
+            ClosePage(_order[pageIndex], page);
+        }
+    });
+
+    public IReadOnlyList<int> PageIds => _order;
+
     private async Task<PdfTextResult> ChangeTextAsync(int pageIndex, Func<PdfiumTextEditor, (PdfTextResult, PdfiumEdit?)> change)
     {
         PdfTextResult? result = null;

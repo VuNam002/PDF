@@ -33,6 +33,7 @@ public sealed partial class EditorPageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasMatches))]
     [NotifyPropertyChangedFor(nameof(CanReplace))]
+    [NotifyPropertyChangedFor(nameof(CanReplaceAll))]
     [NotifyPropertyChangedFor(nameof(FindStatus))]
     private IReadOnlyList<PdfTextMatch> _matches = [];
 
@@ -42,9 +43,11 @@ public sealed partial class EditorPageViewModel
 
     public bool HasMatches => Matches.Count > 0;
 
-    public bool CanReplace => CanEdit && Matches.Any(m => !m.IsHidden);
+    public bool CanReplace => CanEdit && HasMatches;
 
-    public string FindStatus => FindText.Length == 0 ? string.Empty : HasMatches ? $"{MatchIndex + 1}/{Matches.Count}" : "Không thấy";
+    public bool CanReplaceAll => CanReplace && !IsReadingScans; // đọc xong ảnh scan mới biết đủ các chỗ
+
+    public string FindStatus => FindText.Length == 0 ? string.Empty : HasMatches ? $"{MatchIndex + 1}/{Matches.Count}{(IsReadingScans ? "+" : string.Empty)}" : IsReadingScans ? "Đang tìm…" : "Không thấy";
 
     private PdfFind Query => new(FindText, MatchCase, WholeWord, IgnoreAccents);
 
@@ -71,6 +74,8 @@ public sealed partial class EditorPageViewModel
     private void CloseFind()
     {
         _finding?.Cancel();
+        _scanning?.Cancel();
+        _showFound = false;
         IsFinding = false;
         MatchIndex = -1;
         Matches = [];
@@ -80,6 +85,7 @@ public sealed partial class EditorPageViewModel
     {
         _finding?.Cancel();
         var cancel = _finding = new CancellationTokenSource();
+        _showFound |= show;
         if (!IsFinding || Document is not { } document || FindText.Length == 0)
         {
             MatchIndex = -1;
@@ -91,11 +97,18 @@ public sealed partial class EditorPageViewModel
         try
         {
             await Task.Delay(show ? 250 : 1, cancel.Token); // chờ gõ xong
-            var query = Query;
+            var (query, scans) = (Query, ScansOf(document));
             var found = new List<PdfTextMatch>();
             for (var i = 0; i < document.Pages.Count; i++)
             {
-                found.AddRange(await document.FindTextAsync(i, query));
+                var real = await document.FindTextAsync(i, query);
+                List<PdfTextMatch> all = scans.Add(i, query, real);
+                if (all.Exists(m => m.IsHidden) && await document.ReadCoversAsync(i) is { Count: > 0 } covers)
+                {
+                    all.RemoveAll(m => m.IsHidden && covers.Any(c => c.Contains(m.Bounds.X + m.Bounds.Width / 2, m.Bounds.Y + m.Bounds.Height / 2))); // đã che thì không còn thấy
+                }
+
+                found.AddRange(all);
                 if (cancel.IsCancellationRequested || !ReferenceEquals(Document, document))
                 {
                     return;
@@ -104,16 +117,28 @@ public sealed partial class EditorPageViewModel
 
             var from = _findFrom ?? (CurrentPage, 0, 0);
             _findFrom = null;
-            var index = found.FindIndex(m => (m.Page, m.LineId, m.Start).CompareTo(from) >= 0);
-            MatchIndex = -1;
-            Matches = found;
-            MatchIndex = found.Count == 0 ? -1 : Math.Max(0, index);
-            if (show && MatchIndex >= 0)
+            var kept = !_showFound && MatchIndex >= 0 && MatchIndex < Matches.Count ? found.FindIndex(m => m.Page == Matches[MatchIndex].Page && ScanPages.Overlaps(m.Bounds, Matches[MatchIndex].Bounds)) : -1;
+            var index = kept >= 0 ? kept : found.FindIndex(m => (m.Page, m.LineId, m.Start).CompareTo(from) >= 0);
+            if (kept < 0)
             {
-                CurrentPage = found[MatchIndex].Page;
+                MatchIndex = -1; // còn chỗ cũ thì giữ nguyên, không kéo trang đi khi có thêm kết quả
             }
 
+            Matches = found;
+            index = found.Count == 0 ? -1 : Math.Max(0, index);
+            if (_showFound && index >= 0)
+            {
+                CurrentPage = found[index].Page; // tới trang trước, rồi mới kéo đúng chỗ vào tầm nhìn
+            }
+
+            MatchIndex = index;
+            _showFound &= index < 0; // chưa thấy thì chờ đọc thêm trang scan rồi mới nhảy tới
+
             OnPropertyChanged(nameof(FindStatus));
+            if (!scans.IsStarted)
+            {
+                ReadScansAsync(document, scans).FireAndForget();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -156,9 +181,7 @@ public sealed partial class EditorPageViewModel
         var (match, query, by) = (Matches[MatchIndex], Query, ReplaceText);
         if (match.IsHidden)
         {
-            Toast.Info("Chữ này nằm trong ảnh scan", "Không thay được. Hãy dùng “Che và gõ đè” ở thẻ Trang chủ.");
-            Step(1);
-            return Task.CompletedTask;
+            return RetypeScansAsync([match]);
         }
 
         return ReplaceAsync([match.Page], (_, l) => l.Id == match.LineId ? new PdfTextRewrite(query.Replace(l.Text, by, match.Start), PdfTextChange.None) : null,
@@ -168,9 +191,14 @@ public sealed partial class EditorPageViewModel
     [RelayCommand]
     private Task ReplaceAllAsync()
     {
-        if (!CanReplace)
+        if (!CanReplaceAll)
         {
             return Task.CompletedTask;
+        }
+
+        if (Matches.Any(m => m.IsHidden))
+        {
+            return RetypeScansAsync([.. Matches]);
         }
 
         var (query, by) = (Query, ReplaceText);

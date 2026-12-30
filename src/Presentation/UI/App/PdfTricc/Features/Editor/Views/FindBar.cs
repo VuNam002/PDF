@@ -33,9 +33,15 @@ public sealed class FindBar : Border
         var replaceRow = new HorizontalStackLayout
         {
             Spacing = 4,
-            Children = { replace, Button("Thay", string.Empty, nameof(EditorPageViewModel.ReplaceOneCommand), "Thay chỗ đang đánh dấu", nameof(EditorPageViewModel.CanReplace)), Button("Thay tất cả", string.Empty, nameof(EditorPageViewModel.ReplaceAllCommand), "Thay trong cả file", nameof(EditorPageViewModel.CanReplace)) },
+            Children = { replace, Button("Thay", string.Empty, nameof(EditorPageViewModel.ReplaceOneCommand), "Thay chỗ đang đánh dấu. Chữ trong ảnh scan thì che đi rồi gõ đè tên mới", nameof(EditorPageViewModel.CanReplace)), Button("Thay tất cả", string.Empty, nameof(EditorPageViewModel.ReplaceAllCommand), "Thay mọi chỗ trong cả file. Trang scan phải đọc xong mới bấm được", nameof(EditorPageViewModel.CanReplaceAll)) },
         };
         replaceRow.SetBinding(IsVisibleProperty, nameof(EditorPageViewModel.IsReplacing));
+        var replacing = Option("Thay thế", nameof(EditorPageViewModel.IsReplacing), "Thay chữ tìm thấy bằng chữ mới, kể cả chữ trong ảnh scan (Ctrl+H)");
+        replacing.SetBinding(IsVisibleProperty, nameof(EditorPageViewModel.CanEdit));
+        var scanning = new Label { FontSize = 12, Margin = new Thickness(8, 0) };
+        scanning.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
+        scanning.SetBinding(Label.TextProperty, nameof(EditorPageViewModel.ScanStatus));
+        scanning.SetBinding(IsVisibleProperty, nameof(EditorPageViewModel.IsReadingScans));
         Content = new VerticalStackLayout
         {
             Spacing = 6,
@@ -61,8 +67,10 @@ public sealed class FindBar : Border
                         Option("Bỏ qua dấu", nameof(EditorPageViewModel.IgnoreAccents), "Gõ “hop dong” cũng tìm ra “Hợp đồng”"),
                         Option("Hoa/thường", nameof(EditorPageViewModel.MatchCase), "Phân biệt chữ hoa và chữ thường"),
                         Option("Cả từ", nameof(EditorPageViewModel.WholeWord), "Chỉ tìm từ nguyên vẹn"),
+                        replacing,
                     },
                 },
+                scanning,
             },
         };
     }
@@ -107,6 +115,7 @@ public sealed class FindBar : Border
                 if (_viewModel!.MatchIndex is >= 0 and var index && _marks.Count > 0 && _viewModel.Matches[index].Page == _viewModel.CurrentPage)
                 {
                     _viewer!.KeepVisible(_marks[0], 130); // không nằm khuất sau khung tìm
+                    _viewer.KeepVisibleAcross(_marks[0]);
                 }
 
                 break;

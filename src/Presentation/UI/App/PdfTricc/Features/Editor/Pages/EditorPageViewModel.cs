@@ -300,6 +300,11 @@ public sealed partial class EditorPageViewModel(
 
     private void AfterEdit(IPdfDocument document, IReadOnlyList<int>? select)
     {
+        if (select is not null)
+        {
+            _scans = null; // xoay, xoá, thêm trang: chữ đã đọc từ ảnh có thể không còn đúng chỗ
+        }
+
         ContentVersion++;
         SelectedPages = select ?? [Math.Min(CurrentPage, document.Pages.Count - 1)];
         if (!SelectedPages.Contains(CurrentPage))
