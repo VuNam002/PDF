@@ -35,13 +35,20 @@ public static class ShadDialog
     }
 
     public static async Task<bool> ConfirmAsync(string title, string description, string actionText = "Tiếp tục", string cancelText = "Huỷ", bool destructive = false, (string Icon, Color Color)? icon = null) =>
-        await AskAsync(title, description, icon, (actionText, destructive ? ButtonVariant.Destructive : ButtonVariant.Default), (cancelText, ButtonVariant.Outline)) == 0;
+        await AskAsync(title, description, icon ?? (destructive ? (LucideIcons.Trash2, ShadcnColors.Destructive) : null), (actionText, destructive ? ButtonVariant.Destructive : ButtonVariant.Default), (cancelText, ButtonVariant.Outline)) == 0;
+
+    /// <summary>Xin phép làm một việc: việc đó nằm trong khung riêng để đọc kỹ trước khi bấm.</summary>
+    public static async Task<bool> AllowAsync(string title, string action, (string Icon, Color Color) icon) =>
+        await AskAsync(title, null, icon, Quote(action), ("Cho phép", ButtonVariant.Default), ("Từ chối", ButtonVariant.Outline)) == 0;
 
     /// <summary>
-    /// Câu hỏi ngắn kiểu hộp thoại Windows: chữ ở trên, dải nút chia đều ở dưới. Enter là nút đầu (nút xoá, ghi đè thì phải tự bấm).
+    /// Câu hỏi ngắn: biểu tượng, chữ, rồi các nút ở góc dưới phải. Enter là nút đầu (nút xoá, ghi đè thì phải tự bấm).
     /// Trả về số thứ tự nút đã bấm, -1 khi đóng bằng Esc.
     /// </summary>
-    public static async Task<int> AskAsync(string title, string? description, (string Icon, Color Color)? icon, params (string Text, ButtonVariant Variant)[] buttons)
+    public static Task<int> AskAsync(string title, string? description, (string Icon, Color Color)? icon, params (string Text, ButtonVariant Variant)[] buttons) =>
+        AskAsync(title, description, icon, null, buttons);
+
+    private static async Task<int> AskAsync(string title, string? description, (string Icon, Color Color)? icon, View? body, params (string Text, ButtonVariant Variant)[] buttons)
     {
         var result = new TaskCompletionSource<int>();
         OverlayHandle? handle = null;
@@ -60,7 +67,7 @@ public static class ShadDialog
             row[0].Loaded += (_, _) => row[0].Focus();
         }
 
-        handle = ShowMessage(title, description, icon, null, row);
+        handle = ShowMessage(title, description, icon, body, row);
         if (handle is null)
         {
             return -1;
@@ -70,44 +77,36 @@ public static class ShadDialog
         return await result.Task;
     }
 
-    /// <summary>Hộp thoại nhỏ: biểu tượng, tiêu đề, một câu ngắn, có thể thêm ô nhập, và dải nút. Esc là đóng.</summary>
+    /// <summary>Hộp thoại nhỏ: biểu tượng, tiêu đề, một câu ngắn, có thể thêm ô nhập, và các nút. Esc là đóng.</summary>
     public static OverlayHandle? ShowMessage(string title, string? description, (string Icon, Color Color)? icon, View? body, params ShadButton[] buttons)
     {
-        var footer = new Grid { ColumnSpacing = 8, Padding = new Thickness(24, 16) };
-        footer.SetToken(VisualElement.BackgroundColorProperty, ShadToken.Muted);
-        foreach (var button in buttons)
+        // Nút chính nằm ngoài cùng bên phải, các nút còn lại lùi dần sang trái.
+        var footer = new HorizontalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.End, Margin = new Thickness(24, 0, 24, 20) };
+        foreach (var button in buttons.Reverse())
         {
-            button.CornerRadius = 6;
-            button.Padding = new Thickness(8, 6);
-
-            // Nút chữ dài được rộng hơn, còn lại đều nhau.
-            footer.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(Math.Max(10, button.Text.Length), GridUnitType.Star)));
-            footer.Add(button, footer.ColumnDefinitions.Count - 1);
-        }
-
-        if (buttons.Length == 1)
-        {
-            buttons[0].WidthRequest = 120;
-            buttons[0].HorizontalOptions = LayoutOptions.End;
+            button.CornerRadius = 8;
+            button.Padding = new Thickness(18, 8);
+            button.MinimumWidthRequest = 92;
+            footer.Children.Add(button);
         }
 
         var words = new VerticalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { Shad.Text(title, 18, true) } };
         if (!string.IsNullOrWhiteSpace(description))
         {
-            var label = Shad.Text(description);
-            label.LineHeight = 1.25;
+            var label = Shad.Text(description, 14, false, ShadToken.MutedForeground);
+            label.LineHeight = 1.3;
             words.Children.Add(label);
         }
 
         if (body is not null)
         {
-            body.Margin = new Thickness(0, 10, 0, 0);
+            body.Margin = new Thickness(0, 8, 0, 0);
             words.Children.Add(body);
         }
 
         var top = new Grid
         {
-            Padding = new Thickness(24, 22, 24, 24),
+            Padding = new Thickness(24, 24, 24, 22),
             ColumnSpacing = 16,
             ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)],
         };
@@ -121,17 +120,15 @@ public static class ShadDialog
             top.ColumnSpacing = 0;
         }
 
-        var line = new BoxView { HeightRequest = 1 };
-        line.SetToken(BoxView.ColorProperty, ShadToken.Border);
-        var panel = Shad.Surface(new VerticalStackLayout { Children = { top, line, footer } }, ShadToken.Background, 8, new Thickness(0));
+        var panel = Shad.Surface(new VerticalStackLayout { Children = { top, footer } }, ShadToken.Card, 16, new Thickness(0));
         panel.WidthRequest = 440;
         return _question = ShadOverlay.Show(panel, new OverlayOptions { Placement = OverlayPlacement.Center, Backdrop = true, DismissOnOutside = false });
     }
 
-    /// <summary>Biểu tượng trên ô vuông cùng màu nhạt; tên file ảnh thì hiện nguyên ảnh.</summary>
+    /// <summary>Biểu tượng giữa hai vòng tròn cùng màu nhạt dần ra ngoài; tên file ảnh thì hiện nguyên ảnh.</summary>
     private static View MessageIcon(string icon, Color color)
     {
-        const double size = 44;
+        const double size = 48;
         if (icon.Contains('.'))
         {
             return new Image { Source = icon, WidthRequest = size, HeightRequest = size, VerticalOptions = LayoutOptions.Start };
@@ -139,16 +136,30 @@ public static class ShadDialog
 
         var glyph = Shad.Icon(icon, 18);
         glyph.TextColor = color;
-        return new Border
+        var ring = Circle(size, 0.10f, Circle(36, 0.16f, glyph));
+        ring.VerticalOptions = LayoutOptions.Start;
+        return ring;
+
+        Border Circle(double across, float strength, View content) => new()
         {
-            WidthRequest = size,
-            HeightRequest = size,
+            WidthRequest = across,
+            HeightRequest = across,
+            Padding = 0,
             StrokeThickness = 0,
-            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
-            BackgroundColor = color.WithAlpha(0.14f),
-            VerticalOptions = LayoutOptions.Start,
-            Content = glyph,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = across / 2 },
+            BackgroundColor = color.WithAlpha(strength),
+            Content = content,
         };
+    }
+
+    /// <summary>Khung nền nhạt nêu rõ việc sắp làm, đặt dưới tiêu đề câu hỏi.</summary>
+    private static Border Quote(string text)
+    {
+        var label = Shad.Text(text);
+        label.LineHeight = 1.3;
+        var box = new Border { Content = label, Padding = new Thickness(12, 10), StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 } };
+        box.SetToken(VisualElement.BackgroundColorProperty, ShadToken.Muted);
+        return box;
     }
 
     public static OverlayHandle? ShowSheet(View? body, SheetSide side = SheetSide.Right, string? title = null, string? description = null, View? footer = null, double size = 380, bool drawerHandle = false)
@@ -187,7 +198,7 @@ public static class ShadDialog
             grid.Children.Add(CloseButton(close));
         }
 
-        var panel = Shad.Surface(grid, ShadToken.Background, 8, new Thickness(24));
+        var panel = Shad.Surface(grid, ShadToken.Background, 16, new Thickness(24));
         panel.WidthRequest = width;
         panel.MaximumHeightRequest = 720;
         return panel;

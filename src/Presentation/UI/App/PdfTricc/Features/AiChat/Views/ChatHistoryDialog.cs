@@ -48,7 +48,7 @@ internal sealed class ChatHistoryDialog(ChatViewModel viewModel)
         row.Add(remove, 1);
         remove.Clicked += async (_, _) =>
         {
-            if (await ShadDialog.ConfirmAsync("Xoá hội thoại?", $"“{chat.Title()}” sẽ bị xoá hẳn, không lấy lại được.", "Xoá", "Huỷ"))
+            if (await ShadDialog.ConfirmAsync("Xoá hội thoại?", $"“{chat.Title()}” sẽ bị xoá hẳn, không lấy lại được.", "Xoá", "Huỷ", destructive: true))
             {
                 delete(row);
             }

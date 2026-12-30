@@ -219,7 +219,7 @@ public sealed partial class ChatViewModel : ObservableObject
     [RelayCommand]
     private async Task ClearAsync()
     {
-        if (!IsBusy && HasMessages && await ShadDialog.ConfirmAsync("Xoá hội thoại?", "Hội thoại đang mở sẽ bị xoá hẳn, không lấy lại được.", "Xoá", "Huỷ") && !IsBusy)
+        if (!IsBusy && HasMessages && await ShadDialog.ConfirmAsync("Xoá hội thoại?", "Hội thoại đang mở sẽ bị xoá hẳn, không lấy lại được.", "Xoá", "Huỷ", destructive: true) && !IsBusy)
         {
             Delete(_saved);
         }

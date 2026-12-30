@@ -9,6 +9,7 @@ using PdfTricc.Features.AiChat.Views;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Infrastructure.Ai.Bridge;
 using PdfTricc.UI.Controls;
+using PdfTricc.UI.Themes;
 
 namespace PdfTricc.Features.Editor.Pages;
 
@@ -43,7 +44,7 @@ public sealed partial class EditorPageViewModel
         // N_PDF thường đang nằm sau ứng dụng kia: đưa lên (hoặc nháy dưới taskbar) để người dùng thấy câu hỏi.
         (Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Handler?.PlatformView as Microsoft.UI.Xaml.Window)?.Activate();
 #endif
-        return ShadDialog.ConfirmAsync("Ứng dụng AI khác muốn thao tác", what + "?", "Cho phép", "Từ chối");
+        return ShadDialog.AllowAsync("Ứng dụng AI khác muốn thao tác", what, (LucideIcons.Bot, ShadcnColors.AccentPurple));
     }
 
     /// <summary>Gộp công cụ PDF nội bộ với công cụ từ các máy chủ MCP đã cấu hình (nếu nối được).</summary>
@@ -73,7 +74,7 @@ public sealed partial class EditorPageViewModel
     }
 
     private static Task<bool> ConfirmToolAsync(string what) =>
-        ShadDialog.ConfirmAsync("Trợ lý AI muốn thao tác", what + "?", "Cho phép", "Từ chối");
+        ShadDialog.AllowAsync("Trợ lý AI muốn thao tác", what, (LucideIcons.Sparkles, ShadcnColors.AccentPurple));
 
     /// <summary>Một dòng ngắn giới thiệu file đang mở cho AI (không kèm toàn bộ chữ; AI tự dùng công cụ đọc).</summary>
     private async Task<string?> DescribeDocumentAsync(CancellationToken cancel)
