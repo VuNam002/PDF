@@ -309,6 +309,41 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         return failed;
     }
 
+    public async Task<IReadOnlyList<int>> FlattenScanToTextAsync(IReadOnlyList<(int Page, IReadOnlyList<OcrLine> Lines)> pages, Action<int>? done = null, CancellationToken cancellationToken = default)
+    {
+        var failed = new List<int>();
+        await ExecuteAsync(() =>
+        {
+            var edits = new List<PdfiumEdit>();
+            var changed = new List<int>();
+            foreach (var (index, lines) in pages)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    edits.ForEach(e => e.Dispose());
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                var context = KeepOpen(index);
+                if (PdfiumVisibleText.Replace(context, _fonts, lines) is { } edit)
+                {
+                    edits.Add(edit);
+                    changed.Add(context.PhysicalPage);
+                }
+                else
+                {
+                    failed.Add(index);
+                }
+
+                done?.Invoke(edits.Count + failed.Count);
+            }
+
+            changed.ForEach(p => _losses.Remove(p));
+            return edits.Count switch { 0 => null, 1 => edits[0], _ => new EditGroup(edits) };
+        });
+        return failed;
+    }
+
     public Task<PdfClip> CopyItemsAsync(int pageIndex, IReadOnlyList<PdfPageItem> items) => ReadAsync<PdfClip>(() =>
         CanCopy ? Keep(PdfiumItems.Copy(KeepOpen(pageIndex), items)) : throw new InvalidOperationException("File cấm sao chép nội dung."));
 

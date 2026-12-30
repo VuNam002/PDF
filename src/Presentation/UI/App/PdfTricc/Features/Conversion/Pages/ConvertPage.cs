@@ -176,6 +176,7 @@ public sealed class ConvertPage : BaseView
         ConvertKind.PdfToExcel or ConvertKind.ExcelToPdf => LucideIcons.FileSpreadsheet,
         ConvertKind.PdfToImages or ConvertKind.PicturesToPdf => LucideIcons.FileImage,
         ConvertKind.PowerPointToPdf => LucideIcons.Presentation,
+        ConvertKind.PdfToSearchable or ConvertKind.PdfToEditable => LucideIcons.ScanText,
         _ => LucideIcons.FileType,
     };
 
@@ -443,7 +444,7 @@ public sealed class ConvertPage : BaseView
         Fill(_format, tool.Formats.Select(f => f.Name).ToList(), Array.IndexOf(tool.Formats, tool.Format));
         _isUpdating = false;
         _dpiField.IsVisible = tool.Kind == ConvertKind.PdfToImages;
-        _ocrField.IsVisible = tool.Kind == ConvertKind.PicturesToPdf;
+        _ocrField.IsVisible = tool.Kind is ConvertKind.PicturesToPdf or ConvertKind.PdfToSearchable or ConvertKind.PdfToWord or ConvertKind.PdfToEditable;
 
         var fromPdf = tool.IsFromPdf;
         _pagesHeader.IsVisible = _rangeHeader.IsVisible = fromPdf;

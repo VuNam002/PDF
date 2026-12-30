@@ -153,6 +153,12 @@ public interface IPdfDocument : IAsyncDisposable
     /// </summary>
     Task<IReadOnlyList<int>> SetHiddenTextAsync(IReadOnlyList<(int Page, IReadOnlyList<OcrLine> Lines)> pages, Action<int>? done = null, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Biến các trang ảnh scan thành chữ thật nhìn thấy, sửa được: xoá ảnh và lớp chữ ẩn, ghi chữ từ OCR. Mất con dấu, chữ ký; bố cục gần đúng.
+    /// Tính là một bước hoàn tác. Trả về các trang không đổi được. Huỷ giữa chừng thì không trang nào bị đổi.
+    /// </summary>
+    Task<IReadOnlyList<int>> FlattenScanToTextAsync(IReadOnlyList<(int Page, IReadOnlyList<OcrLine> Lines)> pages, Action<int>? done = null, CancellationToken cancellationToken = default);
+
     Task InsertBlankPageAsync(int position, PdfPageSize size);
 
     /// <summary>Chép các trang rồi đặt bản sao vào trước trang ở <paramref name="position"/>.</summary>

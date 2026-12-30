@@ -20,7 +20,7 @@ public sealed class ConvertException(string message, bool isLocked = false) : Ex
 /// <param name="Extension">Loại file ra, có dấu chấm.</param>
 /// <param name="Folder">null là cùng thư mục với file gốc.</param>
 /// <param name="Ocr">Nhận dạng chữ khi chuyển ảnh sang PDF; null là không.</param>
-public sealed record ConvertOptions(OfficeApp? Office, string Extension, int Dpi, string? Folder, OcrLanguage? Ocr = null);
+public sealed record ConvertOptions(OfficeApp? Office, string Extension, int Dpi, string? Folder, OcrLanguage? Ocr = null, bool Flatten = false);
 
 /// <summary>Chuyển một file mà không hỏi gì giữa chừng, để chạy được cả danh sách. Không bao giờ đè lên file có sẵn.</summary>
 public sealed class FileConverter(IPdfEngine engine, IOcrEngine ocr)
@@ -64,16 +64,71 @@ public sealed class FileConverter(IPdfEngine engine, IOcrEngine ocr)
 
         await using var document = await OpenAsync(source, password);
         var (first, last) = ReadRange(from, to, document.Pages.Count);
+        if (options.Extension == ".pdf") // PDF scan -> PDF: Flatten là biến ảnh thành chữ sửa được, còn lại là thêm lớp chữ ẩn đọc được
+        {
+            return options.Flatten
+                ? await EditableAsync(document, first, last, options, folder, name, progress, cancel)
+                : await SearchableAsync(document, first, last, options, folder, name, progress, cancel);
+        }
+
         if (options.Extension is ".png" or ".jpg")
         {
             return await ImagesAsync(document, first, last, options, folder, name, progress, cancel);
         }
 
         var content = options.Extension == ".docx"
-            ? await WordAsync(document, first, last, progress, cancel)
+            ? await WordAsync(document, first, last, options.Ocr, progress, cancel)
             : await TextAsync(document, first, last, options.Extension, progress, cancel);
         cancel.ThrowIfCancellationRequested();
         return await WriteAsync(folder, name, options.Extension, content);
+    }
+
+    /// <summary>Đặt lớp chữ ẩn đọc được lên file scan (OCR), giữ nguyên hình trang; ghi ra một file PDF mới.</summary>
+    private async Task<string> SearchableAsync(IPdfDocument document, int first, int last, ConvertOptions options, string folder, string name, Action<string> progress, CancellationToken cancel)
+    {
+        var language = options.Ocr ?? OcrLanguage.Vietnamese;
+        var pages = Enumerable.Range(first, last - first + 1).ToList();
+        var count = pages.Count;
+        progress(count == 1 ? "Đang nhận dạng chữ…" : $"Đang nhận dạng chữ 0/{count}");
+        var read = await OcrPages.ReadAsync(document, pages, ocr, language,
+            n => MainThread.BeginInvokeOnMainThread(() => progress($"Đang nhận dạng chữ {n}/{count}")), cancel);
+        var found = read.Where(p => p.Lines.Count > 0).ToList();
+        if (found.Count == 0)
+        {
+            throw new ConvertException("Không thấy chữ nào để nhận dạng. File có thể không phải ảnh scan, ảnh quá mờ, hoặc là chữ viết tay.");
+        }
+
+        progress("Đang tạo file PDF…");
+        await document.SetHiddenTextAsync(found, cancellationToken: cancel);
+        cancel.ThrowIfCancellationRequested();
+        CreateFolder(folder);
+        var path = PdfExporter.FreePath(folder, $"{name} (đọc được)", ".pdf");
+        var status = await document.SaveAsync(path);
+        return status == PdfSaveStatus.Success ? path : throw new ConvertException($"Không ghi được file. {PdfExporter.Reason(status)}");
+    }
+
+    /// <summary>Biến trang ảnh scan thành chữ thật sửa được (OCR + xoá ảnh); ghi ra một file PDF mới. Mất con dấu, chữ ký; bố cục gần đúng.</summary>
+    private async Task<string> EditableAsync(IPdfDocument document, int first, int last, ConvertOptions options, string folder, string name, Action<string> progress, CancellationToken cancel)
+    {
+        var language = options.Ocr ?? OcrLanguage.Vietnamese;
+        var pages = Enumerable.Range(first, last - first + 1).ToList();
+        var count = pages.Count;
+        progress(count == 1 ? "Đang nhận dạng chữ…" : $"Đang nhận dạng chữ 0/{count}");
+        var read = await OcrPages.ReadAsync(document, pages, ocr, language,
+            n => MainThread.BeginInvokeOnMainThread(() => progress($"Đang nhận dạng chữ {n}/{count}")), cancel);
+        var found = read.Where(p => p.Lines.Count > 0).ToList();
+        if (found.Count == 0)
+        {
+            throw new ConvertException("Không thấy chữ nào để nhận dạng. File có thể không phải ảnh scan, ảnh quá mờ, hoặc là chữ viết tay.");
+        }
+
+        progress("Đang tạo file PDF…");
+        await document.FlattenScanToTextAsync(found, cancellationToken: cancel);
+        cancel.ThrowIfCancellationRequested();
+        CreateFolder(folder);
+        var path = PdfExporter.FreePath(folder, $"{name} (chữ sửa được)", ".pdf");
+        var status = await document.SaveAsync(path);
+        return status == PdfSaveStatus.Success ? path : throw new ConvertException($"Không ghi được file. {PdfExporter.Reason(status)}");
     }
 
     private static (int First, int Last) ReadRange(string from, string to, int count)
@@ -87,11 +142,12 @@ public sealed class FileConverter(IPdfEngine engine, IOcrEngine ocr)
         return (first - 1, last - 1);
     }
 
-    private static async Task<byte[]> WordAsync(IPdfDocument document, int first, int last, Action<string> progress, CancellationToken cancel)
+    private async Task<byte[]> WordAsync(IPdfDocument document, int first, int last, OcrLanguage? language, Action<string> progress, CancellationToken cancel)
     {
         // Đọc cả file dù chỉ lấy vài trang: lề, cỡ chữ thân bài và đầu trang, chân trang phải nhìn nhiều trang mới biết.
         var count = document.Pages.Count;
-        var draft = await WordDraft.ReadAsync(document, n => progress($"Đang đọc trang {n}/{count}"), cancel);
+        var draft = await WordDraft.ReadAsync(document, n => progress($"Đang đọc trang {n}/{count}"), cancel,
+            language is null ? null : ocr, language, s => MainThread.BeginInvokeOnMainThread(() => progress(s)));
         draft.Skipped.UnionWith(Enumerable.Range(0, count).Where(i => i < first || i > last));
         progress("Đang tạo file Word…");
         return await draft.ToDocxAsync();

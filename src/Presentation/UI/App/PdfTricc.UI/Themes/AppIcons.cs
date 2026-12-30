@@ -12,6 +12,7 @@ public static class AppIcons
     public const string Text = "file_text.png";
     public const string Merge = "file_merge.png";
     public const string Split = "file_split.png";
+    public const string Scan = "file_scan.png";
 
     /// <summary>Là hình màu chứ không phải ký tự trong font biểu tượng.</summary>
     public static bool IsPicture(string? icon) => icon?.EndsWith(".png", StringComparison.Ordinal) == true;
