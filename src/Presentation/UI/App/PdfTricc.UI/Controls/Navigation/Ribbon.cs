@@ -57,9 +57,58 @@ public class RibbonButton : ShadButton
         set => SetValue(IsActiveProperty, value);
     }
 
+    public static readonly BindableProperty HasMenuProperty =
+        BindableProperty.Create(nameof(HasMenu), typeof(bool), typeof(RibbonButton), false, propertyChanged: (b, _, _) => ((RibbonButton)b).ShowArrow());
+
+    private const string MenuArrow = "▾";
+
+    /// <summary>Bấm vào thì xổ xuống một danh sách: luôn có ▾, kể cả khi nút chỉ còn biểu tượng.</summary>
+    public bool HasMenu
+    {
+        get => (bool)GetValue(HasMenuProperty);
+        set => SetValue(HasMenuProperty, value);
+    }
+
+    private bool IsIconOnly => string.IsNullOrEmpty(Text) || Text == MenuArrow;
+
+    protected override void OnPropertyChanged(string? propertyName = null)
+    {
+        base.OnPropertyChanged(propertyName);
+        if (propertyName == nameof(Text))
+        {
+            ShowArrow();
+        }
+    }
+
+    private void ShowArrow()
+    {
+        if (!HasMenu)
+        {
+            return;
+        }
+
+        if (string.IsNullOrEmpty(Text))
+        {
+            Text = MenuArrow;
+        }
+        else if (!Text.EndsWith(MenuArrow, StringComparison.Ordinal))
+        {
+            Text += " " + MenuArrow;
+        }
+
+        if (!IsLarge)
+        {
+            ContentLayout = new ButtonContentLayout(ButtonContentLayout.ImagePosition.Left, IsIconOnly ? 0 : 6);
+            if (IsIconOnly && !IsSet(WidthRequestProperty))
+            {
+                Padding = new Thickness(3, 0); // mũi tên thêm vào mà nhóm không rộng ra bao nhiêu
+            }
+        }
+    }
+
     private string? _label; // tên lệnh khi nút chỉ còn biểu tượng
 
-    internal bool HasLabel => !string.IsNullOrEmpty(_label ?? Text) && !string.IsNullOrEmpty(Icon);
+    internal bool HasLabel => (_label is not null || !IsIconOnly) && !string.IsNullOrEmpty(Icon);
 
     /// <summary>Chỉ hiện biểu tượng, khi thanh công cụ hết chỗ.</summary>
     internal void Compact(bool on)
@@ -67,7 +116,7 @@ public class RibbonButton : ShadButton
         if (on && _label is null && HasLabel)
         {
             _label = Text;
-            SemanticProperties.SetDescription(this, _label);
+            SemanticProperties.SetDescription(this, _label.TrimEnd(' ', MenuArrow[0]));
             Text = string.Empty;
         }
         else if (!on && _label is not null)
@@ -88,9 +137,9 @@ public class RibbonButton : ShadButton
         {
             Padding = new Thickness(on ? 4 : 8, 4);
         }
-        else if (string.IsNullOrEmpty(Text))
+        else if (IsIconOnly)
         {
-            Padding = new Thickness(on ? 4 : 6, 0);
+            Padding = new Thickness(HasMenu ? on ? 2 : 3 : on ? 4 : 6, 0);
             MinimumWidthRequest = on ? 24 : 28;
         }
     }

@@ -17,6 +17,9 @@ body { overflow: auto; font: 13px "Segoe UI", sans-serif; color: var(--text); }
 #doc td { vertical-align: top; padding: 0 5.4pt; overflow-wrap: anywhere; }
 #doc td.vm { display: none; }
 #doc td.g { border: 0; }
+#doc.nogrid { --faint: transparent; }
+#doc p.bt { border-top: var(--mid, 0) !important; margin-top: 0 !important; }
+#doc p.bb { border-bottom: 0 !important; margin-bottom: 0 !important; padding-bottom: var(--gap) !important; }
 #doc tr { break-inside: avoid; }
 #doc img { max-width: 100%; vertical-align: baseline; cursor: default; }
 #doc a { color: inherit; text-decoration: inherit; }
@@ -121,19 +124,27 @@ body { overflow: auto; font: 13px "Segoe UI", sans-serif; color: var(--text); }
 /* ---- Khung bên ---- */
 aside { position: fixed; top: 0; bottom: 0; background: var(--panel); z-index: 4; display: flex; flex-direction: column; }
 #nav { left: 0; width: 260px; border-right: 1px solid var(--line); }
-#talk { right: 0; width: 280px; border-left: 1px solid var(--line); }
+#talk, #proof { right: 0; width: 280px; border-left: 1px solid var(--line); }
 body.nav { padding-left: 270px; }
-body.talk { padding-right: 290px; }
-body.talk #find { right: 306px; }
+body.talk, body.proof { padding-right: 290px; }
+body.talk #find, body.proof #find { right: 306px; }
 aside header { display: flex; justify-content: space-between; align-items: center; padding: 8px 8px 8px 14px; }
 aside > div { overflow: auto; padding: 4px 8px 16px; color: var(--muted); line-height: 1.5; }
 aside button { font: inherit; color: var(--text); background: transparent; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
 aside button:hover { background: var(--hover); }
 #nav > div button { display: block; width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#talk > div > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 6px; margin: 0 4px 10px; color: var(--text); cursor: pointer; }
-#talk small { display: block; color: var(--muted); }
-#talk p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#talk > div > div, #proof > div > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 6px; margin: 0 4px 10px; color: var(--text); cursor: pointer; }
+#talk small, #proof small { display: block; color: var(--muted); }
+#talk p, #proof p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #talk > div > div > div { text-align: right; }
+#proof > div > small { padding: 2px 6px 10px; }
+#proof > div > div { padding: 8px 12px; }
+#proof mark { color: #dc2626; background: rgb(220 38 38 / .1); border-radius: 3px; }
+#proof > div > div > div { display: flex; flex-wrap: wrap; gap: 6px; }
+#proof > div button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 5px; }
+#proof > div .fix { color: var(--blue); border-color: var(--blue); font-weight: 600; }
+#proof > div .all { display: block; width: calc(100% - 8px); margin: 0 4px 10px; padding: 7px 10px; color: #fff; background: var(--blue); border-color: var(--blue); }
+::highlight(proof) { text-decoration: underline wavy #dc2626; }
 
 /* ---- Hộp thoại ---- */
 #dlg { position: fixed; inset: 0; z-index: 9; background: rgb(0 0 0 / .32); display: grid; place-items: center; }

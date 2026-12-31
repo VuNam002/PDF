@@ -51,6 +51,32 @@ public static class ShadcnBuilderExtensions
             textBox.Resources["TextControlElevationBorderFocusedBrush"] = transparent;
         });
 
+        // MAUI vẽ viền Border xong mới dịch cả hình đi nửa độ dày nét, nên viền một điểm ảnh nhoè thành hai điểm nhạt màu.
+        // Đặt nét đúng chỗ ngay từ lúc vẽ rồi bỏ bước dịch: mọi khung sắc nét như viền trong menu chuột phải của màn Word.
+        foreach (var key in new[] { nameof(Border.StrokeShape), nameof(Border.StrokeThickness) })
+        {
+            Microsoft.Maui.Handlers.BorderHandler.Mapper.PrependToMapping(key, (handler, view) =>
+            {
+                if (view is Border { StrokeShape: Microsoft.Maui.Controls.Shapes.Shape shape } border && shape.StrokeThickness != border.StrokeThickness)
+                {
+                    shape.StrokeThickness = border.StrokeThickness;
+                }
+
+                if (handler.PlatformView.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>().FirstOrDefault() is { Tag: null } path)
+                {
+                    path.Tag = "shad-border";
+                    path.RenderTransform = null;
+                    path.RegisterPropertyChangedCallback(Microsoft.UI.Xaml.UIElement.RenderTransformProperty, (_, _) =>
+                    {
+                        if (path.RenderTransform is not null)
+                        {
+                            path.RenderTransform = null;
+                        }
+                    });
+                }
+            });
+        }
+
         // Công tắc: ẩn chữ On/Off gốc của Windows (nhãn Bật/Tắt do ShadSwitch vẽ); giữ nguyên màu mặc định của công tắc.
         Microsoft.Maui.Handlers.SwitchHandler.Mapper.AppendToMapping("ShadSwitchNoLabel", (handler, _) =>
         {

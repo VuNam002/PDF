@@ -1,10 +1,13 @@
 using System.Text.Json;
+using PdfTricc.Application.Common.Ai;
 using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
 using PdfTricc.Application.Common.Word.Docx;
+using PdfTricc.Features.AiChat.Views;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Editor.Views;
 using PdfTricc.Features.Home.Services;
+using PdfTricc.Features.WordDocs.Views;
 using PdfTricc.UI.Controls;
 
 namespace PdfTricc.Features.WordDocs.Pages;
@@ -52,6 +55,10 @@ public sealed record WordState
     public bool IsPainting { get; init; }
     public bool ShowsHeadings { get; init; }
     public bool ShowsComments { get; init; }
+
+    public bool ShowsErrors { get; init; }
+
+    public bool ShowsGrid { get; init; }
     public bool ShowsMarks { get; init; }
     public bool IsLink { get; init; }
 
@@ -79,6 +86,8 @@ public sealed record WordState
         IsPainting = m.GetProperty("painting").GetBoolean(),
         ShowsHeadings = m.GetProperty("nav").GetBoolean(),
         ShowsComments = m.GetProperty("talk").GetBoolean(),
+        ShowsErrors = m.GetProperty("proof").GetBoolean(),
+        ShowsGrid = m.GetProperty("grid").GetBoolean(),
         ShowsMarks = m.GetProperty("marks").GetBoolean(),
         IsLink = m.GetProperty("linked").GetBoolean(),
     };
@@ -86,7 +95,7 @@ public sealed record WordState
 
 /// <summary>Một tài liệu Word đang soạn. Mỗi tab một bộ riêng, xem <see cref="AppTabs"/>.</summary>
 public sealed partial class WordPageViewModel(
-    IAppNavigator appNavigator, AppTabs tabs, RecentFiles recent, IPdfEngine engine, ILicenseService license, LicenseDialog licenseDialog, RecoveryStore recovery)
+    IAppNavigator appNavigator, AppTabs tabs, RecentFiles recent, IPdfEngine engine, ILicenseService license, LicenseDialog licenseDialog, RecoveryStore recovery, IMcpHost mcpHost)
     : BaseViewModel(appNavigator)
 {
     private const string Filter = "Tài liệu Word (*.docx)\0*.docx\0";
@@ -434,6 +443,29 @@ public sealed partial class WordPageViewModel(
     }, "Không đọc được file");
 
     /// <summary>Gọi công cụ chụp một phần màn hình của Windows; ảnh nằm ở bảng tạm.</summary>
+    /// <summary>Nói thay gõ bằng công cụ có sẵn của Windows (Win+H): chữ hiện ở chỗ con trỏ.</summary>
+    [RelayCommand]
+    private async Task DictateAsync()
+    {
+        if (Editor is not { } editor)
+        {
+            return;
+        }
+
+        editor.FocusText();
+        await editor.CallAsync("word.focus()");
+        if (!VoiceTyping.IsVietnamese)
+        {
+            Toast.Info("Bàn phím đang không phải tiếng Việt", "Windows nghe theo ngôn ngữ bàn phím. Muốn nói tiếng Việt thì bấm Win + phím cách để chuyển sang Tiếng Việt.");
+        }
+
+        VoiceTyping.Toggle();
+    }
+
+    /// <summary>Thêm công cụ cho Trợ lý AI bằng máy chủ MCP.</summary>
+    [RelayCommand]
+    private Task AddInsAsync() => new McpServersDialog(mcpHost).ShowAsync();
+
     [RelayCommand]
     private Task ScreenshotAsync() => RunBusyAsync(async () =>
     {

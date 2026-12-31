@@ -9,6 +9,7 @@
                xmlns:views="clr-namespace:PdfTricc.Features.Editor.Views"
                x:Class="PdfTricc.Features.Editor.Pages.EditorPage"
                x:DataType="vm:EditorPageViewModel">
+    <Grid ColumnDefinitions="*,Auto">
     <Grid RowDefinitions="Auto,Auto,*,Auto" BackgroundColor="Transparent">
         <Grid.GestureRecognizers>
             <DropGestureRecognizer AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" />
@@ -102,14 +103,17 @@
                                     <controls:Toggle Text="I" FontAttributes="Italic" IsOn="{Binding TextItalic}" WidthRequest="34" HeightRequest="32" MinimumHeightRequest="32" Padding="0" ToolTipProperties.Text="Nghiêng (Ctrl+I)" />
                                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Underline}" Command="{Binding UnderlineCommand}" ToolTipProperties.Text="Gạch chân chữ đang chọn; bấm lại để bỏ (Ctrl+U)" />
                                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Strikethrough}" Command="{Binding StrikeCommand}" ToolTipProperties.Text="Gạch ngang chữ đang chọn; bấm lại để bỏ" />
-                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Highlighter}" Clicked="OnHighlight" ToolTipProperties.Text="Tô sáng chữ đang chọn (Ctrl+Shift+H)" />
-                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.CaseSensitive}" Clicked="OnCase" ToolTipProperties.Text="Đổi chữ HOA, chữ thường (Ctrl+Shift+A)" />
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Highlighter}" HasMenu="True" Clicked="OnHighlight" ToolTipProperties.Text="Tô sáng chữ đang chọn (Ctrl+Shift+H)" />
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.CaseSensitive}" HasMenu="True" Clicked="OnCase" ToolTipProperties.Text="Đổi chữ HOA, chữ thường (Ctrl+Shift+A)" />
                                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.Paintbrush}" Command="{Binding CopyStyleCommand}" ToolTipProperties.Text="Chổi định dạng: lấy kiểu chữ đang chọn rồi bấm vào dòng khác để áp dụng" />
                                     <controls:Popover x:Name="ColorPopover" PopoverWidth="222" VerticalOptions="Center">
-                                        <VerticalStackLayout Spacing="1" WidthRequest="34" BackgroundColor="Transparent" ToolTipProperties.Text="Màu chữ">
+                                        <HorizontalStackLayout BackgroundColor="Transparent" ToolTipProperties.Text="Màu chữ">
+                                        <VerticalStackLayout Spacing="1" WidthRequest="28">
                                             <Label Text="A" FontFamily="{x:Static themes:ShadTheme.FontSemibold}" FontSize="15" HorizontalOptions="Center" />
                                             <BoxView HeightRequest="4" WidthRequest="22" HorizontalOptions="Center" Color="{Binding TextColor}" />
                                         </VerticalStackLayout>
+                                        <Label Text="▾" FontSize="12" VerticalOptions="Center" />
+                                        </HorizontalStackLayout>
                                     </controls:Popover>
                                 </HorizontalStackLayout>
                             </VerticalStackLayout>
@@ -119,7 +123,7 @@
                                 <HorizontalStackLayout Spacing="4" HeightRequest="34">
                                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.List}" IsActive="{Binding IsBulleted}" Command="{Binding ToggleListCommand}" CommandParameter="{x:Static models:PdfList.Bullet}" ToolTipProperties.Text="Gạch đầu dòng; bấm lại để bỏ" />
                                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ListOrdered}" IsActive="{Binding IsNumbered}" Command="{Binding ToggleListCommand}" CommandParameter="{x:Static models:PdfList.Number}" ToolTipProperties.Text="Đánh số 1, 2, 3; bấm lại để bỏ" />
-                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ListChevronsUpDown}" Clicked="OnSpacing" ToolTipProperties.Text="Giãn dòng" />
+                                    <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ListChevronsUpDown}" HasMenu="True" Clicked="OnSpacing" ToolTipProperties.Text="Giãn dòng" />
                                 </HorizontalStackLayout>
                                 <HorizontalStackLayout Spacing="4" HeightRequest="32">
                                     <controls:RibbonButton Icon="{x:Static themes:LucideIcons.AlignLeft}" IsActive="{Binding IsAlignedLeft}" Command="{Binding AlignTextCommand}" CommandParameter="{x:Static models:PdfAlign.Left}" ToolTipProperties.Text="Căn trái" />
@@ -142,7 +146,7 @@
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Chữ ký và scan" ShortTitle="Chữ ký">
                             <VerticalStackLayout Spacing="1">
-                                <controls:RibbonButton x:Name="SignatureTool" Text="Chữ ký/Dấu ▾" Icon="{x:Static themes:LucideIcons.Stamp}" Clicked="OnStamp" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Đóng dấu có sẵn, tạo dấu riêng, hoặc lấy chữ ký, dấu từ trang" />
+                                <controls:RibbonButton x:Name="SignatureTool" Text="Chữ ký/Dấu ▾" Icon="{x:Static themes:LucideIcons.Stamp}" HasMenu="True" Clicked="OnStamp" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Đóng dấu có sẵn, tạo dấu riêng, hoặc lấy chữ ký, dấu từ trang" />
                                 <controls:RibbonButton x:Name="CoverTool" Text="Che và gõ đè" Icon="{x:Static themes:LucideIcons.Eraser}" Command="{Binding ChooseToolCommand}" CommandParameter="{x:Static vm:EditorTool.Cover}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Che chữ cũ trên trang scan rồi gõ chữ mới. Chỉ che bằng mắt, không dùng để giấu thông tin mật" />
                                 <controls:RibbonButton Text="Nhận dạng chữ" Icon="{x:Static themes:LucideIcons.ScanText}" Command="{Binding RecognizeTextCommand}" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Đọc chữ trong ảnh scan để tìm, chép và xuất chữ được (OCR)" />
                             </VerticalStackLayout>
@@ -186,11 +190,11 @@
                                 </VerticalStackLayout>
                                 <VerticalStackLayout Spacing="4">
                                     <HorizontalStackLayout Spacing="4">
-                                        <controls:RibbonButton Text="Màu nét" Icon="{x:Static themes:LucideIcons.Baseline}" Clicked="OnStrokeColor" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Màu nét của hình sẽ vẽ" />
+                                        <controls:RibbonButton Text="Màu nét" Icon="{x:Static themes:LucideIcons.Baseline}" HasMenu="True" Clicked="OnStrokeColor" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Màu nét của hình sẽ vẽ" />
                                         <BoxView WidthRequest="16" HeightRequest="16" VerticalOptions="Center" CornerRadius="3" Color="{Binding StrokeColorView}" />
                                     </HorizontalStackLayout>
                                     <HorizontalStackLayout Spacing="4">
-                                        <controls:RibbonButton Text="Màu nền" Icon="{x:Static themes:LucideIcons.PaintBucket}" Clicked="OnFillColor" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Màu tô bên trong khung, elip, bảng sẽ vẽ" />
+                                        <controls:RibbonButton Text="Màu nền" Icon="{x:Static themes:LucideIcons.PaintBucket}" HasMenu="True" Clicked="OnFillColor" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Màu tô bên trong khung, elip, bảng sẽ vẽ" />
                                         <BoxView WidthRequest="16" HeightRequest="16" VerticalOptions="Center" CornerRadius="3" Color="{Binding FillColorView}" />
                                     </HorizontalStackLayout>
                                 </VerticalStackLayout>
@@ -205,8 +209,8 @@
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Chữ">
                             <HorizontalStackLayout Spacing="2">
-                                <controls:RibbonButton Text="Ngày tháng" Icon="{x:Static themes:LucideIcons.CalendarDays}" IsLarge="True" Clicked="OnDate" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Chèn ngày hôm nay" />
-                                <controls:RibbonButton Text="Ký hiệu" Icon="{x:Static themes:LucideIcons.Omega}" IsLarge="True" Clicked="OnSymbol" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Chèn ký hiệu đặc biệt" />
+                                <controls:RibbonButton Text="Ngày tháng" Icon="{x:Static themes:LucideIcons.CalendarDays}" IsLarge="True" HasMenu="True" Clicked="OnDate" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Chèn ngày hôm nay" />
+                                <controls:RibbonButton Text="Ký hiệu" Icon="{x:Static themes:LucideIcons.Omega}" IsLarge="True" HasMenu="True" Clicked="OnSymbol" IsEnabled="{Binding CanEdit}" ToolTipProperties.Text="Chèn ký hiệu đặc biệt" />
                             </HorizontalStackLayout>
                         </controls:RibbonGroup>
                     </controls:RibbonPanel>
@@ -275,7 +279,7 @@
                             <HorizontalStackLayout Spacing="2">
                                 <controls:RibbonButton Text="Cuộn liền" Icon="{x:Static themes:LucideIcons.GalleryVertical}" IsLarge="True" IsActive="{Binding IsContinuous}" Command="{Binding ToggleContinuousCommand}" ToolTipProperties.Text="Cuộn liền qua các trang; tắt đi thì mỗi lần hiện một trang" />
                                 <controls:RibbonButton Text="Hai trang" Icon="{x:Static themes:LucideIcons.BookOpen}" IsLarge="True" IsActive="{Binding IsTwoPages}" Command="{Binding ToggleTwoPagesCommand}" ToolTipProperties.Text="Xếp hai trang cạnh nhau như mở sách" />
-                                <controls:RibbonButton Text="Tự cuộn" Icon="{x:Static themes:LucideIcons.ScrollText}" IsLarge="True" Clicked="OnAutoScroll" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Trang tự chạy xuống; bấm vào trang hoặc Esc để dừng" />
+                                <controls:RibbonButton Text="Tự cuộn" Icon="{x:Static themes:LucideIcons.ScrollText}" IsLarge="True" HasMenu="True" Clicked="OnAutoScroll" IsEnabled="{Binding HasDocument}" ToolTipProperties.Text="Trang tự chạy xuống; bấm vào trang hoặc Esc để dừng" />
                             </HorizontalStackLayout>
                         </controls:RibbonGroup>
                         <controls:RibbonGroup Title="Màn hình">
@@ -307,7 +311,7 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding HasDocument}">
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*" IsVisible="{Binding HasDocument}">
             <BoxView Grid.Column="1" Grid.ColumnSpan="2" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Secondary}, Dark={x:Static themes:ShadcnColors.DarkMuted}}" />
             <controls:RibbonRail Grid.Column="0" ZIndex="2" WidthRequest="48" Padding="0,8" Spacing="4" BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
                 <controls:RibbonButton x:Name="PagesSide" Icon="{x:Static themes:LucideIcons.Files}" IconSize="19" WidthRequest="38" HeightRequest="38" Padding="0" HorizontalOptions="Center" Command="{Binding ShowSideCommand}" CommandParameter="{x:Static vm:SidePanel.Pages}" ToolTipProperties.Text="Các trang" />
@@ -370,14 +374,6 @@
                 </Border.GestureRecognizers>
                 <Label Text="{x:Static themes:LucideIcons.Sparkles}" FontFamily="{x:Static themes:ShadTheme.FontIcon}" FontSize="24" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
             </Border>
-
-            <!-- Cửa sổ chat chiếm cột riêng: trang co lại nhường chỗ, không đè lên nội dung -->
-            <Grid Grid.Column="3" x:Name="ChatDock" IsVisible="False" ColumnDefinitions="1,340"
-                  BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
-                <BoxView Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
-                <Border Grid.Column="1" x:Name="ChatFloat" VerticalOptions="Fill" Padding="0" StrokeThickness="0"
-                        BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}" />
-            </Grid>
         </Grid>
 
         <Grid x:Name="OrganizeHost" Grid.Row="2" IsVisible="False" />
@@ -413,9 +409,20 @@
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ZoomOut}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding ZoomOutCommand}" ToolTipProperties.Text="Thu nhỏ (Ctrl -)" />
                 <Slider WidthRequest="120" Maximum="2" Minimum="-2" Value="{Binding ZoomSlider}" VerticalOptions="Center" ToolTipProperties.Text="Kéo để phóng to, thu nhỏ" />
                 <controls:RibbonButton Icon="{x:Static themes:LucideIcons.ZoomIn}" WidthRequest="30" HeightRequest="28" Padding="0" Command="{Binding ZoomInCommand}" ToolTipProperties.Text="Phóng to (Ctrl +)" />
-                <controls:ShadButton Text="{Binding ZoomText}" FontSize="12" Variant="Ghost" WidthRequest="56" HeightRequest="28" MinimumHeightRequest="28" Padding="0"
+                <controls:ShadButton Text="{Binding ZoomText, StringFormat='{0} ▾'}" FontSize="12" Variant="Ghost" WidthRequest="64" HeightRequest="28" MinimumHeightRequest="28" Padding="0"
                                      Clicked="OnZoomMenu" ToolTipProperties.Text="Chọn mức thu phóng" />
             </HorizontalStackLayout>
+        </Grid>
+    </Grid>
+
+        <Grid Grid.Column="1" IsVisible="{Binding HasDocument}">
+            <!-- Khung chat chiếm cột riêng, cao hết màn như bên màn Word: cả thanh công cụ và trang co lại nhường chỗ -->
+            <Grid x:Name="ChatDock" IsVisible="False" ColumnDefinitions="Auto,340"
+                  BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
+                <BoxView WidthRequest="{x:Static themes:ShadTheme.Hairline}" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
+                <Border Grid.Column="1" x:Name="ChatFloat" VerticalOptions="Fill" Padding="0" StrokeThickness="0"
+                        BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}" />
+            </Grid>
         </Grid>
     </Grid>
 </core:BaseView>

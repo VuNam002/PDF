@@ -116,6 +116,14 @@ internal static class ImageFiles
         return decoder.OrientedPixelWidth != decoder.PixelWidth ? await EncodeAsync(pixels, height, width, jpeg: true, 96) : await EncodeAsync(pixels, width, height, jpeg: true, 96);
     }
 
+    /// <summary>Số điểm ảnh ngang, dọc của một ảnh PNG, JPEG…</summary>
+    public static async Task<(double Width, double Height)> SizeAsync(byte[] image)
+    {
+        using var stream = new MemoryStream(image).AsRandomAccessStream();
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        return (decoder.OrientedPixelWidth, decoder.OrientedPixelHeight);
+    }
+
     /// <summary>PNG giữ nguyên phần trong suốt và cỡ thật của hình.</summary>
     public static Task<byte[]> ToPngAsync(PdfPicture picture) =>
         EncodeAsync(picture.Pixels, (uint)picture.Width, (uint)picture.Height, jpeg: false, picture.Width * 72 / picture.Bounds.Width, BitmapAlphaMode.Straight);

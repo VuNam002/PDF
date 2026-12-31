@@ -201,13 +201,13 @@ public sealed partial class DocxFile
         {
             var all = lines.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(':')).Where(l => l.Length == 4).ToDictionary(l => l[0]);
             var result = new List<object>();
-            foreach (var side in new[] { "top", "left", "bottom", "right" })
+            foreach (var side in new[] { "top", "left", "bottom", "right" }.Concat(isCell ? SlantSides : ["between"]))
             {
                 if (all.TryGetValue(side, out var line))
                 {
                     result.Add(new XElement(W + side, new XAttribute(W + "val", line[1]), new XAttribute(W + "sz", line[2]), new XAttribute(W + "space", isCell ? 0 : side is "left" or "right" ? 4 : 1), new XAttribute(W + "color", line[3])));
                 }
-                else if (isCell)
+                else if (isCell && !SlantSides.Contains(side))
                 {
                     result.Add(new XElement(W + side, new XAttribute(W + "val", "nil")));
                 }

@@ -188,7 +188,7 @@ public sealed class HomePage : BaseView
 
     private Border WordTool()
     {
-        var tile = Tile("Word", Picture(AppIcons.Word, 34));
+        var tile = Tile("Word ▾", Picture(AppIcons.Word, 34));
         ToolTipProperties.SetText(tile, "Soạn tài liệu Word mới, hoặc mở file .docx để sửa");
         OnTap(tile, () => ShadMenu.Show(
         [

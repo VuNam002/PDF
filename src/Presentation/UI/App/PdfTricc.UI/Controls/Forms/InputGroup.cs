@@ -38,7 +38,7 @@ public class InputGroup : Border
         Padding = new Thickness(10, 0);
         MinimumHeightRequest = 36;
         StrokeThickness = ShadTheme.Hairline;
-        StrokeShape = new RoundRectangle { CornerRadius = 6 };
+        StrokeShape = new RoundRectangle { CornerRadius = ShadTheme.FieldRadius };
         this.SetToken(BackgroundColorProperty, ShadToken.Background);
         this.SetTokenBrush(StrokeProperty, ShadToken.Input);
         Entry.Focused += (_, _) => this.SetTokenBrush(StrokeProperty, ShadToken.Ring);

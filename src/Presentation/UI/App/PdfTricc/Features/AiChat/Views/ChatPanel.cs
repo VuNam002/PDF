@@ -325,6 +325,13 @@ internal sealed class ChatPanel : ContentView
         name.MaximumWidthRequest = 130;
         name.VerticalOptions = LayoutOptions.Center;
         var row = new HorizontalStackLayout { Spacing = 6, Children = { sign, name } };
+        if (isPicture)
+        {
+            // Gắn vào hình và tên chứ không vào cả thẻ, để bấm dấu X chỉ bỏ file.
+            Shad.OnTap(sign, () => ShowPictureAsync(file).FireAndForget());
+            Shad.OnTap(name, () => ShowPictureAsync(file).FireAndForget());
+        }
+
         if (remove is not null)
         {
             var cross = IconButton(LucideIcons.X, "Bỏ file này", remove);
@@ -334,8 +341,16 @@ internal sealed class ChatPanel : ContentView
         }
 
         var chip = Chip(row);
-        ToolTipProperties.SetText(chip, file.Name);
+        ToolTipProperties.SetText(chip, isPicture ? $"{file.Name}: bấm để xem ảnh" : file.Name);
         return chip;
+    }
+
+    private static async Task ShowPictureAsync(ChatFile file)
+    {
+        var bytes = file.Pictures[0];
+        var (width, height) = await ImageFiles.SizeAsync(bytes);
+        var density = DeviceDisplay.MainDisplayInfo.Density is > 0 and var d ? d : 1;
+        ShadDialog.ShowPicture(ImageSource.FromStream(() => new MemoryStream(bytes)), new Size(width / density, height / density), file.Name);
     }
 
     private void UpdateProvider() => _provider.Text = $"{AiSettings.NameOf(AiSettings.Provider)} · {ModelName(AiSettings.Model)}";

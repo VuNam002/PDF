@@ -46,7 +46,7 @@ public class Combobox : ContentView
             Padding = new Thickness(12, 0),
             MinimumHeightRequest = 36,
             StrokeThickness = ShadTheme.Hairline,
-            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 6 }
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = ShadTheme.FieldRadius }
         };
         _trigger.SetToken(BackgroundColorProperty, ShadToken.Background);
         _trigger.SetTokenBrush(Border.StrokeProperty, ShadToken.Input);
@@ -351,7 +351,7 @@ public class DatePickerField : ContentView
             Padding = new Thickness(12, 0),
             MinimumHeightRequest = 36,
             StrokeThickness = ShadTheme.Hairline,
-            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 6 }
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = ShadTheme.FieldRadius }
         };
         _trigger.SetToken(BackgroundColorProperty, ShadToken.Background);
         _trigger.SetTokenBrush(Border.StrokeProperty, ShadToken.Input);

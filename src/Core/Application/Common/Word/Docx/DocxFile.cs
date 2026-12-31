@@ -314,6 +314,11 @@ public sealed partial class DocxFile
                 css.Append($"border-{line.Name.LocalName}:{BorderCss(line)};");
             }
 
+            if (lines.Element(W + "between") is { } between && between.Val() is not (null or "nil" or "none"))
+            {
+                css.Append($"--mid:{BorderCss(between)};"); // kẻ giữa các đoạn liền nhau, xem joinBorders của editor.js
+            }
+
             css.Append("padding:1pt 4pt;");
         }
 
@@ -450,6 +455,13 @@ public sealed partial class DocxFile
                 css.Append(tcPr?.Element(W + "vAlign").Val() switch { "center" => "vertical-align:middle;", "bottom" => "vertical-align:bottom;", _ => string.Empty });
 
                 html.Append($"<td data-id=\"{cellId}\"");
+                var slants = SlantSides.Select(side => tcPr?.Element(W + "tcBorders")?.Element(W + side)).OfType<XElement>().Where(l => l.Val() is not (null or "nil" or "none"))
+                    .Select(l => $"{l.Name.LocalName}:{l.Val()}:{Number(l.Val("sz")) ?? 4:0}:{DocxRunFormat.Hex(l.Val("color")) ?? "000000"}").ToList();
+                if (slants.Count > 0)
+                {
+                    html.Append($" data-dg=\"{Encode(string.Join(';', slants))}\"");
+                }
+
                 if (cell.Span > 1)
                 {
                     html.Append($" data-span=\"{cell.Span}\" colspan=\"{cell.Span}\"");
@@ -506,6 +518,8 @@ public sealed partial class DocxFile
             grid[i] = grid[i] < 1 ? each : grid[i];
         }
     }
+
+    private static readonly string[] SlantSides = ["tl2br", "tr2bl"]; // hai đường chéo của ô
 
     private static string BorderCss(XElement? border)
     {

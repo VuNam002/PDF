@@ -212,6 +212,7 @@ function selectionPath() {
 function commit(kind) {
     tidy(root);
     renumber();
+    joinBorders();
     stale(observer.takeRecords());
     const html = [...root.children].map(htmlOf), last = history[at], now = Date.now(), doc = JSON.stringify(setup) + notes;
     if (last && last.html.length === html.length && last.html.every((h, i) => h === html[i]) && last.full === doc) {
@@ -1826,7 +1827,7 @@ function layout() {
 
 function setZoom(to) {
     const steps = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2, 3], middle = (scrollY + innerHeight / 2) / zoom;
-    const next = to === 'in' ? steps.find(s => s > zoom + 0.001) ?? 3 : to === 'out' ? steps.findLast(s => s < zoom - 0.001) ?? 0.5 : to === 'width' ? (document.body.clientWidth - (nav.hidden ? 0 : 270) - (talk.hidden ? 0 : 290) - 40) / (page.w * PX) : to === 'page' ? (innerHeight - 40) / (page.h * PX) : +to;
+    const next = to === 'in' ? steps.find(s => s > zoom + 0.001) ?? 3 : to === 'out' ? steps.findLast(s => s < zoom - 0.001) ?? 0.5 : to === 'width' ? (document.body.clientWidth - (nav.hidden ? 0 : 270) - (talk.hidden && proof.hidden ? 0 : 290) - 40) / (page.w * PX) : to === 'page' ? (innerHeight - 40) / (page.h * PX) : +to;
     zoom = Math.min(3, Math.max(0.4, next));
     layout();
     scrollTo(scrollX, middle * zoom - innerHeight / 2);
@@ -1841,6 +1842,7 @@ let telling = false, words = 0, counting = 0;
 function after() {
     layout();
     if (!finder.hidden) search(true);
+    if (!proof.hidden) { clearTimeout(proofing); proofing = setTimeout(showProof, 600); }
     clearTimeout(counting);
     counting = setTimeout(() => {
         words = 0;
@@ -1871,7 +1873,7 @@ function status() {
         style: p?.dataset.style ?? plain, align: s ? { start: 'left', end: 'right' }[s.textAlign] ?? s.textAlign : 'left', list: p ? kindOf(p) : '',
         line: p ? +(getComputedStyle(p).getPropertyValue('--k') || 1) : 1, table: !!(p && cellOf(p)),
         page: box ? Math.min(pages, Math.max(1, Math.floor((box.top - top) / zoom / (page.h * PX + GAP)) + 1)) : 1, pages, words, zoom,
-        undo: at > 0, redo: at < history.length - 1, dirty: !!history[at] && history[at].version !== savedVersion, version: history[at]?.version ?? 0, painting: !!painter, nav: !nav.hidden, talk: !talk.hidden, marks: root.classList.contains('marks'), linked: !!(p && linkOf(node)), chosen: !!r && !r.collapsed,
+        undo: at > 0, redo: at < history.length - 1, dirty: !!history[at] && history[at].version !== savedVersion, version: history[at]?.version ?? 0, painting: !!painter, nav: !nav.hidden, talk: !talk.hidden, proof: !proof.hidden, marks: root.classList.contains('marks'), grid: !root.classList.contains('nogrid'), linked: !!(p && linkOf(node)), chosen: !!r && !r.collapsed,
     };
 }
 
@@ -2052,22 +2054,82 @@ root.addEventListener('mouseup', () => {
 const SIDES = ['top', 'left', 'bottom', 'right'];
 const LINES = { solid: 'single', double: 'double', dashed: 'dashed', dotted: 'dotted' };
 
-/** Viền đang có, dạng "top:single:4:000000;…" như C# đọc. */
+/** Viền đang có, dạng "top:single:4:000000;…" như C# đọc. Đoạn có thêm "between" (giữa các đoạn liền nhau), ô có thêm hai đường chéo. */
 function bordersOf(el) {
-    const s = getComputedStyle(el);
-    return SIDES.filter(side => LINES[s.getPropertyValue(`border-${side}-style`)] && parseFloat(s.getPropertyValue(`border-${side}-width`)) > 0 && hex(s.getPropertyValue(`border-${side}-color`)) !== 'DCDFE5')
-        .map(side => {
-            const kind = s.getPropertyValue(`border-${side}-style`), width = pt(el.style.getPropertyValue(`border-${side}-width`) || s.getPropertyValue(`border-${side}-width`)) ?? 0.5;
-            return `${side}:${LINES[kind]}:${Math.max(4, Math.round(width * 8 / (kind === 'double' ? 3 : 1)))}:${hex(s.getPropertyValue(`border-${side}-color`)) || '000000'}`;
-        }).join(';');
+    const joined = JOINS.filter(c => el.classList.contains(c));
+    el.classList.remove(...joined); // hai lớp này chỉ để hiện, che mất viền thật
+    const s = getComputedStyle(el), found = SIDES.map(side => {
+        const kind = s.getPropertyValue(`border-${side}-style`), color = hex(s.getPropertyValue(`border-${side}-color`));
+        if (!LINES[kind] || !(parseFloat(s.getPropertyValue(`border-${side}-width`)) > 0) || !color || color === 'DCDFE5') return '';
+        const width = pt(el.style.getPropertyValue(`border-${side}-width`) || s.getPropertyValue(`border-${side}-width`)) ?? 0.5;
+        return `${side}:${lineCode(width, kind, color)}`;
+    });
+    el.classList.add(...joined);
+    const mid = /^([\d.]+)pt (\w+) #(\w{6})$/.exec(el.style.getPropertyValue('--mid').trim());
+    if (mid && LINES[mid[2]]) found.push(`between:${lineCode(+mid[1], mid[2], mid[3].toUpperCase())}`);
+    if (el.dataset.dg) found.push(el.dataset.dg);
+    return found.filter(Boolean).join(';');
 }
 
+const JOINS = ['bt', 'bb'];
+const lineCode = (width, kind, color) => `${LINES[kind]}:${Math.max(4, Math.round(width * 8 / (kind === 'double' ? 3 : 1)))}:${color}`;
+const hasLine = (el, side) => bordersOf(el).split(';').some(l => l.startsWith(side + ':'));
+
+let pen = { kind: 'solid', width: 0.5, color: '000000' }; // nét đang dùng, đổi trong hộp Viền và tô nền
+const penCss = () => `${pen.kind === 'double' ? Math.max(2.25, pen.width * 3) : pen.width}pt ${pen.kind} #${pen.color}`;
+
 function setBorder(p, side, line = '0.75pt solid #000000') {
-    if (side === 'none') SIDES.forEach(s => p.style.setProperty(`border-${s}`, 'none'));
+    if (side === 'none') { SIDES.forEach(s => p.style.setProperty(`border-${s}`, 'none')); p.style.removeProperty('--mid'); }
     else if (side === 'box') SIDES.forEach(s => p.style.setProperty(`border-${s}`, line));
-    else p.style.setProperty(`border-${side}`, bordersOf(p).includes(side + ':') ? 'none' : line);
+    else if (side === 'between') line === 'none' ? p.style.removeProperty('--mid') : p.style.setProperty('--mid', line);
+    else p.style.setProperty(`border-${side}`, line);
     p.dataset.bd = bordersOf(p);
     p.style.padding = p.dataset.bd ? '1pt 4pt' : '';
+}
+
+/** Các đoạn liền nhau có viền giống hệt thì Word gộp chung một khung; ở đây cũng hiện như vậy. */
+function joinBorders() {
+    const all = [...root.querySelectorAll('p[style*="border"], p[style*="--mid"], p.bt, p.bb')], keys = new Map();
+    for (const p of all) { const b = bordersOf(p); if (b) keys.set(p, [b, p.style.marginLeft, p.style.marginRight, p.style.textIndent].join('|')); }
+    const same = (p, q) => !!p && !!q && keys.has(p) && keys.get(p) === keys.get(q);
+    for (const p of all) {
+        const next = p.nextElementSibling, up = same(p, p.previousElementSibling), down = same(p, next);
+        if (p.classList.contains('bt') !== up) p.classList.toggle('bt', up);
+        if (p.classList.contains('bb') !== down) p.classList.toggle('bb', down);
+        if (!p.className) p.removeAttribute('class');
+        const gap = down ? Math.max(pt(p.style.marginBottom || '0') ?? 0, pt(next.style.marginTop || '0') ?? 0) + 1 + 'pt' : '';
+        if (p.style.getPropertyValue('--gap') !== gap) gap ? p.style.setProperty('--gap', gap) : p.style.removeProperty('--gap');
+    }
+}
+
+/** Kẻ viền như nút Viền của Word: con trỏ trong bảng thì kẻ các ô, ngoài bảng thì kẻ các đoạn. Bấm lại loại đang có thì bỏ. */
+function drawBorders(kind, isFixed = false) {
+    if (cellsIn(ready()).length) return cellBorder(kind, isFixed);
+    if (kind === 'insideV' || kind === 'tl2br' || kind === 'tr2bl') return warn('Loại viền này chỉ dùng trong bảng.');
+    const ps = parasIn(ready()), sides = kind === 'all' ? [...SIDES, 'between'] : kind === 'outside' ? SIDES : kind === 'inside' || kind === 'insideH' ? ['between'] : [kind];
+    if (sides[0] === 'between' && ps.length < 2) return warn('Hãy chọn từ hai đoạn trở lên, hoặc đặt con trỏ trong bảng.');
+    const isOn = !isFixed && kind !== 'all' && kind !== 'none' && ps.every(p => sides.every(s => hasLine(p, s)));
+    for (const p of ps) sides.forEach(s => setBorder(p, s, isOn ? 'none' : penCss()));
+    commit('format');
+}
+
+function borderDialog() {
+    const cells = cellsIn(ready()), first = cells[0] ?? parasIn(ready())[0], fill = hex(getComputedStyle(first).backgroundColor);
+    ask('Viền và tô nền', [
+        { id: 'kind', label: 'Kẻ viền', type: 'select', value: 'outside', options: [['', 'Giữ nguyên'], ['none', 'Không viền'], ['outside', 'Bao ngoài'], ['all', 'Tất cả'], ['inside', 'Bên trong'], ['top', 'Trên'], ['bottom', 'Dưới'], ['left', 'Trái'], ['right', 'Phải'], ...(cells.length ? [['insideH', 'Trong, ngang'], ['insideV', 'Trong, dọc'], ['tl2br', 'Chéo xuống'], ['tr2bl', 'Chéo lên']] : [])] },
+        { id: 'line', label: 'Kiểu nét', type: 'select', value: pen.kind, options: [['solid', 'Nét liền'], ['double', 'Nét đôi'], ['dashed', 'Nét đứt'], ['dotted', 'Nét chấm']] },
+        { id: 'width', label: 'Độ dày', type: 'select', value: String(pen.width), options: [0.5, 0.75, 1, 1.5, 2.25, 3, 4.5, 6].map(w => [String(w), String(w).replace('.', ',') + ' pt']) },
+        { id: 'color', label: 'Màu viền', type: 'color', value: '#' + pen.color },
+        { id: 'fill', label: 'Tô nền', type: 'check', value: !!fill }, { id: 'back', label: 'Màu nền', type: 'color', value: '#' + (fill || 'FFF2CC') },
+        { type: 'info', label: `Áp dụng cho ${cells.length ? 'các ô đang chọn' : 'các đoạn đang chọn'}. Kiểu nét này được giữ cho những lần kẻ viền sau.` },
+    ], v => {
+        pen = { kind: v.line, width: +v.width, color: v.color.slice(1).toUpperCase() };
+        asOne(() => {
+            if (v.kind) drawBorders(v.kind, true);
+            const back = v.fill ? v.back.slice(1).toUpperCase() : '';
+            if (back !== fill) cellsIn(ready()).length ? cellShade(back || null) : paragraphs(p => setShade(p, back || null));
+        });
+    });
 }
 
 function setShade(p, color) {
@@ -2418,9 +2480,11 @@ function showNav() {
 }
 
 function togglePane(pane) {
+    const other = pane === talk ? proof : pane === proof ? talk : null; // hai khung cùng nằm bên phải
+    if (other && !other.hidden) togglePane(other);
     pane.hidden = !pane.hidden;
     document.body.classList.toggle(pane.id, !pane.hidden);
-    pane === nav ? showNav() : showTalk();
+    pane === nav ? showNav() : pane === talk ? showTalk() : showProof();
     layout();
     tell();
 }
@@ -2694,7 +2758,7 @@ function splitCell() {
 
 function cellShade(color) {
     const cells = needCells();
-    for (const c of cells) { c.dataset.fill = color ?? ''; c.style.background = color ? '#' + color : 'transparent'; }
+    for (const c of cells) { c.dataset.fill = color ?? ''; c.style.backgroundColor = color ? '#' + color : 'transparent'; }
     if (cells.length) commit('table');
 }
 
@@ -2702,32 +2766,55 @@ function edge(c, side, line) {
     c.style.setProperty(`border-${side}`, line ?? '1px dashed var(--faint)');
 }
 
-function cellBorder(kind, line = '0.5pt solid #000000') {
+const ACROSS = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+
+/** Hai đường chéo của ô, vẽ bằng nền vì trình duyệt không có viền chéo. */
+function drawSlants(c) {
+    c.style.backgroundImage = (c.dataset.dg ?? '').split(';').filter(Boolean).map(l => {
+        const [way, kind, size, color] = l.split(':'), width = Math.max(1, size / 6), dash = kind === 'dotted' ? `${width} ${width * 2}` : kind.startsWith('dash') ? `${width * 4} ${width * 3}` : 'none';
+        const ends = way === 'tl2br' ? 'x1="0" y1="0" x2="100" y2="100"' : 'x1="100" y1="0" x2="0" y2="100"';
+        return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><line ${ends} stroke="#${color}" stroke-width="${width}" stroke-dasharray="${dash}" vector-effect="non-scaling-stroke"/></svg>`)}")`;
+    }).join(', ');
+    c.style.backgroundSize = c.dataset.dg ? '100% 100%' : '';
+}
+
+function cellBorder(kind, isFixed = false) {
     const cells = needCells();
     if (!cells.length) return;
-    const rows = rowsOf(cells[0].closest('table')), at = cells.map(c => { const l = startsOf(c.parentNode).get(c), t = rows.indexOf(c.parentNode); return { c, l, r: l + spanOf(c), t, b: t + (c.rowSpan || 1) }; });
-    const [L, R, T, B] = [Math.min(...at.map(a => a.l)), Math.max(...at.map(a => a.r)), Math.min(...at.map(a => a.t)), Math.max(...at.map(a => a.b))];
-    for (const { c, l, r, t, b } of at) {
-        const out = { left: l === L, right: r === R, top: t === T, bottom: b === B };
-        for (const side of SIDES) {
-            if (kind === 'all') edge(c, side, line);
-            else if (kind === 'none') edge(c, side);
-            else if (kind === 'outside') { if (out[side]) edge(c, side, line); }
-            else if (kind === 'inside') { if (!out[side]) edge(c, side, line); }
-            else if (kind === side && out[side]) edge(c, side, line);
+    const toggles = !isFixed && kind !== 'all' && kind !== 'none', touched = new Set();
+    if (kind === 'tl2br' || kind === 'tr2bl' || kind === 'none') {
+        const isOn = toggles && cells.every(c => hasLine(c, kind));
+        for (const c of cells) {
+            const rest = kind === 'none' ? [] : (c.dataset.dg ?? '').split(';').filter(l => l && !l.startsWith(kind + ':'));
+            if (kind !== 'none' && !isOn) rest.push(`${kind}:${lineCode(pen.kind === 'double' ? pen.width * 3 : pen.width, pen.kind, pen.color)}`);
+            rest.length ? c.dataset.dg = rest.join(';') : delete c.dataset.dg;
+            drawSlants(c);
+            touched.add(c);
         }
     }
-    // Mép chung thuộc về cả hai ô: ô bên cạnh phải đổi theo thì viền mới thật sự mất.
-    if (kind === 'none') {
-        const table = cells[0].closest('table');
-        rows.forEach((tr, i) => { const map = startsOf(tr); for (const c of cellsOf(tr)) {
-            if (cells.includes(c) || c.closest('table') !== table) continue;
-            const l = map.get(c), r = l + spanOf(c), b = i + (c.rowSpan || 1), inRows = i < B && b > T, inColumns = l < R && r > L;
-            const side = inRows && r === L ? 'right' : inRows && l === R ? 'left' : inColumns && b === T ? 'bottom' : inColumns && i === B ? 'top' : null;
-            if (side) { edge(c, side); c.dataset.bd = bordersOf(c); }
-        } });
+    if (kind !== 'tl2br' && kind !== 'tr2bl') {
+        // Mỗi hàng của ô gộp dọc là một phần tử riêng trong file; own là ô đang hiện ra.
+        const rows = [];
+        rowsOf(cells[0].closest('table')).forEach((tr, t) => {
+            const map = startsOf(tr);
+            rows.push(cellsOf(tr).map(c => { const l = map.get(c); return { c, l, r: l + spanOf(c), t, own: c.dataset.vm === 'cont' ? rows[t - 1]?.find(u => u.l === l)?.own ?? c : c }; }));
+        });
+        const beside = (u, side) => side === 'left' || side === 'right'
+            ? rows[u.t].filter(n => side === 'left' ? n.r === u.l : n.l === u.r)
+            : (rows[u.t + (side === 'top' ? -1 : 1)] ?? []).filter(n => n.l < u.r && n.r > u.l);
+        const chosen = rows.flat().filter(u => cells.includes(u.own)), inside = new Set(chosen), edges = [];
+        for (const u of chosen) for (const side of SIDES) {
+            const near = beside(u, side), isIn = near.some(n => inside.has(n)), isFlat = side === 'top' || side === 'bottom';
+            if (near.some(n => n.own === u.own)) continue; // vạch nằm trong ô gộp
+            if (kind === 'all' || kind === 'none' || (kind === 'outside' || kind === side) && !isIn || isIn && (kind === 'inside' || kind === (isFlat ? 'insideH' : 'insideV'))) edges.push([u, side, near]);
+        }
+        if (!edges.length) return warn('Hãy kéo chọn từ hai ô trở lên để kẻ viền bên trong.');
+        const line = kind === 'none' || toggles && edges.every(([u, side]) => hasLine(u.own, side)) ? null : penCss();
+        // Mép chung thuộc về cả hai ô: ô bên cạnh phải đổi theo thì viền mới thật sự có hoặc mất.
+        const paint = (u, side) => { for (const c of [u.c, u.own]) { edge(c, side, line); touched.add(c); } };
+        for (const [u, side, near] of edges) { paint(u, side); near.forEach(n => paint(n, ACROSS[side])); }
     }
-    cells.forEach(c => c.dataset.bd = bordersOf(c));
+    touched.forEach(c => c.dataset.bd = bordersOf(c));
     commit('table');
 }
 
@@ -2787,7 +2874,7 @@ function tableLook(name) {
             for (const side of SIDES) edge(c, side, name === 'lines' && (side === 'left' || side === 'right') ? null : line);
             const fill = name === 'blue' || name === 'banded' ? i === 0 ? '4472C4' : name === 'banded' && i % 2 ? 'D9E2F3' : '' : '';
             c.dataset.fill = fill;
-            c.style.background = fill ? '#' + fill : 'transparent';
+            c.style.backgroundColor = fill ? '#' + fill : 'transparent';
             for (const n of blocksIn(c).flatMap(p => { const r = document.createRange(); r.selectNodeContents(p); return textsIn(r); })) {
                 const inner = isolate(n), white = hex(inner.style.color) === 'FFFFFF';
                 if (i === 0 && fill) applyTo(inner, 'c', 'FFFFFF'); else if (white) applyTo(inner, 'c', null);
@@ -3636,6 +3723,180 @@ function commentDrop() {
     id ? dropComment(id) : warn('Hãy đặt con trỏ vào chữ có chú thích trước.');
 }
 
+// ---- Soát lỗi chữ tiếng Việt: chạy ngay trên máy, không cần mạng ----
+
+// Vần có trong tiếng Việt, đã bỏ dấu thanh.
+const RIMES = new Set(`a ac ach ai am an ang anh ao ap at au ay ăc ăm ăn ăng ăp ăt âc âm ân âng âp ât âu ây e ec em en eng eo ep et ê êch êm ên ênh êp êt êu
+i ich im in inh ip it iu ia iêc iêm iên iêng iêp iêt iêu o oc oi om on ong op ot oong ooc oa oac oach oai oam oan oang oanh oao oap oat oay oăc oăm oăn oăng oăt oe oen oeo oet oem
+ô ôc ôi ôm ôn ông ôp ôt ơ ơi ơm ơn ơp ơt u uc ui um un ung up ut ua uôc uôi uôm uôn uông uôt uê uêch uênh uy uych uynh uyt uyn uyu uyp uya uyên uyêt uơ uân uâng uât uây
+ư ưa ưc ưi ưm ưn ưng ưt ưu ươc ươi ươm ươn ương ươp ươt ươu y ynh ych yt yêm yên yêt yêu yêng`.split(/\s+/));
+const ONSETS = ['ngh', 'ch', 'gh', 'gi', 'kh', 'ng', 'nh', 'ph', 'qu', 'th', 'tr', 'b', 'c', 'd', 'đ', 'g', 'h', 'k', 'l', 'm', 'n', 'p', 'r', 's', 't', 'v', 'x', ''];
+const TONES = /[\u0300\u0301\u0303\u0309\u0323]/g;
+const LOAN = new Set(['đắk', 'lắk', 'đăk', 'lăk']);
+const TWICE = 'là của và các những được trong với cho một thì mà bị đã sẽ đang tại theo để này khi nếu về ở không có đến từng do bởi như cũng'.split(' ').join('|');
+const USUAL = { ghành: 'ngành', nghành: 'ngành', đươc: 'được', nươc: 'nước', viêc: 'việc', môt: 'một', biêt: 'biết', trươc: 'trước', cac: 'các', thưc: 'thực', quôc: 'quốc', viêt: 'việt', đăt: 'đặt', nhât: 'nhất', chât: 'chất', xuât: 'xuất', thiêt: 'thiết', tiêp: 'tiếp', hơp: 'hợp', câp: 'cấp', kêt: 'kết', măt: 'mặt', đât: 'đất', tât: 'tất', rât: 'rất' };
+
+/** Tách một chữ thành phụ âm đầu, vần và dấu thanh; không phải tiếng Việt thì trả về null. */
+function syllable(word) {
+    const spread = word.toLowerCase().normalize('NFD'), tones = spread.match(TONES) ?? [], bare = spread.replace(TONES, '').normalize('NFC');
+    if (tones.length > 1) return null;
+    for (const onset of ONSETS) {
+        if (!bare.startsWith(onset)) continue;
+        const rime = bare.slice(onset.length), front = /^[eêi]/.test(rime);
+        if (!RIMES.has(rime)) continue;
+        if ((onset === 'k' && !front && rime[0] !== 'y') || (onset === 'c' && (front || rime[0] === 'y'))) continue;
+        if ((onset === 'gh' || onset === 'ngh') ? !front : onset === 'ng' ? front : onset === 'g' && /^[eê]/.test(rime)) continue;
+        if (/^y(nh|ch|t)$/.test(rime) && onset !== 'qu') continue;
+        if (/^yê/.test(rime) && onset && onset !== 'qu') continue;
+        if (/(c|ch|p|t)$/.test(rime) && tones[0] !== '\u0301' && tones[0] !== '\u0323') continue;
+        return { onset, rime, tone: tones[0] ?? '' };
+    }
+    return null;
+}
+
+/** Ghép lại thành chữ, đặt dấu thanh đúng chỗ. */
+function spell(onset, rime, tone) {
+    const vowels = [...rime.matchAll(/[aăâeêioôơuưy]/g)].map(m => m.index), marked = vowels.filter(i => /[ăâêôơư]/.test(rime[i]));
+    const last = vowels.at(-1), closed = last < rime.length - 1;
+    const spot = marked.length ? marked.at(-1) : closed || /^(oa|oe|uy)$/.test(rime) ? last : vowels.length === 3 ? vowels[1] : vowels[0];
+    return onset + (rime.slice(0, spot + 1) + tone).normalize('NFC') + rime.slice(spot + 1);
+}
+
+const likeCase = (from, to) => from.length > 1 && from === from.toUpperCase() ? to.toUpperCase() : from[0] !== from[0].toLowerCase() ? to[0].toUpperCase() + to.slice(1) : to;
+
+/** Những chữ đúng gần nhất với một chữ viết sai. */
+function guesses(word) {
+    const low = word.toLowerCase().normalize('NFC');
+    if (USUAL[low]) return [USUAL[low]];
+    const spread = low.normalize('NFD'), tones = spread.match(TONES) ?? [], tone = tones[0] ?? '', bare = spread.replace(TONES, '').normalize('NFC'), found = new Set();
+    const attempt = (text, t = tone) => { const s = syllable((text[0] ?? '') + t + text.slice(1)) ?? null; if (s) found.add(spell(s.onset, s.rime, s.tone)); };
+    for (const [from, to] of [[/^ngh/, 'ng'], [/^ng(?!h)/, 'ngh'], [/^gh/, 'g'], [/^g(?!h)/, 'gh'], [/^k(?!h)/, 'c'], [/^c(?!h)/, 'k'], ['uơ', 'ươ'], ['ưo', 'ươ'], ['uo', 'ươ'], ['uo', 'uô'], ['ie', 'iê'], ['ye', 'yê']]) {
+        if (bare.search(from) >= 0) attempt(bare.replace(from, to));
+    }
+    if (tones.length > 1) for (const t of new Set(tones)) attempt(bare, t);
+    if (!found.size && /(c|ch|p|t)$/.test(bare)) for (const t of ['\u0301', '\u0323']) attempt(bare, t);
+    if (!found.size) for (let i = 1; i < low.length; i++) if (syllable(low.slice(0, i)) && syllable(low.slice(i))) found.add(low.slice(0, i) + ' ' + low.slice(i));
+    if (!found.size) for (let i = 0; i < bare.length; i++) if (bare[i] === bare[i + 1]) attempt(bare.slice(0, i) + bare.slice(i + 1));
+    if (!found.size) for (let i = 0; i < bare.length - 1; i++) attempt(bare.slice(0, i) + bare[i + 1] + bare[i] + bare.slice(i + 2));
+    return [...found].slice(0, 3);
+}
+
+/** Chữ mượn viết liền như "ôtô", "kilôgam": không có dấu thanh và cắt được thành các tiếng. */
+const isLoan = low => LOAN.has(low) || (!low.normalize('NFD').match(TONES) && !syllable(low + '\u0301') && /^([bcdđghklmnprstvx]{0,3}[aăâeêioôơuưy]{1,2}[cmnprt]?){2,}$/.test(low));
+
+/** Các lỗi trong một đoạn: { at, end, why, fixes }. */
+function faults(text) {
+    const found = [], add = (at, length, why, ...fixes) => { if (!found.some(f => at < f.end && f.at < at + length)) found.push({ at, end: at + length, why, fixes }); };
+    for (const m of text.matchAll(/[\p{L}\p{M}]+/gu)) {
+        const word = m[0], low = word.toLowerCase().normalize('NFC'), before = text[m.index - 1] ?? '', next = text[m.index + word.length] ?? '';
+        if (!/[đăâêôơư\u0300-\u0323]/.test(low.normalize('NFD') + low) || /[fjwz]/.test(low) || /[\d/_@\\.]/.test(before) || /[\d/_@\\]/.test(next)) continue;
+        if (!/[aăâeêioôơuưy]/.test(low.normalize('NFD')) || (word.length < 6 && word === word.toUpperCase() && !/[\u0300-\u0323]/.test(low.normalize('NFD')))) continue;
+        const s = syllable(word);
+        if (s) {
+            const right = spell(s.onset, s.rime, s.tone);
+            if (low !== right && !/^(oa|oe|uy)$/.test(s.rime)) add(m.index, word.length, 'Đặt sai chỗ dấu', likeCase(word, right));
+            else if (/^\p{Lu}{2}\p{Ll}+$/u.test(word.normalize('NFC'))) add(m.index, word.length, 'Viết hoa nhầm', word[0] + word.slice(1).toLowerCase());
+        } else if (!isLoan(low)) {
+            add(m.index, word.length, 'Sai chính tả', ...guesses(word).map(g => likeCase(word, g)));
+        }
+    }
+    for (const m of text.matchAll(new RegExp(`(?<![\\p{L}\\p{M}-])(${TWICE})( +)\\1(?![\\p{L}\\p{M}-])`, 'giu'))) add(m.index, m[0].length, 'Lặp chữ', m[1]);
+    for (const m of text.matchAll(/(?<=[\p{L}\p{M}\d,;)”"]) {2,3}(?=[\p{L}\d(“"])/gu)) add(m.index, m[0].length, 'Thừa dấu cách', ' ');
+    for (const m of text.matchAll(/(?<=[\p{L}\p{M}\d)”"]) {1,2}(?=[,;:!?.](\s|$))/gu)) add(m.index, m[0].length, 'Thừa dấu cách trước dấu câu', '');
+    for (const m of text.matchAll(/(?<=[\p{L}\p{M}]{2})[,;!?](?=\p{L})|(?<=(?<![\p{L}\p{M}.@/])[\p{Ll}\p{M}]{2,})\.(?=\p{Lu}\p{Ll})/gu)) {
+        const token = /\S*$/.exec(text.slice(0, m.index))[0] + /^\S*/.exec(text.slice(m.index))[0];
+        if (!/[@/\\=&]|www/.test(token)) add(m.index, 1, 'Thiếu dấu cách sau dấu câu', m[0] + ' ');
+    }
+    for (const m of text.matchAll(/(?<=(?<![\p{L}\p{M}.])\p{Ll}[\p{Ll}\p{M}]+[.!?] )\p{Ll}/gu)) {
+        if (!/(?:^|\s)(tr|vd|tp|ths|ts|gs|nxb|st|kg|cm|mm|km)\. $/i.test(text.slice(0, m.index))) add(m.index, 1, 'Chưa viết hoa đầu câu', m[0].toUpperCase());
+    }
+    return found.sort((a, b) => a.at - b.at);
+}
+
+const proof = $('proof'), skipped = new Set();
+let errors = [], proofing = 0;
+
+/** Chữ của một đoạn, bỏ ký tự ẩn, kèm cách tìm lại chỗ của từng ký tự. */
+function plainOf(p) {
+    const at = [];
+    let text = '';
+    const put = (c, n, i) => { text += c; at.push([n, i]); };
+    const walk = el => {
+        for (const n of el.childNodes) {
+            if (n.nodeType === 3) { for (let i = 0; i < n.length; i++) if (n.data[i] !== ZW) put(n.data[i], n, i); }
+            else if (n.nodeType === 1) {
+                if (n.classList.contains('z')) continue;
+                if (isLocked(n) || n.nodeName === 'BR' || n.nodeName === 'IMG') put('\uFFFC', null, 0); else walk(n);
+            }
+        }
+    };
+    walk(p);
+    return { text, at };
+}
+
+function findErrors() {
+    errors = [];
+    for (const p of paras()) {
+        const { text, at } = plainOf(p);
+        for (const f of faults(text)) {
+            const word = text.slice(f.at, f.end), [a, i] = at[f.at], [b, j] = at[f.end - 1];
+            if (!a || !b || skipped.has(f.why + word.toLowerCase())) continue;
+            const r = document.createRange();
+            r.setStart(a, i);
+            r.setEnd(b, j + 1);
+            errors.push({ ...f, word, r, left: text.slice(Math.max(0, f.at - 24), f.at), right: text.slice(f.end, f.end + 24) });
+        }
+    }
+}
+
+function fixErrors(list) {
+    [...list].reverse().forEach(([e, text]) => swap(e.r, text));
+    commit('replace');
+    showProof();
+}
+
+function showProof() {
+    clearTimeout(proofing);
+    if (proof.hidden) { errors = []; CSS.highlights?.set('proof', new Highlight()); return; }
+    findErrors();
+    CSS.highlights?.set('proof', new Highlight(...errors.map(e => e.r)));
+    const button = (name, act) => {
+        const b = document.createElement('button');
+        [b.type, b.textContent] = ['button', name];
+        b.onclick = e => { e.stopPropagation(); act(); };
+        return b;
+    };
+    const make = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
+    const sure = errors.filter(e => e.fixes.length === 1), top = [make('small', errors.length ? `Có ${errors.length} chỗ cần xem` : 'Không thấy lỗi nào.')];
+    if (sure.length > 1) {
+        const all = button(`Sửa hết ${sure.length} chỗ có một cách sửa`, () => {
+            const n = sure.length;
+            fixErrors(sure.map(e => [e, e.fixes[0]]));
+            post({ type: 'info', text: `Đã sửa ${n} chỗ. Bấm Ctrl+Z để hoàn tác.` });
+        });
+        all.className = 'all';
+        top.push(all);
+    }
+    const cards = errors.slice(0, 200).map(e => {
+        const card = document.createElement('div'), text = document.createElement('p'), bar = document.createElement('div');
+        text.append(e.left, make('mark', e.word.trim() ? e.word : e.word.replaceAll(' ', '␣')), e.right);
+        for (const fix of e.fixes) {
+            const name = e.why.startsWith('Thừa') ? 'Bỏ dấu cách' : e.why.startsWith('Thiếu') ? 'Thêm dấu cách' : fix;
+            const b = button(name, () => fixErrors([[e, fix]]));
+            b.className = 'fix';
+            bar.append(b);
+        }
+        bar.append(button('Bỏ qua', () => { skipped.add(e.why + e.word.toLowerCase()); showProof(); }));
+        card.append(make('small', e.why), text, bar);
+        card.onclick = () => { select(e.r.startContainer, e.r.startOffset, e.r.endContainer, e.r.endOffset); reveal(); };
+        return card;
+    });
+    if (errors.length > cards.length) cards.push(make('small', `Còn ${errors.length - cards.length} chỗ nữa, sửa bớt thì hiện tiếp.`));
+    proof.lastElementChild.replaceChildren(...top, ...cards, make('small', 'Phần này bắt chữ viết sai, thừa thiếu dấu cách, lặp chữ, quên viết hoa. Chữ viết đúng nhưng dùng sai nghĩa thì nhờ Trợ lý AI đọc lại.'));
+}
+
+proof.querySelector('button').onclick = () => togglePane(proof);
+
 function speak() {
     if (speechSynthesis.speaking) return speechSynthesis.cancel();
     const r = ready(), all = paras(), text = r.collapsed ? all.slice(all.indexOf(paraOf(r.startContainer))).map(p => p.textContent) : getSelection().toString().split('\n');
@@ -3684,7 +3945,9 @@ function run(name, value) {
         case 'under': return format('us', value);
         case 'spacing': return format('sp', value);
         case 'painter': return togglePainter();
-        case 'border': return paragraphs(p => setBorder(p, value));
+        case 'border': return drawBorders(value);
+        case 'borderDialog': return borderDialog();
+        case 'grid': root.classList.toggle('nogrid'); return tell();
         case 'shade': return paragraphs(p => setShade(p, value));
         case 'paragraph': return paragraphDialog();
         case 'sort': return sort();
@@ -3744,6 +4007,7 @@ function run(name, value) {
         case 'commentStep': return commentStep(value);
         case 'commentDrop': return commentDrop();
         case 'speak': return speak();
+        case 'proof': return togglePane(proof);
         case 'insert': return insertText(value);
         case 'keys': return keysDialog();
         case 'print': printRules(); return void setTimeout(print);
@@ -3773,6 +4037,7 @@ function open(data) {
         const m = data.images[img.dataset.src];
         if (m) img.src = urls[img.dataset.src] ??= URL.createObjectURL(new Blob([Uint8Array.from(atob(m.data), c => c.charCodeAt(0))], { type: m.type }));
     }
+    root.querySelectorAll('td[data-dg]').forEach(drawSlants);
     remember();
     known = [...new Set([...root.querySelectorAll('.z[data-cm]')].map(m => m.dataset.cm))];
     sheets.replaceChildren();

@@ -34,7 +34,7 @@ public sealed class SearchSelect : ContentView
         var grid = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], ColumnSpacing = 6 };
         grid.Add(_text, 0);
         grid.Add(Shad.Icon(ShadIcons.ChevronDown, 10, ShadToken.MutedForeground), 1);
-        _trigger = new Border { Content = grid, Padding = new Thickness(10, 0), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 6 } };
+        _trigger = new Border { Content = grid, Padding = new Thickness(10, 0), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = ShadTheme.FieldRadius } };
         _trigger.SetToken(BackgroundColorProperty, ShadToken.Card);
         _trigger.SetTokenBrush(Border.StrokeProperty, ShadToken.Input);
         Shad.OnHover(_trigger, hover => _trigger.SetTokenBrush(Border.StrokeProperty, hover ? ShadToken.Primary : ShadToken.Input));

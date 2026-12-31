@@ -6,7 +6,7 @@
     xmlns:local="using:PdfTricc.WinUI">
     <maui:MauiWinUIApplication.Resources>
         <ResourceDictionary>
-            <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+            <CornerRadius x:Key="ControlCornerRadius">5</CornerRadius>
             <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
             <Thickness x:Key="TextControlBorderThemeThickness">1</Thickness>
             <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>

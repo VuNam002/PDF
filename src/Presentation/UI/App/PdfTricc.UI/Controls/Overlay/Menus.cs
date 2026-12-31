@@ -53,6 +53,9 @@ public class MenuEntry : BindableObject
 
     public event EventHandler? Clicked;
 
+    /// <summary>Hình tự vẽ đứng ở chỗ biểu tượng, khi font biểu tượng không có hình cần dùng.</summary>
+    public View? Picture { get; set; }
+
     /// <summary>Ảnh avatar dùng ở giao diện tối; để trống thì dùng <see cref="Image"/> cho cả hai.</summary>
     public string ImageDark
     {
@@ -230,7 +233,7 @@ public static class ShadMenu
             ? (entry.IsChecked ? ShadIcons.Check : string.Empty)
             : entry.Icon;
         var color = entry.IsDestructive ? ShadToken.Destructive : ShadToken.Foreground;
-        grid.Add(Shad.Icon(icon, 12, color), 0);
+        grid.Add(entry.Picture ?? Shad.Icon(icon, 12, color), 0);
         grid.Add(Shad.Text(entry.Text, 14, false, color), 1);
         if (!string.IsNullOrEmpty(entry.Shortcut))
         {

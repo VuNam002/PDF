@@ -72,7 +72,8 @@ public sealed class WordPage : BaseView
 
         var save = Command(LucideIcons.Save, "Lưu (Ctrl+S)", _viewModel.SaveCommand);
         save.SetBinding(IsEnabledProperty, nameof(WordPageViewModel.HasUnsavedChanges));
-        var share = Button(LucideIcons.Share2, "Chia sẻ tài liệu này", null, "Chia sẻ ▾");
+        var share = Button(LucideIcons.Share2, "Chia sẻ tài liệu này", null, "Chia sẻ");
+        share.HasMenu = true;
         share.Clicked += (_, _) => Menu(share, 230,
         [
             ("Gửi file cho người khác…", false, () => _viewModel.ShareCommand.Execute(null)),
@@ -225,13 +226,17 @@ public sealed class WordPage : BaseView
                     Align(LucideIcons.AlignJustify, "Căn đều hai bên (Ctrl+J)", "justify"),
                     Spacing(),
                     ColorButton(LucideIcons.PaintBucket, "Tô nền đoạn", "Không tô", "shade"),
-                    Drop(LucideIcons.Grid2x2, "Viền quanh đoạn", 200, ("Viền dưới", "border", "bottom"), ("Viền trên", "border", "top"), ("Viền trái", "border", "left"), ("Viền phải", "border", "right"), ("Viền bốn phía", "border", "box"), ("Bỏ viền", "border", "none"), ("Đường kẻ ngang", "rule", null)))),
+                    BorderButton("Viền: kẻ các ô nếu con trỏ ở trong bảng, không thì kẻ các đoạn"))),
                 "Hộp thoại Đoạn văn: thụt lề, khoảng cách, giãn dòng, ngắt trang", () => _viewModel.Run("paragraph")),
             StylesGroup(),
             Group("Chỉnh sửa", Column(1,
                 Button(LucideIcons.Search, "Tìm trong tài liệu (Ctrl+F)", () => _viewModel.Run("find", false), "Tìm"),
                 Button(LucideIcons.Replace, "Thay thế (Ctrl+H)", () => _viewModel.Run("find", true), "Thay thế"),
-                Button(LucideIcons.TextSelect, "Chọn tất cả (Ctrl+A)", () => _viewModel.Run("all"), "Chọn tất cả"))));
+                Button(LucideIcons.TextSelect, "Chọn tất cả (Ctrl+A)", () => _viewModel.Run("all"), "Chọn tất cả"))),
+            Group("PDF", Row(Command(AppIcons.Pdf, "Tạo PDF từ tài liệu này. Máy có Microsoft Word thì dùng Word chuyển cho giống nhất", _viewModel.ExportPdfCommand, "Tạo PDF"))),
+            Group("Giọng nói", Row(Command(LucideIcons.Mic, "Đọc chính tả: nói vào micro, Windows gõ thành chữ ở chỗ con trỏ (Win+H). Cần có mạng", _viewModel.DictateCommand, "Đọc Chính tả"))),
+            Group("Trình soạn thảo", Row(ProofButton())),
+            Group("Bổ trợ", Row(Command(LucideIcons.Blocks, "Phần bổ trợ: thêm công cụ cho Trợ lý AI bằng máy chủ MCP", _viewModel.AddInsCommand, "Bổ trợ"))));
     }
 
     private static (string Text, string Name, object? Value)[] Arts =>
@@ -274,7 +279,7 @@ public sealed class WordPage : BaseView
             sample.VerticalOptions = LayoutOptions.Center;
             body.Add(sample, 0, 0);
             body.Add(name, 0, 1);
-            var card = new Border { WidthRequest = 92, HeightRequest = 66, Padding = new Thickness(4, 4), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = 4 }, Content = body };
+            var card = new Border { WidthRequest = 92, HeightRequest = 66, Padding = new Thickness(4, 4), StrokeThickness = ShadTheme.Hairline, StrokeShape = new RoundRectangle { CornerRadius = ShadTheme.FieldRadius }, Content = body };
             Shad.OnHover(card, hover => card.SetToken(BackgroundColorProperty, hover ? ShadToken.Hover : ShadToken.Card));
             Shad.OnTap(card, () => _viewModel.Run("style", style.Id));
             ToolTipProperties.SetText(card, $"Kiểu {style.Label}");
@@ -284,7 +289,8 @@ public sealed class WordPage : BaseView
 
     private RibbonPanel InsertTab()
     {
-        var table = Button(LucideIcons.Table, "Kẻ bảng: rê chuột chọn số hàng, số cột", null, "Bảng ▾", isLarge: true);
+        var table = Button(LucideIcons.Table, "Kẻ bảng: rê chuột chọn số hàng, số cột", null, "Bảng", isLarge: true);
+        table.HasMenu = true;
         table.Clicked += (_, _) => ShowTablePicker(table);
         _commands.TryAdd("Chèn bảng 3 × 3", () => _viewModel.Run("table", new[] { 3, 3 }));
         return Panel("WordInsertTab",
@@ -395,7 +401,8 @@ public sealed class WordPage : BaseView
 
     private RibbonPanel MailTab()
     {
-        var field = Button(LucideIcons.Tag, "Chèn trường phối: ô sẽ được thay bằng thông tin từng người nhận", null, "Chèn Trường phối ▾", isLarge: true);
+        var field = Button(LucideIcons.Tag, "Chèn trường phối: ô sẽ được thay bằng thông tin từng người nhận", null, "Chèn Trường phối", isLarge: true);
+        field.HasMenu = true;
         field.Clicked += (_, _) =>
         {
             if (_viewModel.MergeFields.Count == 0)
@@ -413,8 +420,11 @@ public sealed class WordPage : BaseView
             Group("Kết thúc", Row(Command(LucideIcons.Mails, "Kết thúc và phối: tạo cho mỗi người nhận một file .docx", _viewModel.FinishMergeCommand, "Kết thúc & Phối"))));
     }
 
+    private RibbonButton ProofButton() =>
+        Watch(Large(LucideIcons.SpellCheck, "Soát lỗi chữ: viết sai chính tả, thừa thiếu dấu cách, lặp chữ, quên viết hoa. Chạy ngay trên máy", "Soát Lỗi", "proof"), (b, s) => b.IsActive = s.ShowsErrors);
+
     private RibbonPanel ReviewTab() => Panel("WordReviewTab",
-        Group("Soát lỗi", Row(Large(LucideIcons.WholeWord, "Đếm từ: số từ, ký tự, đoạn, trang (Ctrl+Shift+G)", "Đếm Từ", "count"))),
+        Group("Soát lỗi", Row(ProofButton(), Large(LucideIcons.WholeWord, "Đếm từ: số từ, ký tự, đoạn, trang (Ctrl+Shift+G)", "Đếm Từ", "count"))),
         Group("Giọng nói", Row(Large(LucideIcons.Volume2, "Đọc to từ con trỏ, hoặc phần đang chọn; bấm lại để dừng", "Đọc To", "speak"))),
         Group("Chú thích", Row(
             Large(LucideIcons.MessageSquarePlus, "Chú thích mới vào chữ đang chọn (Ctrl+Alt+M)", "Chú thích Mới", "comment"),
@@ -452,7 +462,7 @@ public sealed class WordPage : BaseView
                 Column(1, Inside(LucideIcons.TableCellsMerge, "Gộp ô", "merge", "Gộp các ô đang chọn"), Inside(LucideIcons.TableCellsSplit, "Tách ô", "split", "Tách ô đã gộp, hoặc chia đôi ô")),
                 Column(1,
                     InTable(ColorButton(LucideIcons.PaintBucket, "Tô nền các ô đang chọn", "Không tô", "cellShade", "Tô nền")),
-                    InTable(Drop(LucideIcons.Grid2x2, "Kẻ viền các ô đang chọn", 190, "Viền", ("Tất cả", "cellBorder", "all"), ("Bao ngoài", "cellBorder", "outside"), ("Bên trong", "cellBorder", "inside"), ("Trên", "cellBorder", "top"), ("Dưới", "cellBorder", "bottom"), ("Trái", "cellBorder", "left"), ("Phải", "cellBorder", "right"), ("Bỏ viền", "cellBorder", "none"))),
+                    InTable(BorderButton("Kẻ viền các ô đang chọn", "Viền")),
                     InTable(Drop(LucideIcons.AlignVerticalSpaceAround, "Chữ nằm trên, giữa hay dưới ô", 150, "Căn dọc", ("Trên", "cellAlign", "top"), ("Giữa", "cellAlign", "center"), ("Dưới", "cellAlign", "bottom")))))),
             Group("Cả bảng", Row(
                 InTable(Drop(LucideIcons.Table2, "Kiểu bảng có sẵn", 200, "Mẫu ▾", ("Kẻ ô đen", "tableLook", "grid"), ("Tiêu đề xanh", "tableLook", "blue"), ("Tiêu đề xanh, sọc", "tableLook", "banded"), ("Chỉ kẻ ngang", "tableLook", "lines"), ("Không viền", "tableLook", "plain"))),
@@ -535,11 +545,11 @@ public sealed class WordPage : BaseView
         var pages = Watch(Muted(), (l, s) => l.Text = $"Trang {s.Page} / {s.Pages}   ·   {s.Words.ToString("N0", Vietnamese)} từ");
         var unsaved = new Label { Text = "Có thay đổi chưa lưu", FontSize = 12, TextColor = ShadcnColors.AccentAmber, VerticalOptions = LayoutOptions.Center };
         unsaved.SetBinding(IsVisibleProperty, nameof(WordPageViewModel.HasUnsavedChanges));
-        var level = new ShadButton { FontSize = 12, Variant = ButtonVariant.Ghost, WidthRequest = 56, HeightRequest = 28, MinimumHeightRequest = 28, Padding = 0 };
+        var level = new ShadButton { FontSize = 12, Variant = ButtonVariant.Ghost, WidthRequest = 64, HeightRequest = 28, MinimumHeightRequest = 28, Padding = 0 };
         ToolTipProperties.SetText(level, "Chọn mức thu phóng");
         level.Clicked += (_, _) => Menu(level, 170, [("Vừa bề rộng", false, () => _viewModel.Run("zoom", "width")),
             .. Zooms.Select(z => ($"{z * 100:0}%", Math.Abs(z - _viewModel.State.Zoom) < 0.005, (Action)(() => _viewModel.Run("zoom", z))))]);
-        Watch(level, (b, s) => b.Text = $"{s.Zoom * 100:0}%");
+        Watch(level, (b, s) => b.Text = $"{s.Zoom * 100:0}% ▾");
         var bar = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)], ColumnSpacing = 12, Padding = new Thickness(16, 2, 8, 2), HeightRequest = StatusHeight };
         bar.SetToken(BackgroundColorProperty, ShadToken.Card);
         bar.Add(pages, 0);
@@ -607,6 +617,7 @@ public sealed class WordPage : BaseView
     private RibbonButton Drop(string icon, string tip, double width, string text, params (string Text, string Name, object? Value)[] items)
     {
         var button = Button(icon, tip, null, text, text.EndsWith('▾'));
+        button.HasMenu = icon != LucideIcons.ChevronDown;
         button.Clicked += (_, _) => Menu(button, width, items.Select(i => (i.Text, false, (Action)(() => _viewModel.Run(i.Name, i.Value)))));
         foreach (var (item, name, value) in items)
         {
@@ -629,6 +640,7 @@ public sealed class WordPage : BaseView
     private RibbonButton ColorButton(string icon, string tip, string none, string name, string text = "")
     {
         var button = Button(icon, tip, null, text);
+        button.HasMenu = true;
         button.Clicked += (_, _) =>
         {
             OverlayHandle? handle = null;
@@ -641,9 +653,56 @@ public sealed class WordPage : BaseView
         return button;
     }
 
+    /// <summary>Các loại viền theo đúng thứ tự của Word; null là vạch ngăn.</summary>
+    private static readonly (string Text, string Kind)?[] BorderKinds =
+    [
+        ("Viền Dưới", "bottom"), ("Viền Trên", "top"), ("Viền Trái", "left"), ("Viền Phải", "right"), null,
+        ("Không Viền", "none"), ("Tất cả Viền", "all"), ("Viền Ngoài", "outside"), ("Viền Trong", "inside"), null,
+        ("Viền Ngang Bên trong", "insideH"), ("Viền Dọc Bên trong", "insideV"), ("Viền Chéo Xuống", "tl2br"), ("Viền Chéo Lên", "tr2bl"),
+    ];
+
+    private RibbonButton BorderButton(string tip, string text = "")
+    {
+        var button = Button(LucideIcons.Grid2x2, tip, null, text);
+        button.HasMenu = true;
+        button.Clicked += (_, _) =>
+        {
+            var entries = BorderKinds.Select(k => k is { } kind
+                ? Entry(kind.Text, () => _viewModel.Run("border", kind.Kind), picture: BorderIcon.Build(kind.Kind), isEnabled: _viewModel.State.InTable || kind.Kind is not ("insideV" or "tl2br" or "tr2bl"))
+                : new MenuEntry { Kind = MenuEntryKind.Separator }).ToList();
+            entries.AddRange(
+            [
+                new MenuEntry { Kind = MenuEntryKind.Separator },
+                Entry("Đường kẻ Ngang", () => _viewModel.Run("rule"), LucideIcons.Minus),
+                new MenuEntry { Kind = MenuEntryKind.Separator },
+                Entry("Chèn Bảng…", () => ShowTablePicker(button), LucideIcons.Table),
+                Entry("Xem Đường lưới", () => _viewModel.Run("grid"), _viewModel.State.ShowsGrid ? LucideIcons.Check : LucideIcons.Grid3x3),
+                Entry("Viền và Tô nền…", () => _viewModel.Run("borderDialog"), LucideIcons.PaintBucket),
+            ]);
+            ShadMenu.Show(entries, new OverlayOptions { Anchor = button, Placement = OverlayPlacement.Bottom, Offset = 4 }, 236);
+        };
+        foreach (var kind in BorderKinds.OfType<(string Text, string Kind)>())
+        {
+            _commands.TryAdd(kind.Text, () => _viewModel.Run("border", kind.Kind));
+        }
+
+        _commands.TryAdd("Đường kẻ ngang", () => _viewModel.Run("rule"));
+        _commands.TryAdd("Xem đường lưới của bảng", () => _viewModel.Run("grid"));
+        _commands.TryAdd("Viền và tô nền", () => _viewModel.Run("borderDialog"));
+        return button;
+
+        static MenuEntry Entry(string text, Action run, string icon = "", View? picture = null, bool isEnabled = true)
+        {
+            var entry = new MenuEntry { Text = text, Icon = icon, Picture = picture, IsEnabled = isEnabled };
+            entry.Clicked += (_, _) => run();
+            return entry;
+        }
+    }
+
     private RibbonButton Spacing()
     {
         var button = Button(LucideIcons.ListChevronsUpDown, "Giãn dòng, khoảng cách giữa các đoạn", null);
+        button.HasMenu = true;
         button.Clicked += (_, _) => Menu(button, 240,
         [
             .. Lines.Select(l => (l.ToString("0.0#", Vietnamese), Math.Abs(l - _viewModel.State.Line) < 0.02, (Action)(() => _viewModel.Run("line", $"a{(int)Math.Round(l * 240)}")))),

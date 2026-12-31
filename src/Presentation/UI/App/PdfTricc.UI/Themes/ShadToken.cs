@@ -53,6 +53,9 @@ public static class ShadTheme
     /// </summary>
     public static readonly double Hairline = OnePixel();
 
+    /// <summary>Độ bo góc của mọi ô chọn, ô nhập có viền; bằng ô phông chữ trong menu chuột phải của màn Word.</summary>
+    public const double FieldRadius = 5;
+
     private static double OnePixel()
     {
 #if WINDOWS

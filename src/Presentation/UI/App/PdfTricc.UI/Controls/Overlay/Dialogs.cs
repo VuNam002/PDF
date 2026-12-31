@@ -20,6 +20,53 @@ public static class ShadDialog
         return handle;
     }
 
+    /// <summary>Xem một ảnh ở giữa cửa sổ, vừa khung; ảnh lớn hơn khung thì bấm vào để xem cỡ thật rồi cuộn. Esc, dấu X hoặc bấm ra ngoài là đóng.</summary>
+    /// <param name="size">Cỡ thật của ảnh, tính theo đơn vị của màn hình.</param>
+    public static OverlayHandle? ShowPicture(ImageSource source, Size size, string title)
+    {
+        if (ShadOverlay.GetHost() is not { Width: > 0 } host || size.IsZero)
+        {
+            return null;
+        }
+
+        const double edge = 16, head = 32;
+        var (widest, tallest) = (Math.Max(200, (host.Width * 0.9) - (edge * 2)), Math.Max(150, (host.Height * 0.9) - (edge * 3) - head));
+        var fit = Math.Min(1, Math.Min(widest / size.Width, tallest / size.Height));
+        var picture = new Image { Source = source, Aspect = Aspect.AspectFit, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
+        var view = new ScrollView { Content = picture, Orientation = ScrollOrientation.Both, HorizontalOptions = LayoutOptions.Center };
+        var isFull = false;
+        void Resize()
+        {
+            var scale = isFull ? 1 : fit;
+            (picture.WidthRequest, picture.HeightRequest) = (size.Width * scale, size.Height * scale);
+            (view.WidthRequest, view.HeightRequest) = (Math.Min(widest, size.Width * scale), Math.Min(tallest, size.Height * scale));
+        }
+
+        Resize();
+        var name = Shad.Text(title, 14, true);
+        (name.LineBreakMode, name.MaxLines, name.VerticalOptions) = (LineBreakMode.MiddleTruncation, 1, LayoutOptions.Center);
+        name.Margin = new Thickness(0, 0, 40, 0);
+        if (fit < 1)
+        {
+            Shad.OnTap(picture, () =>
+            {
+                isFull = !isFull;
+                Resize();
+            });
+            ToolTipProperties.SetText(picture, "Bấm để xem cỡ thật hoặc thu lại");
+        }
+
+        OverlayHandle? handle = null;
+        var close = CloseButton(() => handle?.Close());
+        (close.Margin, close.VerticalOptions) = (Thickness.Zero, LayoutOptions.Center);
+        var grid = new Grid { RowDefinitions = [new(new GridLength(head)), new(GridLength.Auto)], RowSpacing = edge / 2, MinimumWidthRequest = 280 };
+        grid.Add(name, 0, 0);
+        grid.Add(close, 0, 0);
+        grid.Add(view, 0, 1);
+        handle = ShadOverlay.Show(Shad.Surface(grid, ShadToken.Background, 12, new Thickness(edge, edge / 2, edge, edge)), new OverlayOptions { Placement = OverlayPlacement.Center, Backdrop = true });
+        return _question = handle;
+    }
+
     private static OverlayHandle? _question;
 
     /// <summary>Phím Esc: đóng câu hỏi đang hiện như bấm Huỷ. false là không có câu hỏi nào.</summary>
