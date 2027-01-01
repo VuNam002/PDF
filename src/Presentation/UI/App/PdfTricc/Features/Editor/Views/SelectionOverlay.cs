@@ -21,6 +21,7 @@ internal sealed class SelectionOverlay
         Move,
         Resize,
         Marquee,
+        Text, // bôi chữ trên trang scan
     }
 
     private sealed class Gesture(PagePoint start, bool toggle)
@@ -39,6 +40,7 @@ internal sealed class SelectionOverlay
 
     private readonly PdfPagesView _viewer;
     private readonly EditorPageViewModel _viewModel;
+    private readonly PickOverlay _pick;
     private readonly List<Border> _outlines = [];
     private readonly Border _frame = Outline(12);
     private readonly Border _marquee = Outline(13);
@@ -54,6 +56,7 @@ internal sealed class SelectionOverlay
     {
         _viewer = viewer;
         _viewModel = viewModel;
+        _pick = new PickOverlay(viewer, viewModel);
         _marquee.StrokeDashArray = [4, 3];
         for (var i = 0; i < 4; i++)
         {
@@ -119,7 +122,7 @@ internal sealed class SelectionOverlay
 
         if (at is not { } point)
         {
-            _viewModel.Selection = null;
+            (_viewModel.Selection, _viewModel.Picked) = (null, null);
             return;
         }
 
@@ -134,6 +137,12 @@ internal sealed class SelectionOverlay
         if (_viewModel.Tool == EditorTool.Note)
         {
             await _viewModel.AddNoteAsync(point.Page, point.X, point.Y);
+            return;
+        }
+
+        if (_viewModel.Tool == EditorTool.Stamp)
+        {
+            await _viewModel.PlaceStampAsync(point.Page);
             return;
         }
 
@@ -197,11 +206,18 @@ internal sealed class SelectionOverlay
         if (item is null or { Kind: PdfItemKind.Shape })
         {
             gesture.Clicked = item;
-            gesture.Mode = Mode.Marquee;
             if (!gesture.Toggle)
             {
-                _viewModel.Selection = null;
+                (_viewModel.Selection, _viewModel.Picked) = (null, null);
             }
+
+            var onText = !gesture.Toggle && await _pick.PressAsync(point);
+            if (_gesture != gesture)
+            {
+                return;
+            }
+
+            gesture.Mode = onText ? Mode.Text : Mode.Marquee;
         }
         else
         {
@@ -222,11 +238,17 @@ internal sealed class SelectionOverlay
         }
 
         _gesture = null;
-        if (gesture.Clicked is { } shape)
+        if (gesture.Mode == Mode.Text && !IsNear(gesture.Start, gesture.Now))
+        {
+            _pick.Drag(gesture.Now);
+        }
+        else if (gesture.Clicked is { } shape && _viewModel.Picked is null)
         {
             _viewModel.SelectItem(gesture.Start.Page, shape, gesture.Toggle);
         }
     }
+
+    private bool IsNear(PagePoint a, PagePoint b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) * Scale < DragThreshold;
 
     private int? CornerAt(PdfRect bounds, PagePoint at)
     {
@@ -260,7 +282,7 @@ internal sealed class SelectionOverlay
             return;
         }
 
-        if (!gesture.Dragging && Math.Max(Math.Abs(at.X - gesture.Start.X), Math.Abs(at.Y - gesture.Start.Y)) * Scale < DragThreshold)
+        if (!gesture.Dragging && IsNear(gesture.Start, at))
         {
             return;
         }
@@ -269,6 +291,10 @@ internal sealed class SelectionOverlay
         if (DrawsShape)
         {
             PlaceDrawing(gesture);
+        }
+        else if (gesture.Mode == Mode.Text)
+        {
+            _pick.Drag(at);
         }
         else if (gesture.Mode == Mode.Marquee)
         {
@@ -386,7 +412,7 @@ internal sealed class SelectionOverlay
             return;
         }
 
-        if (gesture is { Dragging: false, Clicked: { } shape })
+        if (gesture is { Dragging: false, Clicked: { } shape } && _viewModel.Picked is null)
         {
             _viewModel.SelectItem(page, shape, gesture.Toggle);
             return;

@@ -45,6 +45,12 @@ public sealed partial class EditorPageViewModel
     {
         if (Editing is { } editing)
         {
+            if (editing.Tail is not null)
+            {
+                Toast.Info("Đang sửa giữa dòng", "Muốn căn lề thì bôi trọn dòng hoặc trọn đoạn rồi sửa.");
+                return;
+            }
+
             if (!IsBusy)
             {
                 editing.Draft.Arrange(change, editing.Number);

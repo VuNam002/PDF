@@ -4,11 +4,12 @@ using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Editor.Views;
 using PdfTricc.Features.Home.Services;
+using PdfTricc.Infrastructure.Stamps;
 
 namespace PdfTricc.Features.Editor.Pages;
 
 public sealed partial class EditorPageViewModel(
-    IAppNavigator appNavigator, IPdfEngine engine, IOcrEngine ocr, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, AppTabs tabs, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog, IChatModelFactory chatModels, IMcpHost mcpHost, IServiceProvider services) : BaseViewModel(appNavigator)
+    IAppNavigator appNavigator, IPdfEngine engine, IOcrEngine ocr, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, StampLibrary stamps, AppTabs tabs, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog, IChatModelFactory chatModels, IMcpHost mcpHost, IServiceProvider services) : BaseViewModel(appNavigator)
 {
     private static readonly double[] ZoomSteps = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 

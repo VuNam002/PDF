@@ -12,7 +12,7 @@ internal static class SignatureDialog
     private const int DefaultLevel = 40;
 
     /// <summary>Hình đã tách nền; null nếu huỷ.</summary>
-    public static async Task<PdfPicture?> ShowAsync(PdfPicture original)
+    public static async Task<PdfPicture?> ShowAsync(PdfPicture original, string acceptText = "Sao chép", int level = DefaultLevel)
     {
         var done = new TaskCompletionSource<PdfPicture?>();
         OverlayHandle? handle = null;
@@ -24,17 +24,17 @@ internal static class SignatureDialog
         var crop = new Border { IsVisible = false, InputTransparent = true, StrokeThickness = 2, BackgroundColor = Colors.Transparent, HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.Start };
         crop.SetTokenBrush(Border.StrokeProperty, ShadToken.Primary);
         var preview = new Grid { HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, BackgroundColor = Colors.White, Children = { image, crop } };
-        var slider = new Slider { Minimum = 0, Maximum = 100, Value = DefaultLevel };
-        var level = new Label { FontSize = 13, WidthRequest = 90, HorizontalTextAlignment = TextAlignment.End, VerticalOptions = LayoutOptions.Center };
+        var slider = new Slider { Minimum = 0, Maximum = 100, Value = level };
+        var levelText = new Label { FontSize = 13, WidthRequest = 90, HorizontalTextAlignment = TextAlignment.End, VerticalOptions = LayoutOptions.Center };
         var reset = new ShadButton { Text = "Bỏ cắt", Size = ButtonSize.Sm, Variant = ButtonVariant.Outline, IsEnabled = false };
         var cancel = new ShadButton { Text = "Huỷ", Variant = ButtonVariant.Outline };
-        var accept = new ShadButton { Text = "Sao chép" };
+        var accept = new ShadButton { Text = acceptText };
 
         async Task RefreshAsync()
         {
             var mine = ++version;
             var (from, value) = (source, (int)Math.Round(slider.Value));
-            level.Text = value == 0 ? "Giữ nền" : $"{value}%";
+            levelText.Text = value == 0 ? "Giữ nền" : $"{value}%";
             await Task.Delay(40); // đang kéo thanh trượt: chỉ tính lần cuối
             if (mine != version)
             {
@@ -151,13 +151,14 @@ internal static class SignatureDialog
         var controls = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)], ColumnSpacing = 10 };
         controls.Add(new Label { Text = "Tách nền", FontSize = 13, VerticalOptions = LayoutOptions.Center }, 0);
         controls.Add(slider, 1);
-        controls.Add(level, 2);
+        controls.Add(levelText, 2);
         controls.Add(reset, 3);
         var hint = new Label { Text = "Giấy ngả màu còn sót nền thì tăng mức tách nền, hoặc kéo về 0 để giữ nền. Dính chữ bên cạnh thì kéo khung trên hình để cắt.", FontSize = 13 };
         hint.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
+        var body = new VerticalStackLayout { Spacing = 12, Children = { new Grid { HeightRequest = MaxHeight, Children = { preview } }, controls, hint } };
         await RefreshAsync();
         handle = ShadDialog.Show(
-            new VerticalStackLayout { Spacing = 12, Children = { new Grid { HeightRequest = MaxHeight, Children = { preview } }, controls, hint } },
+            body,
             "Chữ ký, dấu", null, new HorizontalStackLayout { Spacing = 8, Children = { cancel, accept } }, width: 620, dismissOnOutside: false);
         if (handle is null)
         {

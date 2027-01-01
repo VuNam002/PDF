@@ -6,7 +6,7 @@ namespace PdfTricc.Infrastructure.Pdf;
 /// <summary>Lớp chữ không nhìn thấy nằm đúng trên chữ của ảnh scan, để tìm, chép và xuất chữ được. Mắt nhìn trang không đổi.</summary>
 internal static class PdfiumHiddenText
 {
-    private const string Mark = "NPDF_Ocr2"; // đổi tên khi bộ đọc tốt lên hẳn, để trang cũ được đọc lại lúc tìm
+    public const string Mark = "NPDF_Ocr2"; // đổi tên khi bộ đọc tốt lên hẳn, để trang cũ được đọc lại lúc tìm
 
     /// <summary>Lớp chữ ẩn trên trang do bộ đọc hiện nay ghi.</summary>
     public static bool IsThorough(IntPtr page) => Find(page).Exists(o => PdfiumMarks.HasMark(o.Object, Mark));

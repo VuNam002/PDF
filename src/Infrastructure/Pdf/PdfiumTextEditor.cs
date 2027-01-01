@@ -125,35 +125,46 @@ internal sealed partial class PdfiumTextEditor(IntPtr document, int physicalPage
             return new PdfTextResult(PdfTextStatus.Unchanged);
         }
 
-        var origin = Origin(x, y, style);
-        var plan = new TextPlan([], [], [], null) { Cover = cover is { } area ? CoverFor(area) : null };
         try
         {
-            var limit = lines.All(string.IsNullOrWhiteSpace) ? 0 : cover is null ? Limit(PdfiumPageText.Rows(page), null, origin) : Limit([], null, origin);
-            foreach (var line in lines)
-            {
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    origin = Down(origin, 1);
-                    continue;
-                }
-
-                var font = Pick(style.Family, style.Bold, style.Italic, line);
-                if (Compose([(origin, -1, line, font, 1)], [], limit, fit, font.Family == style.Family ? null : font.Family) is not { } part)
-                {
-                    return new PdfTextResult(PdfTextStatus.Overflow);
-                }
-
-                plan = plan with { Added = [.. plan.Added, .. part.Added], Substitute = plan.Substitute ?? part.Substitute };
-                origin = Down(origin, part.Rows);
-            }
+            return Lay(x, y, lines, style, fit, cover) is { } plan ? Finish(plan, null, string.Concat(lines), out edit) : new PdfTextResult(PdfTextStatus.Overflow);
         }
         catch (MissingGlyphException ex)
         {
             return new PdfTextResult(PdfTextStatus.MissingGlyph, ex.Message);
         }
+    }
 
-        return Finish(plan, null, string.Concat(lines), out edit);
+    /// <summary>Các đối tượng chữ gõ lên một mảnh hình, chưa đặt vào trang.</summary>
+    /// <exception cref="MissingGlyphException">Không phông nào có một ký tự.</exception>
+    public IEnumerable<IntPtr> Type(PdfPatchText text) =>
+        Lay(text.X, text.Y, [Normalize(text.Text)], text.Style, PdfTextFit.Shrink, null, isFree: true) is { } plan ? ChangeObjects.ForText(document, page, fonts, null, plan, []).Added : [];
+
+    /// <param name="isFree">Chỗ đặt đã tính sẵn, không cần dò chữ bên cạnh.</param>
+    private TextPlan? Lay(double x, double y, List<string> lines, PdfTextStyle style, PdfTextFit fit, PdfRect? cover, bool isFree = false)
+    {
+        var origin = Origin(x, y, style);
+        var plan = new TextPlan([], [], [], null) { Cover = cover is { } area ? CoverFor(area) : null };
+        var limit = isFree ? double.MaxValue : lines.All(string.IsNullOrWhiteSpace) ? 0 : cover is null ? Limit(PdfiumPageText.Rows(page), null, origin) : Limit([], null, origin);
+        foreach (var line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                origin = Down(origin, 1);
+                continue;
+            }
+
+            var font = Pick(style.Family, style.Bold, style.Italic, line);
+            if (Compose([(origin, -1, line, font, 1)], [], limit, fit, font.Family == style.Family ? null : font.Family) is not { } part)
+            {
+                return null;
+            }
+
+            plan = plan with { Added = [.. plan.Added, .. part.Added], Substitute = plan.Substitute ?? part.Substitute };
+            origin = Down(origin, part.Rows);
+        }
+
+        return plan;
     }
 
     /// <summary>Cụm chữ rỗng ở chỗ sắp thêm chữ, đứng thẳng trên màn hình dù trang có bị xoay.</summary>

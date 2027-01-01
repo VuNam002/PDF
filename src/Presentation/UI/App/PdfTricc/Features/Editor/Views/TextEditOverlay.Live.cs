@@ -15,6 +15,7 @@ internal sealed partial class TextEditOverlay
 
     private readonly BoxView _caret = new() { InputTransparent = true, ZIndex = 13 };
     private readonly List<BoxView> _marked = []; // mỗi dòng bôi đen một mảng
+    private Image? _tail; // phần còn lại của dòng trong ảnh scan, dời theo chữ đang gõ
     private readonly List<(int Page, Image Picture)> _leaving = []; // chữ vừa nhận, chờ trang vẽ lại xong mới gỡ để không nháy chữ cũ
     private IDispatcherTimer? _blink;
     private Image _picture = new();
@@ -86,12 +87,14 @@ internal sealed partial class TextEditOverlay
 
     private void OpenLive(TextEditSession editing)
     {
-        var isNew = editing.Draft.IsNew;
+        var isNew = editing.Draft.IsNew && editing.Original is null;
+        _cover.BackgroundColor = editing.Original is null ? _cover.BackgroundColor : Colors.Transparent;
+        _tail = editing.Tail is null ? null : new Image { InputTransparent = true, ZIndex = 11, Aspect = Aspect.Fill };
         _picture = new Image { InputTransparent = true, ZIndex = 11, Aspect = Aspect.Fill };
         _livePage = editing.Page;
         _box.InputTransparent = !isNew;
         _box.Opacity = isNew ? 1 : 0;
-        _click = isNew ? null : new PagePoint(editing.Page, editing.ClickX, editing.ClickY);
+        _click = editing.Draft.IsNew ? null : new PagePoint(editing.Page, editing.ClickX, editing.ClickY);
         if (_blink is null)
         {
             _blink = _viewer.Dispatcher.CreateTimer();
@@ -113,17 +116,22 @@ internal sealed partial class TextEditOverlay
             // Nhận chữ thì nội dung file đổi ngay sau đây; bỏ (Esc) thì không đổi, gỡ luôn.
             var (picture, page, version) = (_picture, _livePage, _viewModel.ContentVersion);
             _leaving.Add((page, picture));
+            if (_tail is { } tail)
+            {
+                _leaving.Add((page, tail));
+            }
+
             _viewer.Dispatcher.Dispatch(() =>
             {
                 if (_viewModel.ContentVersion == version)
                 {
-                    _leaving.RemoveAll(l => l.Picture == picture);
-                    _viewer.RemoveOverlay(picture);
+                    _leaving.Where(l => l.Page == page).ToList().ForEach(l => _viewer.RemoveOverlay(l.Picture));
+                    _leaving.RemoveAll(l => l.Page == page);
                 }
             });
         }
 
-        (_shown, _click, _anchor, _goal, _followed, _lastPress) = (null, null, null, null, null, default);
+        (_shown, _tail, _click, _anchor, _goal, _followed, _lastPress) = (null, null, null, null, null, null, default);
     }
 
     /// <summary>Vẽ lại chữ đang gõ. Gõ nhanh hơn vẽ thì bỏ qua các lần giữa, chỉ vẽ lần mới nhất.</summary>
@@ -192,11 +200,21 @@ internal sealed partial class TextEditOverlay
             _viewer.RemoveOverlay(_picture);
             _viewer.RemoveOverlay(_caret);
             _marked.ForEach(_viewer.RemoveOverlay);
+            if (_tail is { } hidden)
+            {
+                _viewer.RemoveOverlay(hidden);
+            }
+
             return;
         }
 
         PlaceLive();
-        Paint(preview);
+        Paint(_picture, preview.Pixels, preview.PixelWidth, preview.PixelHeight);
+        if (_tail is { } tail && editing.Tail is { Picture: var rest })
+        {
+            Paint(tail, rest.Pixels, rest.Width, rest.Height);
+        }
+
         StandAtClick();
         PlaceCaret();
     }
@@ -206,20 +224,26 @@ internal sealed partial class TextEditOverlay
         if (_shown is { } shown)
         {
             _viewer.PlaceBand(_picture, _livePage, shown.Top, shown.Height);
+            if (_tail is { } tail && _viewModel.Editing?.Tail is { } rest)
+            {
+                var at = rest.Picture.Bounds;
+                _viewer.PlaceOverlay(tail, _livePage, new Rect((at.X + shown.Carets[^1].X - rest.After) * Scale, at.Y * Scale, at.Width * Scale, at.Height * Scale));
+            }
+
             PlaceCaret();
         }
     }
 
     // Đưa thẳng điểm ảnh vào hình của Windows: không phải nén rồi giải mã lại ở mỗi phím gõ.
-    private void Paint(PdfTextPreview preview)
+    private static void Paint(Image picture, byte[] content, int width, int height)
     {
 #if WINDOWS
-        if (_picture.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.Image image)
+        if (picture.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.Image image)
         {
-            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(preview.PixelWidth, preview.PixelHeight);
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap(width, height);
             using (var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsStream(bitmap.PixelBuffer))
             {
-                pixels.Write(preview.Pixels, 0, preview.Pixels.Length);
+                pixels.Write(content, 0, content.Length);
             }
 
             bitmap.Invalidate();
@@ -506,6 +530,10 @@ internal sealed partial class TextEditOverlay
                 return;
             }
         }
+        else if (_viewModel.Tool == EditorTool.Select && await _viewModel.PickAtAsync(point.Page, point.X, point.Y))
+        {
+            _viewModel.LearnPickedAsync().FireAndForget(); // menu mở ngay, phông và cỡ hiện ra khi dò xong
+        }
         else if (_viewModel.Tool != EditorTool.Select || !await _viewModel.SelectAtAsync(point.Page, point.X, point.Y))
         {
             return;
@@ -526,6 +554,16 @@ internal sealed partial class TextEditOverlay
                 Item("Dán", LucideIcons.ClipboardPaste, "Ctrl+V", true, () => Run("paste")),
                 new MenuEntry { Kind = MenuEntryKind.Separator },
                 Item("Chọn tất cả", LucideIcons.BoxSelect, "Ctrl+A", true, () => Run("all")),
+            ]
+            : _viewModel.Picked is not null ?
+            [
+                Item("Sửa chữ", LucideIcons.SquarePen, "F2", _viewModel.CanEdit, () => _viewModel.EditPickedTextCommand.Execute(null)),
+                Item("Sao chép", LucideIcons.Copy, "Ctrl+C", true, () => _viewModel.CopyItemsCommand.Execute(null)),
+                new MenuEntry { Kind = MenuEntryKind.Separator },
+                Item("Tô sáng", LucideIcons.Highlighter, "Ctrl+Shift+H", _viewModel.CanMark, () => _viewModel.HighlightAsync(0xFFFF00).FireAndForget()),
+                Item("Bỏ tô sáng", LucideIcons.Eraser, string.Empty, _viewModel.CanMark, () => _viewModel.HighlightAsync(null).FireAndForget()),
+                Item("Gạch chân", LucideIcons.Underline, "Ctrl+U", _viewModel.CanMark, () => _viewModel.UnderlineCommand.Execute(null)),
+                Item("Gạch ngang", LucideIcons.Strikethrough, string.Empty, _viewModel.CanMark, () => _viewModel.StrikeCommand.Execute(null)),
             ]
             :
             [

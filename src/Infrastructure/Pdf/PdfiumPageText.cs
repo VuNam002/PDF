@@ -398,6 +398,73 @@ internal static class PdfiumPageText
         return Box(page, size, row, from, to);
     }
 
+    /// <summary>Chữ bôi được trên trang scan: lớp chữ ẩn chưa bị che, cùng chữ thật gõ đè lên trang.</summary>
+    public static PdfInk Ink(IntPtr page, PdfPageSize size)
+    {
+        var hidden = HiddenRows(page);
+        if (hidden.Count == 0)
+        {
+            return PdfInk.Empty;
+        }
+
+        var covers = PdfiumMarks.Covers(page, size);
+        return new PdfInk([.. hidden.SelectMany(r => Seen(ToInk(page, size, r, isHidden: true), covers)), .. Rows(page).Select(r => ToInk(page, size, r, isHidden: false))]);
+    }
+
+    private static PdfInkLine ToInk(IntPtr page, PdfPageSize size, TextRow row, bool isHidden)
+    {
+        var (line, start) = (ToLine(page, size, row, 0), row.First.Start);
+        var (length, edges) = (Math.Max(0.01, row.End - start), new List<float>());
+        var end = 0.0;
+        foreach (var run in row.Runs)
+        {
+            var widths = run.Text.Select(c => FPDFFont_GetGlyphWidth(run.Font, c, run.FontSize, out var w) != 0 && w > 0 ? w : run.FontSize * 0.25).ToArray();
+            var scale = (run.TextEnd - run.Start) / Math.Max(0.01, widths.Take(run.Text.TrimEnd().Length).Sum());
+            var at = run.Start - start;
+            foreach (var width in widths)
+            {
+                end = Math.Clamp(at / length, end, 1);
+                edges.Add((float)end);
+                at += width * scale;
+            }
+        }
+
+        edges.RemoveRange(line.Text.Length, edges.Count - line.Text.Length);
+        edges.Add(1);
+        return new PdfInkLine(line.Text, new PdfRect(line.X, line.Y, line.Width, line.Height), line.Turn, [.. edges], isHidden);
+    }
+
+    /// <summary>Các đoạn của dòng không nằm dưới miếng che.</summary>
+    private static IEnumerable<PdfInkLine> Seen(PdfInkLine line, IReadOnlyList<PdfRect> covers)
+    {
+        var near = covers.Where(c => c.X < line.Bounds.Right && c.Right > line.Bounds.X && c.Y < line.Bounds.Bottom && c.Bottom > line.Bounds.Y).ToList();
+        if (near.Count == 0)
+        {
+            yield return line;
+            yield break;
+        }
+
+        for (int from = 0, to; from < line.Text.Length; from = to)
+        {
+            var isSeen = IsSeen(from);
+            for (to = from + 1; to < line.Text.Length && IsSeen(to) == isSeen; to++)
+            {
+            }
+
+            if (isSeen && !string.IsNullOrWhiteSpace(line.Text[from..to]))
+            {
+                var (first, length) = (line.Edges[from], Math.Max(1e-6f, line.Edges[to] - line.Edges[from]));
+                yield return line with { Text = line.Text[from..to], Bounds = line.Part(from, to), Edges = [.. line.Edges[from..(to + 1)].Select(e => (e - first) / length)] };
+            }
+        }
+
+        bool IsSeen(int at)
+        {
+            var box = line.Part(at, at + 1);
+            return !near.Exists(c => c.Contains(box.X + box.Width / 2, box.Y + box.Height / 2));
+        }
+    }
+
     public static PdfTextLine ToLine(IntPtr page, PdfPageSize size, TextRow row, int id)
     {
         var box = Box(page, size, row, row.First.Start, row.End);

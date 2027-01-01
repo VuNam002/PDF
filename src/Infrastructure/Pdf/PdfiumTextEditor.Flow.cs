@@ -10,7 +10,11 @@ namespace PdfTricc.Infrastructure.Pdf;
 /// <param name="Lines">Các dòng của đoạn, từ trên xuống; nếu thêm chữ mới thì là một dòng rỗng không có trên trang.</param>
 /// <param name="Whole">Các dòng nối thành một.</param>
 /// <param name="Fresh">Kiểu của chữ mới; null là sửa chữ có sẵn.</param>
-internal sealed record TextBlock(List<TextRow> Rows, IReadOnlyList<TextRow> Lines, TextRow Whole, PdfTextStyle? Fresh, PdfRect? Cover);
+internal sealed record TextBlock(List<TextRow> Rows, IReadOnlyList<TextRow> Lines, TextRow Whole, PdfTextStyle? Fresh, PdfRect? Cover)
+{
+    /// <summary>Khuôn của chữ gõ đè (<see cref="PdfTextFrame"/>), đã đổi ra toạ độ dọc theo dòng.</summary>
+    public (double Left, double Right, double Leading, int Rows, double Tall)? Frame { get; init; }
+}
 
 /// <summary>Dồn chữ qua các dòng của đoạn, và định dạng riêng từng phần chữ.</summary>
 internal sealed partial class PdfiumTextEditor
@@ -45,7 +49,16 @@ internal sealed partial class PdfiumTextEditor
         if (place.Lines.Count == 0)
         {
             var fresh = new TextRow([Origin(place.X, place.Baseline, place.Style)]);
-            return new TextBlock(rows, [fresh], fresh, place.Style, place.Cover);
+            double Along(double x)
+            {
+                var (left, bottom) = PdfiumPageText.FromDisplay(page, size, x, place.Baseline);
+                return fresh.First.Along(left, bottom);
+            }
+
+            return new TextBlock(rows, [fresh], fresh, place.Style, place.Cover)
+            {
+                Frame = place.Frame is { } f ? (Along(f.Left), Along(f.Right), f.Leading * Math.Max(1, place.Style.Size / f.Size), f.Rows, (f.Rows - 1) * f.Leading) : null,
+            };
         }
 
         TextRow Row(PdfTextLine l) => l.Id >= 0 && l.Id < rows.Count && rows[l.Id].Text == l.Text
@@ -215,9 +228,9 @@ internal sealed partial class PdfiumTextEditor
         var sized = words.Any(w => w.Parts.Any(p => Math.Abs(p.Scale - 1) > 0.001));
 
         var old = lines.Select(l => Regex.Matches(l.Text, "[^ ]+").Select(m => (m.Value, Spaces: SpacesBefore(l.Text, m.Index))).ToArray()).ToArray();
-        var body = count > 1 ? lines[1].First.Start : block.Fresh is null ? BodyStart(block.Rows, lines[0]) : lines[0].First.Start;
+        var body = count > 1 ? lines[1].First.Start : block.Fresh is null ? BodyStart(block.Rows, lines[0]) : block.Frame?.Left ?? lines[0].First.Start;
         var height = lines[0].Runs.Max(r => r.Height);
-        var leading = count > 1 ? (bases[0] - bases[^1]) / (count - 1) : block.Fresh is null ? LeadingNear(block.Rows, lines[0]) : height * LineSpacing;
+        var leading = count > 1 ? (bases[0] - bases[^1]) / (count - 1) : block.Fresh is null ? LeadingNear(block.Rows, lines[0]) : block.Frame is { Leading: > 0 and var pitch } ? pitch : height * LineSpacing;
         var layout = Arrange(block, words, body, height, leading, format, setting);
         double Left(int line) => line == 0 ? layout.First : layout.Body;
         (body, leading) = (layout.Body, layout.Leading);
@@ -334,7 +347,8 @@ internal sealed partial class PdfiumTextEditor
             return result;
         }
 
-        bool Holds() => block.Cover is null ? MakeRoom(block, Levels()[^1], leading, layout.After, layout.Changed).Fits : rows.Count == 1;
+        bool Holds() => block.Cover is null ? MakeRoom(block, Levels()[^1], leading, layout.After, layout.Changed).Fits : block.Frame is { Rows: > 1 } frame
+            ? bases[0] - Levels()[^1] <= frame.Tall + 1 : rows.Count == 1;
 
         void Set((int From, int To) row, int line, bool spread)
         {
@@ -474,6 +488,11 @@ internal sealed partial class PdfiumTextEditor
     private (double Right, bool Justified) RightEdge(TextBlock block)
     {
         var lines = block.Lines;
+        if (block.Frame is { } frame)
+        {
+            return (frame.Right, false);
+        }
+
         if (lines.Count == 1)
         {
             return block.Fresh is not null

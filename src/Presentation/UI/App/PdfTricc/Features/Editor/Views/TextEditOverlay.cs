@@ -158,6 +158,10 @@ internal sealed partial class TextEditOverlay
             entry.Focus();
             entry.CursorPosition = editing.Line is { } line && line.Width > line.Height ? CaretAt(editing.ClickX - line.X) : editing.Draft.Text.Length;
             StandAtClick();
+            if (editing.Original is not null)
+            {
+                Select(0, editing.Draft.Text.Length); // như đang bôi đen trong Word: gõ là thay, chọn phông là đổi cả phần đó
+            }
         };
         _history = new TypingHistory(editing.Draft.Text, editing.Draft.Look);
         _composing = false;

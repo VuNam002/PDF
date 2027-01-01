@@ -20,6 +20,11 @@ public sealed partial class EditorPageViewModel
     partial void OnSelectionChanged(ItemSelection? value)
     {
         LeaveOrganize(value is not null);
+        if (value is not null)
+        {
+            Picked = null;
+        }
+
         if (Editing is null)
         {
             ShowSelectionStyleAsync().FireAndForget();
@@ -122,7 +127,11 @@ public sealed partial class EditorPageViewModel
             return;
         }
 
-        if (HasSelectedText && CanEdit)
+        if (Picked is not null && CanEdit)
+        {
+            EditPickedAsync(Difference(oldValue, newValue)).FireAndForget(); // chữ trong ảnh: mở ô gõ đè với kiểu vừa chọn
+        }
+        else if (HasSelectedText && CanEdit)
         {
             var change = Difference(oldValue, newValue);
             RewriteSelectionAsync(l => new PdfTextRewrite(l.Text, change), ask: change.Size is not null).FireAndForget();
@@ -182,8 +191,9 @@ public sealed partial class EditorPageViewModel
     }
 
     [RelayCommand]
-    private void ToggleBold()
+    private async Task ToggleBoldAsync()
     {
+        await LearnPickedAsync();
         if (CanFormat)
         {
             TextBold = !TextBold;
@@ -191,8 +201,9 @@ public sealed partial class EditorPageViewModel
     }
 
     [RelayCommand]
-    private void ToggleItalic()
+    private async Task ToggleItalicAsync()
     {
+        await LearnPickedAsync();
         if (CanFormat)
         {
             TextItalic = !TextItalic;
@@ -206,11 +217,13 @@ public sealed partial class EditorPageViewModel
     private Task ShrinkFontAsync() => ResizeAsync(s => CommonSizes.LastOrDefault(c => c < s - 0.05, Math.Max(1, s - 1)));
 
     // Các dòng đang chọn có cỡ khác nhau thì mỗi dòng tăng giảm từ cỡ của chính nó.
-    private Task ResizeAsync(Func<double, double> next)
+    private async Task ResizeAsync(Func<double, double> next)
     {
+        await LearnPickedAsync();
         if (Editing is null && HasSelectedText)
         {
-            return RewriteSelectionAsync(l => new PdfTextRewrite(l.Text, new PdfTextChange(Size: next(l.Style.Size))), ask: true);
+            await RewriteSelectionAsync(l => new PdfTextRewrite(l.Text, new PdfTextChange(Size: next(l.Style.Size))), ask: true);
+            return;
         }
 
         if (CanFormat)
@@ -220,8 +233,6 @@ public sealed partial class EditorPageViewModel
             TextStyle = style;
             OnPropertyChanged(nameof(TextSize));
         }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>"upper", "lower", "title" hoặc "sentence".</summary>
@@ -263,38 +274,40 @@ public sealed partial class EditorPageViewModel
 
     /// <summary>Tô nền sau chữ đang chọn; null là bỏ tô.</summary>
     public Task HighlightAsync(int? color) => DecorateAsync(
-        (s, t) => Math.Abs(s.X - t.X) < 2 && Math.Abs(s.Y - t.Y) < 2 && Math.Abs(s.Right - t.Right) < 2 && Math.Abs(s.Bottom - t.Bottom) < 2,
+        Picked is { Pick.IsUpright: var upright } ? (s, t) => IsInk(s, t, upright, touch: color is null) : (s, t) => Math.Abs(s.X - t.X) < 2 && Math.Abs(s.Y - t.Y) < 2 && Math.Abs(s.Right - t.Right) < 2 && Math.Abs(s.Bottom - t.Bottom) < 2,
         color is null ? null : t => PdfShape.Box(PdfShapeKind.Rectangle, t) with { Stroke = null, Fill = color, Multiply = true }, replace: true);
 
     /// <summary>Chưa có thì vẽ, có đủ rồi thì bỏ.</summary>
     /// <param name="replace">Luôn bỏ cái cũ rồi vẽ cái mới (đổi màu).</param>
-    private Task DecorateAsync(Func<PdfRect, PdfRect, bool> isOld, Func<PdfRect, PdfShape>? create, bool replace = false) => !NeedText() ? Task.CompletedTask : RunBusyAsync(async () =>
+    private Task DecorateAsync(Func<PdfRect, PdfRect, bool> isOld, Func<PdfRect, PdfShape>? create, bool replace = false) => !(Picked is not null && CanMark) && !NeedText() ? Task.CompletedTask : RunBusyAsync(async () =>
     {
-        if (Document is not { } document || Selection is not { } selection)
+        var (selection, picked) = (Selection, Picked);
+        if (Document is not { } document || (picked?.Page ?? selection?.Page) is not { } page)
         {
             return;
         }
 
-        var texts = SelectedTexts.Select(i => i.Bounds).Where(b => b.Width >= b.Height).ToList();
+        var texts = picked is null ? SelectedTexts.Select(i => i.Bounds).Where(b => b.Width >= b.Height).ToList()
+            : replace ? [.. picked.Pick.Bands] : picked.Pick.Turn == 0 ? [.. picked.Pick.Parts] : [];
         if (texts.Count == 0)
         {
             Toast.Info("Chưa làm được với chữ dọc", "Chỉ gạch chân và tô sáng được chữ nằm ngang.");
             return;
         }
 
-        var shapes = (await ReadItemsAsync(selection.Page)).Where(i => i.Kind == PdfItemKind.Shape).ToList();
+        var shapes = (await ReadItemsAsync(page)).Where(i => i.Kind == PdfItemKind.Shape && (i.Filled || picked is null || !replace)).ToList();
         var old = shapes.Where(s => texts.Any(t => isOld(s.Bounds, t))).ToList();
         var missing = texts.Where(t => !old.Any(s => isOld(s.Bounds, t))).ToList();
         var add = create is null ? [] : replace ? texts : missing;
         var safe = true;
         if (old.Count > 0 && (replace || missing.Count == 0))
         {
-            safe = await document.DeleteItemsAsync(selection.Page, old);
+            safe = await document.DeleteItemsAsync(page, old);
         }
 
         if (safe && add.Count > 0)
         {
-            safe = await document.AddShapesAsync(selection.Page, [.. add.Select(create!)]);
+            safe = await document.AddShapesAsync(page, [.. add.Select(create!)]);
         }
 
         if (!safe)
@@ -303,7 +316,18 @@ public sealed partial class EditorPageViewModel
         }
 
         AfterEdit(document, null);
-        await ReselectAsync(selection);
+        if (selection is not null)
+        {
+            await ReselectAsync(selection);
+        }
+        else if (!replace)
+        {
+            Picked = picked; // bấm lại để bỏ gạch; tô sáng thì thôi bôi, để thấy đúng màu vừa tô
+        }
+        else if (create is not null)
+        {
+            _marked = picked;
+        }
     }, "Không gạch hoặc tô được chữ");
 
     /// <summary>Thêm bớt nét vẽ làm số thứ tự đối tượng đổi: chọn lại đúng các mục cũ theo vị trí.</summary>
@@ -351,7 +375,7 @@ public sealed partial class EditorPageViewModel
             return;
         }
 
-        if (CanSelect && !IsBusy && await CommitTextAsync() && await ReadItemsAsync(CurrentPage) is { Count: > 0 } items)
+        if (CanSelect && !IsBusy && await CommitTextAsync() && !await PickAllAsync() && await ReadItemsAsync(CurrentPage) is { Count: > 0 } items)
         {
             Tool = EditorTool.Select;
             Selection = new ItemSelection(CurrentPage, items);

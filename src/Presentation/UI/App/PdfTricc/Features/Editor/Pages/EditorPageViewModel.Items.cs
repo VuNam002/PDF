@@ -53,7 +53,9 @@ public sealed partial class EditorPageViewModel
     {
         _items.Clear();
         _notes.Clear();
-        Selection = null;
+        _inks.Clear();
+        (_pickPlan, _marked) = (null, null);
+        (Selection, Picked) = (null, null);
     }
 
     /// <param name="Owner">Tab đã sao chép. Nội dung nằm trong file của tab đó nên tab khác chỉ dùng được hình chữ ký và phần chữ.</param>
@@ -120,6 +122,11 @@ public sealed partial class EditorPageViewModel
     [RelayCommand]
     private async Task CopyItemsAsync()
     {
+        if (await CopyPickedAsync())
+        {
+            return;
+        }
+
         if (!IsBusy && Selection is { } selection && await EnsureCanCopyAsync())
         {
             await RunBusyAsync(() => CopyCoreAsync(selection), "Không sao chép được");
@@ -174,6 +181,12 @@ public sealed partial class EditorPageViewModel
     /// <summary>Xoá các mục đang chọn (F06). false là không có mục nào được chọn.</summary>
     public bool DeleteSelection()
     {
+        if (Picked is not null)
+        {
+            Toast.Info("Chữ này nằm trong ảnh scan", "Bấm chuột phải rồi chọn “Sửa chữ”; xoá hết chữ trong ô gõ là che đi.");
+            return true; // không thì phím Delete xoá cả trang
+        }
+
         if (Selection is not { } selection || !CanEdit)
         {
             return false;
@@ -394,6 +407,24 @@ public sealed partial class EditorPageViewModel
         }, "Không dán được");
     }
 
+    /// <summary>Nhắc một lần rằng chữ ký, dấu ở đây chỉ là hình ảnh.</summary>
+    private async Task<bool> AgreeSignatureNoticeAsync()
+    {
+        if (Preferences.Default.Get(SignatureNoticeKey, false))
+        {
+            return true;
+        }
+
+        if (!await AppNavigator.ConfirmAsync("Chữ ký, dấu chỉ là hình ảnh",
+            "Chữ ký hoặc dấu đặt vào trang ở đây chỉ là hình ảnh, không có giá trị như chữ ký số. Bạn chịu trách nhiệm về quyền sử dụng chữ ký, con dấu đó.", "Tôi đã hiểu", kind: MessageKind.Signature))
+        {
+            return false;
+        }
+
+        Preferences.Default.Set(SignatureNoticeKey, true);
+        return true;
+    }
+
     /// <summary>Vừa kéo khung quanh chữ ký hoặc dấu: xem trước, tách nền, sao chép (UC04).</summary>
     public async Task PickSignatureAsync(int page, PdfRect area)
     {
@@ -409,15 +440,9 @@ public sealed partial class EditorPageViewModel
                 return;
             }
 
-            if (!Preferences.Default.Get(SignatureNoticeKey, false))
+            if (!await AgreeSignatureNoticeAsync())
             {
-                if (!await AppNavigator.ConfirmAsync("Chữ ký, dấu chỉ là hình ảnh",
-                    "Chữ ký hoặc dấu sao chép ở đây chỉ là hình ảnh, không có giá trị như chữ ký số. Bạn chịu trách nhiệm về quyền sử dụng chữ ký, con dấu đó.", "Tôi đã hiểu", kind: MessageKind.Signature))
-                {
-                    return;
-                }
-
-                Preferences.Default.Set(SignatureNoticeKey, true);
+                return;
             }
 
             var picture = await document.CaptureAsync(page, area);

@@ -13,13 +13,13 @@ internal sealed class ChangeObjects : PdfiumEdit
     private readonly int _at;
     private bool _applied;
 
-    public ChangeObjects(IntPtr page, List<(IntPtr, int)> removed, List<IntPtr> added, List<(IntPtr, Matrix, Matrix)> moved, Matrix? clip = null)
+    public ChangeObjects(IntPtr page, List<(IntPtr, int)> removed, List<IntPtr> added, List<(IntPtr, Matrix, Matrix)> moved, Matrix? clip = null, bool atEnd = false)
     {
         _page = page;
         _removed = removed;
         _added = added;
         _moved = [.. moved.Select(m => (m.Item1, m.Item2, m.Item3, clip))];
-        _at = removed.Count > 0 ? _removed.Min(r => r.Index) : FPDFPage_CountObjects(page);
+        _at = removed.Count > 0 && !atEnd ? _removed.Min(r => r.Index) : FPDFPage_CountObjects(page) - removed.Count;
     }
 
     /// <summary>Các cụm liên quan đang nằm trên trang.</summary>

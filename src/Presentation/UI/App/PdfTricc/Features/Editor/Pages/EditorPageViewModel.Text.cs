@@ -20,6 +20,7 @@ public enum EditorTool
     Painter,
     Hand,
     Capture,
+    Stamp,
 }
 
 /// <summary>Một lần gõ: sửa một dòng, một đoạn, hoặc thêm chữ mới. Toạ độ tính như <see cref="PdfTextLine"/>.</summary>
@@ -34,6 +35,14 @@ public sealed record TextEditSession(int Page, PdfTextDraft Draft, double ClickX
 
     /// <summary>Số thứ tự nếu người dùng bấm đánh số.</summary>
     public int Number { get; init; } = 1;
+
+    /// <summary>Chữ và kiểu lúc mới mở, khi sửa chữ trong ảnh scan; chưa đổi gì thì đóng lại không che.</summary>
+    public (string Text, PdfTextLook Look)? Original { get; init; }
+
+    public bool IsUntouched => Original is var (text, look) && Draft.Text == text && Draft.Spans.Count == 0 && Draft.Place.Style == look.Place.Style && Draft.Look.Format == look.Format;
+
+    /// <summary>Phần còn lại của dòng trong ảnh, dời theo chữ đang gõ.</summary>
+    public PickTail? Tail { get; init; }
 
     /// <summary>Kiểu đoạn lúc mới mở.</summary>
     public PdfParagraphFormat Format { get; init; } = new(PdfAlign.Left);
@@ -75,13 +84,14 @@ public sealed partial class EditorPageViewModel
     public bool IsEditingText => Editing is not null;
 
     /// <summary>Đổi được font, cỡ, màu: đang gõ, đang chọn chữ, hoặc đang dùng công cụ sẽ gõ chữ mới.</summary>
-    public bool CanFormat => IsEditingText || (HasSelectedText && CanEdit) || Tool is EditorTool.AddText or EditorTool.Cover;
+    public bool CanFormat => IsEditingText || CanMark || Tool is EditorTool.AddText or EditorTool.Cover;
 
     public string ToolHint => Tool switch
     {
         EditorTool.EditText => "Bấm vào dòng chữ rồi gõ thẳng trên trang. Bôi đen rồi bấm chuột phải để đổi phông, màu. Bấm ra ngoài để nhận, Esc để bỏ.",
         EditorTool.AddText when Snippet is { } text => $"Bấm vào chỗ cần đặt “{text}”.",
         EditorTool.AddText => "Bấm vào chỗ trống trên trang để gõ chữ mới.",
+        EditorTool.Stamp => "Bấm vào chỗ cần đóng dấu. Esc để thôi.",
         EditorTool.Signature => "Kéo khung quanh chữ ký hoặc con dấu cần lấy.",
         EditorTool.Cover => "Kéo khung quanh chữ cũ rồi gõ chữ mới. Chữ cũ chỉ bị che, vẫn còn trong file: đừng dùng để giấu thông tin mật.",
         EditorTool.Rectangle or EditorTool.Ellipse or EditorTool.Table => "Kéo khung trên trang để vẽ. Esc để thôi.",
@@ -372,7 +382,7 @@ public sealed partial class EditorPageViewModel
             return true;
         }
 
-        if (IsBusy || (Editing is null && Tool == EditorTool.Select && Selection is null && !IsFinding))
+        if (IsBusy || (Editing is null && Tool == EditorTool.Select && Selection is null && Picked is null && !IsFinding))
         {
             return false;
         }
@@ -381,6 +391,10 @@ public sealed partial class EditorPageViewModel
         if (Editing is not null)
         {
             CancelText();
+        }
+        else if (Picked is not null)
+        {
+            Picked = null;
         }
         else if (Selection is not null)
         {
@@ -422,10 +436,18 @@ public sealed partial class EditorPageViewModel
         }
 
         var (draft, place) = (editing.Draft, editing.Draft.Place);
+        if (editing.IsUntouched)
+        {
+            Close();
+            return true;
+        }
+
         var fit = PdfTextFit.Ask;
         while (true)
         {
-            var result = await document.WriteTextAsync(editing.Page, place, draft.Text, draft.Spans, fit, draft.Look.Format);
+            var result = editing.Tail is { } tail
+                ? await WriteTailAsync(document, editing, tail.After)
+                : await document.WriteTextAsync(editing.Page, place, draft.Text, draft.Spans, fit, draft.Look.Format);
             switch (result.Status)
             {
                 case PdfTextStatus.Success:
@@ -451,6 +473,8 @@ public sealed partial class EditorPageViewModel
 
                     var choice = place.Cover is null
                         ? await AppNavigator.ChooseAsync("Trang hết chỗ", "Chữ dài thêm nên phần cuối trang không còn chỗ. Thu nhỏ chữ vừa gõ hay đưa phần cuối sang trang mới?", "Thu nhỏ chữ", "Sang trang mới", "Sửa tiếp", MessageKind.PageFull)
+                        : place.Frame is { Rows: > 1 }
+                        ? await AppNavigator.ChooseAsync("Đoạn chữ dài hơn chỗ cũ", "Chữ mới lấn xuống nội dung bên dưới. Thu nhỏ cho vừa hay cứ để tràn xuống?", "Thu nhỏ chữ", "Để tràn xuống", "Sửa tiếp", MessageKind.LongText)
                         : await AppNavigator.ChooseAsync("Dòng chữ quá dài", "Dòng chữ vượt lề phải. Thu nhỏ chữ hay tự tách dòng?", "Thu nhỏ chữ", "Tách dòng", "Sửa tiếp", MessageKind.LongText);
                     if (choice is null)
                     {
@@ -478,7 +502,7 @@ public sealed partial class EditorPageViewModel
 
         void Close()
         {
-            if (draft.IsNew)
+            if (draft.IsNew && editing.Original is null)
             {
                 _newTextStyle = place.Cover is null ? place.Style : place.Style with { Size = _newTextStyle.Size }; // cỡ khi che là theo khung
             }

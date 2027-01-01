@@ -23,7 +23,7 @@ internal static class ShortcutsDialog
             ("Ctrl+D", "Nhân đôi mục đang chọn; không chọn gì thì nhân đôi trang"),
             ("Ctrl+A", "Chọn tất cả trên trang"),
             ("Tab, Shift+Tab", "Chọn mục kế tiếp, mục trước"),
-            ("F2", "Sửa dòng chữ đang chọn"),
+            ("F2", "Sửa dòng chữ đang chọn, chữ đang bôi trên trang scan"),
             ("Delete", "Xoá mục đang chọn; không chọn gì thì xoá trang"),
             ("Phím mũi tên", "Nhích mục đang chọn; giữ thêm Shift để đi xa hơn"),
             ("Esc", "Thôi công cụ, bỏ chọn, đóng thanh tìm"),
