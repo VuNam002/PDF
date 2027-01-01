@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Microsoft.Maui.Controls.Shapes;
+using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Pages;
 using PdfTricc.UI.Controls;
 using PdfTricc.UI.Themes;
@@ -12,6 +13,7 @@ public sealed class FindBar : Border
     private const int MaxMarks = 150;
 
     private readonly List<BoxView> _marks = [];
+    private PdfTextMatch? _seen; // chỗ vừa kéo vào tầm nhìn
     private readonly Input _find = new() { Placeholder = "Tìm trong file", WidthRequest = 210 };
     private PdfPagesView? _viewer;
     private EditorPageViewModel? _viewModel;
@@ -33,7 +35,7 @@ public sealed class FindBar : Border
         var replaceRow = new HorizontalStackLayout
         {
             Spacing = 4,
-            Children = { replace, Button("Thay", string.Empty, nameof(EditorPageViewModel.ReplaceOneCommand), "Thay chỗ đang đánh dấu", nameof(EditorPageViewModel.CanReplace)), Button("Thay tất cả", string.Empty, nameof(EditorPageViewModel.ReplaceAllCommand), "Thay trong cả file", nameof(EditorPageViewModel.CanReplace)) },
+            Children = { replace, Button("Thay", string.Empty, nameof(EditorPageViewModel.ReplaceOneCommand), "Thay chỗ đang đánh dấu", nameof(EditorPageViewModel.CanReplace)), Button("Thay tất cả", string.Empty, nameof(EditorPageViewModel.ReplaceAllCommand), "Thay trong cả file", nameof(EditorPageViewModel.CanReplaceAll)) },
         };
         replaceRow.SetBinding(IsVisibleProperty, nameof(EditorPageViewModel.IsReplacing));
         Content = new VerticalStackLayout
@@ -104,10 +106,14 @@ public sealed class FindBar : Border
                 break;
             case nameof(EditorPageViewModel.MatchIndex):
                 Mark();
-                if (_viewModel!.MatchIndex is >= 0 and var index && _marks.Count > 0 && _viewModel.Matches[index].Page == _viewModel.CurrentPage)
+                var match = _viewModel!.MatchIndex is >= 0 and var index ? _viewModel.Matches[index] : null;
+                if (match is not null && !ReferenceEquals(match, _seen) && _marks.Count > 0 && match.Page == _viewModel.CurrentPage)
                 {
                     _viewer!.KeepVisible(_marks[0], 130); // không nằm khuất sau khung tìm
+                    _viewer.KeepVisibleAcross(_marks[0]);
                 }
+
+                _seen = match; // tìm thêm được chỗ khác thì số thứ tự đổi, nhưng không kéo trang về chỗ cũ
 
                 break;
             case nameof(EditorPageViewModel.Matches) or nameof(EditorPageViewModel.CurrentPage):
@@ -132,10 +138,12 @@ public sealed class FindBar : Border
         }
 
         var (matches, current, page) = (_viewModel.Matches, _viewModel.MatchIndex, _viewModel.CurrentPage);
-        var shown = matches.Where((m, i) => i != current && Math.Abs(m.Page - page) <= 1).Take(MaxMarks).ToList();
+        var shown = matches.Where((m, i) => i != current && Math.Abs(m.Page - page) <= 1).SelectMany(m => m.Parts.Select(p => (m.Page, Area: p))).Take(MaxMarks).ToList();
+        var active = 0;
         if (current >= 0 && current < matches.Count)
         {
-            shown.Insert(0, matches[current]);
+            shown.InsertRange(0, matches[current].Parts.Select(p => (matches[current].Page, p)));
+            active = matches[current].Parts.Count; // cụm từ xuống dòng thì có nhiều vệt
         }
 
         while (_marks.Count > shown.Count)
@@ -151,8 +159,8 @@ public sealed class FindBar : Border
 
         for (var i = 0; i < shown.Count; i++)
         {
-            _marks[i].Color = i == 0 && current >= 0 ? Color.FromRgba(255, 120, 0, 110) : Color.FromRgba(255, 215, 0, 90);
-            var (area, scale) = (shown[i].Bounds, _viewer.PixelsPerPoint);
+            _marks[i].Color = i < active ? Color.FromRgba(255, 120, 0, 110) : Color.FromRgba(255, 215, 0, 90);
+            var (area, scale) = (shown[i].Area, _viewer.PixelsPerPoint);
             _viewer.PlaceOverlay(_marks[i], shown[i].Page, new Rect(area.X * scale - 1, area.Y * scale, area.Width * scale + 2, area.Height * scale));
         }
     }

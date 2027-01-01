@@ -83,7 +83,7 @@ public sealed partial class EditorPageViewModel
         EditorTool.EditText => "Bấm vào dòng chữ rồi gõ thẳng trên trang. Bôi đen rồi bấm chuột phải để đổi phông, màu. Bấm ra ngoài để nhận, Esc để bỏ.",
         EditorTool.AddText when Snippet is { } text => $"Bấm vào chỗ cần đặt “{text}”.",
         EditorTool.AddText => "Bấm vào chỗ trống trên trang để gõ chữ mới.",
-        EditorTool.Stamp => "Bấm vào chỗ cần đặt chữ ký, dấu. Esc để thôi.",
+        EditorTool.Stamp => "Bấm vào chỗ cần đóng dấu. Esc để thôi.",
         EditorTool.Signature => "Kéo khung quanh chữ ký hoặc con dấu cần lấy.",
         EditorTool.Cover => "Kéo khung quanh chữ cũ rồi gõ chữ mới. Chữ cũ chỉ bị che, vẫn còn trong file: đừng dùng để giấu thông tin mật.",
         EditorTool.Rectangle or EditorTool.Ellipse or EditorTool.Table => "Kéo khung trên trang để vẽ. Esc để thôi.",

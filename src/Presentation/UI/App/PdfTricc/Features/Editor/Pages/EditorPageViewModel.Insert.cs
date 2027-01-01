@@ -54,7 +54,7 @@ public sealed partial class EditorPageViewModel
         }
     }
 
-    private static Task<FileResult?> PickPictureFileAsync(string title) => FilePicker.Default.PickAsync(new PickOptions
+    internal static Task<FileResult?> PickPictureFileAsync(string title) => FilePicker.Default.PickAsync(new PickOptions
     {
         PickerTitle = title,
         FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>> { [DevicePlatform.WinUI] = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"] }),

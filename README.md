@@ -135,7 +135,8 @@ Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa c
 - PDF sang Excel (`ExcelExport`): cột đoán từ các ô thẳng nhau, mỗi trang một sheet. Số không chắc cách đọc, như "1.234", để nguyên thành chữ.
 - Word, Excel, PowerPoint sang PDF (`OfficeToPdf`) gọi Office đã cài trên máy qua COM, máy không có phần mềm nào thì trang chủ ẩn ô đó. Không dùng Word để mở PDF: nó đứng chờ ở cửa sổ ẩn.
 - Không có thanh bên chung: trang chủ mở bằng nút + ở hàng tab, Cài đặt là màn con mở từ thẻ Tệp hoặc trang chủ.
-- Chữ ký, dấu lấy từ ảnh trên máy (nút Chữ ký/Dấu) nếu chọn lưu thì nằm ở thư mục `chu-ky-dau` trong dữ liệu của app, mỗi cái một file PNG, không mã hoá.
+- Dấu đã lưu nằm ở thư mục `con-dau` trong dữ liệu của app (`StampLibrary`): `con-dau.json` và mỗi dấu hình một file PNG, không mã hoá. Dấu chữ được vẽ lại lúc đóng (`StampRenderer`, Win2D) nên ngày giờ luôn là lúc đóng; lên trang là một hình trong suốt.
+- Ctrl+F tìm cả lớp chữ ẩn của PDF scan “đọc được” và cụm từ xuống dòng, có chỗ nào hiện chỗ đó. Những chỗ này chỉ tìm được, không thay được. Trang scan chưa có lớp chữ thì chưa tìm được.
 - File gần đây lưu ở `gan-day.json` trong dữ liệu của app, chỉ có đường dẫn và giờ mở. Trang chủ hiện mỗi trang 10 file.
 
 Phần đọc PDF: interface `IPdfEngine` ở Application, cài đặt bằng PDFium ở `Infrastructure/Pdf`. Màn hình ở `Features/Editor`. PDFium không an toàn đa luồng nên mọi lời gọi phải giữ `PdfiumEngine.Gate`.

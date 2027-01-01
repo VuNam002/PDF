@@ -12,8 +12,7 @@ internal static class SignatureDialog
     private const int DefaultLevel = 40;
 
     /// <summary>Hình đã tách nền; null nếu huỷ.</summary>
-    /// <param name="extra">Lựa chọn thêm của nơi gọi, hiện dưới cùng.</param>
-    public static async Task<PdfPicture?> ShowAsync(PdfPicture original, string acceptText = "Sao chép", int level = DefaultLevel, View? extra = null)
+    public static async Task<PdfPicture?> ShowAsync(PdfPicture original, string acceptText = "Sao chép", int level = DefaultLevel)
     {
         var done = new TaskCompletionSource<PdfPicture?>();
         OverlayHandle? handle = null;
@@ -157,11 +156,6 @@ internal static class SignatureDialog
         var hint = new Label { Text = "Giấy ngả màu còn sót nền thì tăng mức tách nền, hoặc kéo về 0 để giữ nền. Dính chữ bên cạnh thì kéo khung trên hình để cắt.", FontSize = 13 };
         hint.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
         var body = new VerticalStackLayout { Spacing = 12, Children = { new Grid { HeightRequest = MaxHeight, Children = { preview } }, controls, hint } };
-        if (extra is not null)
-        {
-            body.Children.Add(extra);
-        }
-
         await RefreshAsync();
         handle = ShadDialog.Show(
             body,
