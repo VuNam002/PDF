@@ -137,12 +137,6 @@ internal sealed class SelectionOverlay
             return;
         }
 
-        if (_viewModel.Tool == EditorTool.Stamp)
-        {
-            await _viewModel.PlaceStampAsync(point.Page);
-            return;
-        }
-
         if (_viewModel.Tool == EditorTool.Painter)
         {
             await _viewModel.PaintAsync(point.Page, point.X, point.Y);

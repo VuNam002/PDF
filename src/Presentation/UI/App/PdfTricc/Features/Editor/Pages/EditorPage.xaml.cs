@@ -27,7 +27,6 @@ public partial class EditorPage : BaseView
     private readonly TextEditOverlay _textOverlay;
     private readonly SelectionOverlay _selectionOverlay;
     private readonly DocumentPanel _panel;
-    private readonly PdfTricc.Features.AiChat.Views.ChatPanel _chatPanel;
     private const string QuickBarKey = "thu-gon-thanh-nhanh";
     private const double QuickCircle = 48; // một nút tròn cùng lề và viền của thanh
 
@@ -47,10 +46,6 @@ public partial class EditorPage : BaseView
         _selectionOverlay = new SelectionOverlay(Viewer, viewModel);
         _panel = new DocumentPanel(viewModel);
         SideHost.Children.Add(_panel);
-        _chatPanel = new PdfTricc.Features.AiChat.Views.ChatPanel(viewModel.Chat);
-        _chatPanel.CloseRequested += (_, _) => CollapseChat();
-        _chatPanel.CollapseRequested += (_, _) => CollapseChat();
-        ChatFloat.Content = _chatPanel;
         Finder.Attach(Viewer, viewModel);
         ColorPopover.PopoverContent = BuildColors(TextColors, null, value =>
         {
@@ -155,7 +150,7 @@ public partial class EditorPage : BaseView
     {
         var side = ViewModel.Side;
         (PagesSide.IsActive, OutlineSide.IsActive, NotesSide.IsActive, FilesSide.IsActive) = (side == SidePanel.Pages, side == SidePanel.Outline, side == SidePanel.Notes, side == SidePanel.Files);
-        SlideSideAsync(side switch { SidePanel.Pages => Thumbnails, SidePanel.None or SidePanel.Chat => null, _ => _panel }).FireAndForget();
+        SlideSideAsync(side == SidePanel.Pages ? Thumbnails : side == SidePanel.None ? null : _panel).FireAndForget();
         if (side == SidePanel.Pages)
         {
             Dispatcher.Dispatch(Thumbnails.ShowCurrent);
@@ -248,7 +243,7 @@ public partial class EditorPage : BaseView
         SelectTool.IsActive = ViewModel.Tool == EditorTool.Select && ViewModel.HasDocument;
         EditTextTool.IsActive = ViewModel.Tool == EditorTool.EditText;
         AddTextTool.IsActive = ViewModel.Tool == EditorTool.AddText;
-        SignatureTool.IsActive = ViewModel.Tool is EditorTool.Signature or EditorTool.Stamp;
+        SignatureTool.IsActive = ViewModel.Tool == EditorTool.Signature;
         CoverTool.IsActive = ViewModel.Tool == EditorTool.Cover;
         RectangleTool.IsActive = ViewModel.Tool == EditorTool.Rectangle;
         EllipseTool.IsActive = ViewModel.Tool == EditorTool.Ellipse;
@@ -295,7 +290,7 @@ public partial class EditorPage : BaseView
                 WidthRequest = 24,
                 HeightRequest = 24,
                 Margin = 3,
-                StrokeThickness = ShadTheme.Hairline,
+                StrokeThickness = 1,
                 Stroke = ShadcnColors.Border,
                 StrokeShape = new RoundRectangle { CornerRadius = 4 },
                 BackgroundColor = Color.FromRgb(value >> 16 & 255, value >> 8 & 255, value & 255),
@@ -336,8 +331,6 @@ public partial class EditorPage : BaseView
         entry.Clicked += (_, _) => i.Run();
         return entry;
     }).ToList(), new OverlayOptions { Anchor = (View)button!, Placement = OverlayPlacement.Bottom, Offset = 4 }, 260);
-
-    private void OnStamp(object? sender, EventArgs e) => StampMenu.Show((View)sender!, ViewModel);
 
     private void OnHighlight(object? sender, EventArgs e) => OpenColors(sender, HighlightColors, "Bỏ tô sáng", color => ViewModel.HighlightAsync(color).FireAndForget());
 

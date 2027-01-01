@@ -398,7 +398,6 @@
     <Style TargetType="Border">
         <Setter Property="Stroke" Value="{AppThemeBinding Light={x:Static t:ShadcnColors.Border}, Dark={x:Static t:ShadcnColors.DarkBorder}}" />
         <Setter Property="StrokeThickness" Value="{x:Static t:ShadTheme.Hairline}" />
-        <Setter Property="StrokeShape" Value="RoundRectangle 6" />
     </Style>
 
     <Style TargetType="BoxView" x:Key="Separator">

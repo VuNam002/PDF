@@ -13,7 +13,6 @@ public enum SidePanel
     Outline,
     Notes,
     Files,
-    Chat,
 }
 
 /// <summary>Xem trang: khung bên trái, kiểu xếp trang, chuyển trang, tự cuộn, trình chiếu, chụp vùng.</summary>

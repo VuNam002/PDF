@@ -394,23 +394,6 @@ public sealed partial class EditorPageViewModel
         }, "Không dán được");
     }
 
-    /// <summary>Nhắc một lần duy nhất; false là người dùng không đồng ý.</summary>
-    private async Task<bool> AgreeSignatureNoticeAsync()
-    {
-        if (!Preferences.Default.Get(SignatureNoticeKey, false))
-        {
-            if (!await AppNavigator.ConfirmAsync("Chữ ký, dấu chỉ là hình ảnh",
-                "Chữ ký hoặc dấu dùng ở đây chỉ là hình ảnh, không có giá trị như chữ ký số. Bạn chịu trách nhiệm về quyền sử dụng chữ ký, con dấu đó.", "Tôi đã hiểu", kind: MessageKind.Signature))
-            {
-                return false;
-            }
-
-            Preferences.Default.Set(SignatureNoticeKey, true);
-        }
-
-        return true;
-    }
-
     /// <summary>Vừa kéo khung quanh chữ ký hoặc dấu: xem trước, tách nền, sao chép (UC04).</summary>
     public async Task PickSignatureAsync(int page, PdfRect area)
     {
@@ -426,9 +409,15 @@ public sealed partial class EditorPageViewModel
                 return;
             }
 
-            if (!await AgreeSignatureNoticeAsync())
+            if (!Preferences.Default.Get(SignatureNoticeKey, false))
             {
-                return;
+                if (!await AppNavigator.ConfirmAsync("Chữ ký, dấu chỉ là hình ảnh",
+                    "Chữ ký hoặc dấu sao chép ở đây chỉ là hình ảnh, không có giá trị như chữ ký số. Bạn chịu trách nhiệm về quyền sử dụng chữ ký, con dấu đó.", "Tôi đã hiểu", kind: MessageKind.Signature))
+                {
+                    return;
+                }
+
+                Preferences.Default.Set(SignatureNoticeKey, true);
             }
 
             var picture = await document.CaptureAsync(page, area);

@@ -99,7 +99,7 @@ public sealed class PdfExporter(IAppNavigator navigator)
         var texts = await ReadAllTextAsync(document);
         if (texts.All(t => t.Lines.Count == 0))
         {
-            Toast.Info("Không có chữ để xuất", "File này chỉ có ảnh, có thể là file scan. Hãy bấm “Nhận dạng chữ” ở thẻ Trang chủ trước.");
+            Toast.Info("Không có chữ để xuất", "File này chỉ có ảnh, có thể là file scan.");
             return;
         }
 

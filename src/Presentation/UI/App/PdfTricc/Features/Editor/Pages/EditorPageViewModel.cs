@@ -2,14 +2,13 @@ using PdfTricc.Application.Common.Ai;
 using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Services;
-using PdfTricc.Infrastructure.Stamps;
 using PdfTricc.Features.Editor.Views;
 using PdfTricc.Features.Home.Services;
 
 namespace PdfTricc.Features.Editor.Pages;
 
 public sealed partial class EditorPageViewModel(
-    IAppNavigator appNavigator, IPdfEngine engine, IOcrEngine ocr, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, StampLibrary stamps, AppTabs tabs, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog, IChatModelFactory chatModels, IMcpHost mcpHost, IServiceProvider services) : BaseViewModel(appNavigator)
+    IAppNavigator appNavigator, IPdfEngine engine, IOcrEngine ocr, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, AppTabs tabs, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog, IChatModelFactory chatModels, IMcpHost mcpHost, IServiceProvider services) : BaseViewModel(appNavigator)
 {
     private static readonly double[] ZoomSteps = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
@@ -302,10 +301,10 @@ public sealed partial class EditorPageViewModel(
     {
         if (select is not null)
         {
-            _scans = null; // xoay, xoá, thêm trang: chữ đã đọc từ ảnh có thể không còn đúng chỗ
+            _scans = null; // xoay, xoá, thêm trang: chữ trợ lý AI đã đọc từ ảnh có thể không còn đúng chỗ
         }
 
-        ContentVersion++;
+        ContentVersion++; // vùng xem phải biết số trang mới trước khi chuyển trang
         SelectedPages = select ?? [Math.Min(CurrentPage, document.Pages.Count - 1)];
         if (!SelectedPages.Contains(CurrentPage))
         {
@@ -399,7 +398,7 @@ public sealed partial class EditorPageViewModel(
         var path = _savedPath ?? document.Path;
         if (IsOriginal(path) && !_overwriteAgreed)
         {
-            if (!File.Exists(path)) 
+            if (!File.Exists(path)) // file mới tạo, chưa có trên đĩa
             {
                 return await SaveNewCoreAsync();
             }
@@ -478,12 +477,6 @@ public sealed partial class EditorPageViewModel(
             return true;
         }
 
-        ShowSaveError(status);
-        return false;
-    }
-
-    private void ShowSaveError(PdfSaveStatus status)
-    {
         Log.Warning("Lưu PDF không được: {Status}", status);
         Toast.Error("Không lưu được", status switch
         {
@@ -492,6 +485,7 @@ public sealed partial class EditorPageViewModel(
             PdfSaveStatus.AccessDenied => "Bạn không có quyền ghi vào đây, hoặc file đích là file chỉ đọc. Hãy chọn nơi khác.",
             _ => "Không ghi được vào nơi đã chọn. Hãy chọn nơi khác.",
         });
+        return false;
     }
 
     [RelayCommand]

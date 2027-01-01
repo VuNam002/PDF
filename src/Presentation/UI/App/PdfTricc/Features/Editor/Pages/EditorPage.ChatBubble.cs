@@ -1,3 +1,4 @@
+using PdfTricc.Features.AiChat.Views;
 using PdfTricc.UI.Controls;
 
 namespace PdfTricc.Features.Editor.Pages;
@@ -51,6 +52,14 @@ public partial class EditorPage
         try
         {
             await Task.WhenAll(Motion.RippleAsync(ChatRing), Motion.VanishAsync(ChatBubble));
+            if (ChatFloat.Content is null) // mở lần đầu mới tạo, tab không dùng trợ lý thì khỏi tốn bộ nhớ
+            {
+                var panel = new ChatPanel(ViewModel.Chat);
+                panel.CloseRequested += (_, _) => CollapseChat();
+                panel.CollapseRequested += (_, _) => CollapseChat();
+                ChatFloat.Content = panel;
+            }
+
             ChatBubble.IsVisible = false;
             ChatDock.IsVisible = true;
             Motion.Enter(ChatDock, fromX: 24);

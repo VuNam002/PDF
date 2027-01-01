@@ -219,7 +219,7 @@ public sealed partial class EditorPageViewModel
             var known = ScansOf(document);
             if (scans.Where(p => known.LinesOf(p) is null).ToList() is { Count: > 0 } unread)
             {
-                known.Keep(await OcrPages.ReadAsync(document, unread, ocr, OcrLanguage.Vietnamese, null, cancel, spares: true));
+                known.Keep(await ReadScansAsync(document, unread, cancel, spares: true));
             }
 
             foreach (var page in scans)
@@ -298,7 +298,7 @@ public sealed partial class EditorPageViewModel
         var lines = text.Lines.Select(l => (l.Text, Box: new PdfRect(l.X, l.Y, l.Width, l.Height))).ToList();
         if (IsScan(text))
         {
-            lines.AddRange((await OcrPages.ReadAsync(document, [page], ocr, OcrLanguage.Vietnamese, null, cancel))[0].Lines
+            lines.AddRange((await ReadScansAsync(document, [page], cancel))[0].Lines
                 .Where(l => !text.Lines.Any(r => r.Contains(l.Bounds.X + l.Bounds.Width / 2, l.Bounds.Y + l.Bounds.Height / 2))).Select(l => (l.Text, l.Bounds)));
         }
 
@@ -751,7 +751,6 @@ public sealed partial class EditorPageViewModel
     private static readonly Dictionary<string, (string Name, bool Edits, Action<EditorPageViewModel> Open)> ToolDoors = new()
     {
         ["word"] = ("Chuyển sang Word", false, e => e.StartOrganizeCommand.Execute(OrganizeMode.Word)),
-        ["protect"] = ("Đặt mật khẩu", false, e => e.ProtectCommand.Execute(null)),
         ["print"] = ("In", false, e => e.PrintCommand.Execute(null)),
         ["save_as"] = ("Lưu thành file khác", false, e => e.SaveAsCommand.Execute(null)),
         ["signature"] = ("Lấy chữ ký, con dấu", true, e => e.Use(EditorTool.Signature)),

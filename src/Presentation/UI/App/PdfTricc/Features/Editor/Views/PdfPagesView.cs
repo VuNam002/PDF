@@ -13,7 +13,7 @@ public readonly record struct PagePoint(int Page, double X, double Y);
 /// Các trang PDF xếp dọc, cuộn liên tục. Chỉ tạo và vẽ những trang đang ở gần vùng nhìn thấy nên file 500 trang vẫn nhẹ.
 /// Dùng cho vùng xem chính, cột ảnh thu nhỏ (<see cref="IsThumbnails"/>) và lưới xếp trang (<see cref="CellWidth"/>).
 /// </summary>
-public sealed partial class PdfPagesView : ContentView
+public sealed class PdfPagesView : ContentView
 {
     private const double UnitsPerPoint = 96.0 / 72.0;
 
@@ -87,8 +87,7 @@ public sealed partial class PdfPagesView : ContentView
         _scroll.SizeChanged += (_, _) => Arrange(keepPosition: true);
         _canvas.SizeChanged += (_, _) => Dispatcher.Dispatch(ApplyPendingScroll);
         _canvas.BackgroundColor = Colors.Transparent; 
-        Content = new Grid { Children = { _scroll, _glideShield } };
-        BuildGlide();
+        Content = _scroll;
         Unloaded += (_, _) =>
         {
             AutoScroll = 0;
@@ -490,7 +489,11 @@ public sealed partial class PdfPagesView : ContentView
     private void ApplyCursor()
     {
 #if WINDOWS
-        SetCursor(_canvas, IsPanning ? Microsoft.UI.Input.InputSystemCursorShape.Hand : null);
+        if (_canvas.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement element)
+        {
+            typeof(Microsoft.UI.Xaml.UIElement).GetProperty("ProtectedCursor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?
+                .SetValue(element, IsPanning ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand) : null);
+        }
 #endif
     }
 

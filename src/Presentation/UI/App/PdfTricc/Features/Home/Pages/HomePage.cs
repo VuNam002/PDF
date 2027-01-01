@@ -18,6 +18,7 @@ public sealed class HomePage : BaseView
     private readonly TileGrid _cards = new(168, 12) { IsVisible = false };
     private readonly Label _empty = new() { Text = "Không có file nào tên như vậy.", FontSize = 14, Margin = new Thickness(0, 28), HorizontalOptions = LayoutOptions.Center };
     private readonly Grid _header;
+    private readonly Grid _pager = new() { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], Margin = new Thickness(0, 4, 0, 0) };
     private readonly ShadButton _asList = IconButton(LucideIcons.List, "Dạng danh sách");
     private readonly ShadButton _asCards = IconButton(LucideIcons.LayoutGrid, "Dạng ô");
     public HomePageViewModel ViewModel => _viewModel;
@@ -58,7 +59,6 @@ public sealed class HomePage : BaseView
         };
         ShowAs(cards: false);
         ShowTools();
-        ShowFiles();
     }
 
     // ---- Cột trái ----
@@ -241,7 +241,14 @@ public sealed class HomePage : BaseView
         bar.Add(search, 1);
         bar.Add(new HorizontalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { _asCards, _asList } }, 2);
         _empty.SetToken(Label.TextColorProperty, ShadToken.MutedForeground);
-        foreach (var part in new View[] { bar, _header, _list, _cards, _empty })
+        var range = Muted(string.Empty, 13);
+        range.SetBinding(Label.TextProperty, new Binding(nameof(HomePageViewModel.RangeText), source: _viewModel));
+        var pages = new Pagination { VerticalOptions = LayoutOptions.Center };
+        pages.SetBinding(Pagination.PageCountProperty, new Binding(nameof(HomePageViewModel.PageCount), source: _viewModel));
+        pages.SetBinding(Pagination.PageProperty, new Binding(nameof(HomePageViewModel.Page), BindingMode.TwoWay, source: _viewModel));
+        _pager.Add(range, 0);
+        _pager.Add(pages, 1);
+        foreach (var part in new View[] { bar, _header, _list, _cards, _empty, _pager })
         {
             _recent.Children.Add(part);
         }
@@ -255,19 +262,21 @@ public sealed class HomePage : BaseView
         _list.IsVisible = !cards;
         _asCards.Variant = cards ? ButtonVariant.Secondary : ButtonVariant.Ghost;
         _asList.Variant = cards ? ButtonVariant.Ghost : ButtonVariant.Secondary;
-        _header.IsVisible = !cards && _viewModel.Files.Count > 0;
+        ShowFiles();
     }
 
     private void ShowFiles()
     {
+        // Chỉ dựng kiểu đang xem; kiểu kia để trống cho nhẹ, bấm đổi kiểu mới dựng.
         var files = _viewModel.Files;
         _list.Children.Clear();
-        foreach (var file in files)
+        foreach (var file in _list.IsVisible ? files : [])
         {
             _list.Children.Add(FileRow(file));
         }
 
-        _cards.SetTiles([.. files.Select(FileCard)]);
+        _cards.SetTiles(_cards.IsVisible ? [.. files.Select(FileCard)] : []);
+        _pager.IsVisible = _viewModel.PageCount > 1;
         _header.IsVisible = _list.IsVisible && files.Count > 0;
         _empty.IsVisible = files.Count == 0;
         _recent.IsVisible = _viewModel.HasRecent; // chưa mở file nào thì không bày ô tìm và các nút chưa dùng được

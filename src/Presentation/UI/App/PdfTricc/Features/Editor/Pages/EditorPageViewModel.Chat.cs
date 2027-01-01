@@ -191,7 +191,7 @@ public sealed partial class EditorPageViewModel
         var text = (await document.ReadTextAsync(page)).WithHidden();
         var body = string.Join("\n", text.Lines.Select(line => line.Text));
         if (IsScan(text) && (body.Length == 0 || !text.IsHiddenThorough)
-            && string.Join("\n", (await OcrPages.ReadAsync(document, [page], ocr, OcrLanguage.Vietnamese, null, cancel))[0].Lines.Select(line => line.Text)) is { Length: > 0 } seen) // đọc tạm, file không đổi
+            && string.Join("\n", (await ReadScansAsync(document, [page], cancel))[0].Lines.Select(line => line.Text)) is { Length: > 0 } seen) // đọc tạm, file không đổi
         {
             body = seen;
         }
@@ -265,7 +265,7 @@ public sealed partial class EditorPageViewModel
             return "Không có trang scan nào cần nhận dạng (các trang scan đã có chữ, hoặc file không có trang scan).";
         }
 
-        var read = await OcrPages.ReadAsync(document, scans, ocr, OcrLanguage.Vietnamese, null, cancel);
+        var read = await ReadScansAsync(document, scans, cancel);
         var found = read.Where(page => page.Lines.Count > 0).ToList();
         if (found.Count == 0)
         {

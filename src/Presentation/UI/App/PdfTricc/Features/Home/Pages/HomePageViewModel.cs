@@ -33,18 +33,33 @@ public sealed partial class HomePageViewModel(
     IAppNavigator appNavigator, AppTabs tabs, ConvertPageViewModel convert, RecentFiles recent, IAppInfoService appInfo, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog)
     : BaseViewModel(appNavigator)
 {
-    private IReadOnlyList<RecentRow> _all = [];
+    private const int PageSize = 10;
 
-    /// <summary>File gần đây, đã lọc theo ô tìm.</summary>
+    private IReadOnlyList<RecentRow> _all = [];
+    private IReadOnlyList<RecentRow> _matched = []; // đã lọc theo ô tìm
+
+    /// <summary>File gần đây của trang đang xem.</summary>
     [ObservableProperty]
     private IReadOnlyList<RecentRow> _files = [];
+
+    /// <summary>Trang đang xem, tính từ 1.</summary>
+    [ObservableProperty]
+    private int _page = 1;
+
+    [ObservableProperty]
+    private int _pageCount = 1;
+
+    /// <summary>Ví dụ "11–20 trong 37 file".</summary>
+    public string RangeText => _matched.Count == 0 ? string.Empty : $"{(Page - 1) * PageSize + 1}–{Math.Min(Page * PageSize, _matched.Count)} trong {_matched.Count} file";
 
     [ObservableProperty]
     private string _search = string.Empty;
 
     public bool HasRecent => recent.Items.Count > 0;
 
-    partial void OnSearchChanged(string value) => Filter();
+    partial void OnSearchChanged(string value) => Filter(toFirst: true);
+
+    partial void OnPageChanged(int value) => ShowPage();
 
     // ---- Bản quyền ----
 
@@ -88,7 +103,7 @@ public sealed partial class HomePageViewModel(
         if (ReferenceEquals(items, recent.Items))
         {
             _all = rows;
-            Filter();
+            Filter(toFirst: false);
         }
     }
 
@@ -106,9 +121,28 @@ public sealed partial class HomePageViewModel(
     }
 
     // Gõ không dấu vẫn tìm ra tên có dấu.
-    private void Filter() => Files = string.IsNullOrWhiteSpace(Search)
-        ? _all
-        : [.. _all.Where(r => CultureInfo.InvariantCulture.CompareInfo.IndexOf(r.Name, Search.Trim(), CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)];
+    private void Filter(bool toFirst)
+    {
+        _matched = string.IsNullOrWhiteSpace(Search)
+            ? _all
+            : [.. _all.Where(r => CultureInfo.InvariantCulture.CompareInfo.IndexOf(r.Name, Search.Trim(), CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0)];
+        PageCount = Math.Max(1, (_matched.Count + PageSize - 1) / PageSize);
+        var page = toFirst ? 1 : Math.Min(Page, PageCount); // vừa bỏ file cuối của trang cuối thì lùi một trang
+        if (page != Page)
+        {
+            Page = page; // tự gọi ShowPage
+        }
+        else
+        {
+            ShowPage();
+        }
+    }
+
+    private void ShowPage()
+    {
+        Files = [.. _matched.Skip((Page - 1) * PageSize).Take(PageSize)];
+        OnPropertyChanged(nameof(RangeText));
+    }
 
     // ---- Mở ----
 

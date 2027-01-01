@@ -10,7 +10,7 @@ using PdfTricc.Features.Home.Services;
 
 namespace PdfTricc.Features.Editor.Pages;
 
-/// <summary>Công cụ của trợ lý AI trên file và trên hình: ghép, tách, nén, xuất, đổi loại file, chèn hình, bảng, liên kết, căn đoạn. File mới không bao giờ đè lên file có sẵn.</summary>
+/// <summary>Công cụ của trợ lý AI trên file và trên hình: ghép, tách, xuất, đổi loại file, chèn hình, bảng, liên kết, căn đoạn. File mới không bao giờ đè lên file có sẵn.</summary>
 public sealed partial class EditorPageViewModel
 {
     private const string PathHelp = "Đường dẫn đầy đủ, hoặc chỉ tên file nếu là file người dùng đính kèm hay nằm cùng thư mục với file đang mở";
@@ -29,8 +29,6 @@ public sealed partial class EditorPageViewModel
         Define("split_file", "Tách file đang mở thành nhiều file, để trong một thư mục mới cạnh file này. File đang mở giữ nguyên.", true, a => Whole(a, "every") is { } n ? $"Tách file, cứ {n} trang một file" : $"Tách file, cắt trước trang {Said(a, "at")}", SplitToolAsync,
             ("every", "integer", "Cứ mấy trang thì thành một file"), ("at", "string", "Hoặc cắt trước các trang này, ví dụ \"5, 12\"")),
         Define("extract_pages", "Lưu một số trang ra một file PDF riêng, cạnh file đang mở. File đang mở giữ nguyên.", true, a => $"Lưu trang {Said(a, "pages")} ra file riêng", ExtractToolAsync, ("pages!", "string", PagesHelp)),
-        Define("compress_file", "Tạo một bản nhẹ hơn của file đang mở. File đang mở giữ nguyên.", true, _ => "Tạo bản nhẹ hơn của file", CompressToolAsync,
-            ("level", "string", "balanced (vừa, mặc định), smallest (nhỏ nhất, chỉ xem trên màn hình), print (in đẹp) hoặc lossless (giữ nguyên chất lượng ảnh)")),
         Define("export_file", "Xuất nội dung file đang mở ra Excel, file chữ hoặc ảnh, để cạnh file này. Ra Word thì dùng export_word.", true, a => $"Xuất ra {Said(a, "format")}" + OnPages(a), ExportToolAsync,
             ("format!", "string", "xlsx, txt, png hoặc jpg"), ("pages", "string", PagesHelp), ("dpi", "integer", "Độ nét của ảnh: 96, 150 (mặc định) hoặc 300")),
         Define("convert_files", "Đổi loại các file có sẵn trên máy: Word, Excel, PowerPoint, ảnh sang PDF; hoặc PDF sang loại khác. File gốc giữ nguyên, file mới nằm cạnh file gốc. Với file đang mở thì dùng export_file hoặc export_word.", true,
@@ -243,32 +241,6 @@ public sealed partial class EditorPageViewModel
         var status = await document.ExportPagesAsync([(path, pages)]);
         exporter.Report(status, $"Đã lưu {pages.Count} trang ra file riêng", path);
         return WrittenFile(status, $"Đã lưu {pages.Count} trang ra {path}", path);
-    });
-
-    private Task<string> CompressToolAsync(JsonElement a, CancellationToken cancel) => ExportByToolAsync(async document =>
-    {
-        if (!document.CanChangeProtection)
-        {
-            throw new ToolProblem("File đang được bảo vệ. Người dùng phải nhập mật khẩu chủ sở hữu trước.");
-        }
-
-        if (!await AllowPlainCopyAsync(document))
-        {
-            return "Người dùng thôi không làm.";
-        }
-
-        var level = Str(a, "level") switch { "smallest" => PdfCompression.Smallest, "print" => PdfCompression.Print, "lossless" => PdfCompression.Lossless, _ => PdfCompression.Balanced };
-        var result = await document.CompressAsync(level, Jpeg, null, cancel);
-        cancel.ThrowIfCancellationRequested();
-        if (!result.IsWorthwhile)
-        {
-            return "File đã gọn sẵn, không giảm thêm được đáng kể nên không tạo file mới.";
-        }
-
-        var path = PdfExporter.FreePath(HomeFolder, Path.GetFileNameWithoutExtension(FileName) + "_nhe", ".pdf");
-        var status = await engine.WriteAsync(path, result.Content);
-        exporter.Report(status, "Đã lưu bản nhẹ hơn", path);
-        return WrittenFile(status, $"Từ {SizeText(result.Before)} còn {SizeText(result.Content.Length)}. File mới: {path}", path);
     });
 
     private Task<string> ExportToolAsync(JsonElement a, CancellationToken cancel) => ExportByToolAsync(async document =>

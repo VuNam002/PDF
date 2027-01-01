@@ -56,14 +56,14 @@ public sealed partial class EditorPageViewModel
     }
 
     // Đặt giữa chỗ vừa bấm trên trang, hoặc giữa trang; to quá thì thu lại còn 7/10 trang.
-    private async Task PlacePictureAsync(PdfPicture picture, int? on = null)
+    private async Task PlacePictureAsync(PdfPicture picture)
     {
         if (Document is not { } document)
         {
             return;
         }
 
-        var page = on ?? CurrentPage;
+        var page = CurrentPage;
         var size = document.Pages[page];
         var scale = Math.Min(1, Math.Min(size.Width * 0.7 / picture.Bounds.Width, size.Height * 0.7 / picture.Bounds.Height));
         var (width, height) = (picture.Bounds.Width * scale, picture.Bounds.Height * scale);
