@@ -156,6 +156,5 @@ public sealed class PdfTextDraft(PdfTextPlace place, string text)
     // Dấu cách ở cuối không được vẽ nên không có kiểu.
     private List<PdfTextStyle> Padded() => [.. _styles.Take(Text.Length), .. Enumerable.Repeat(_styles[^1], Math.Max(0, Text.Length - _styles.Count))];
 
-    private static PdfTextStyle Restyle(PdfTextStyle style, PdfTextChange change) => new(
-        change.Family ?? style.Family, change.Size ?? style.Size, change.Bold ?? style.Bold, change.Italic ?? style.Italic, change.Color ?? style.Color);
+    private static PdfTextStyle Restyle(PdfTextStyle style, PdfTextChange change) => style.With(change);
 }

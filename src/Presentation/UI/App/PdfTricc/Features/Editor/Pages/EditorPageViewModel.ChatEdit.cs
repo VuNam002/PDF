@@ -28,6 +28,9 @@ public sealed partial class EditorPageViewModel
         /// <summary>Nét chữ cũ trong ảnh, để chọn kiểu giống nó; null là hình quá mờ.</summary>
         public Look? Look { get; init; }
 
+        /// <summary>Dòng còn chữ khác phải dời theo chữ mới: chữ của dòng hết ở đâu, và được dời tới đâu thì chạm thứ bên cạnh.</summary>
+        public (int Line, double End, double Limit, int Share)? Tail { get; init; }
+
         /// <summary>Phần chữ cần tìm và chữ mới của riêng dòng này, khi đoạn chữ nằm trên nhiều dòng.</summary>
         public string? Old { get; init; }
 

@@ -213,10 +213,31 @@ internal static class PdfiumItems
     }
 
     /// <summary>Thêm một trang vừa khít hình.</summary>
-    public static unsafe void AddPicturePage(IntPtr document, int index, PdfPicture picture)
+    public static void AddPicturePage(IntPtr document, int index, PdfPicture picture)
     {
         var bounds = picture.Bounds;
         var page = FPDFPage_New(document, index, bounds.Width, bounds.Height);
+        IntPtr image;
+        try
+        {
+            image = NewImage(document, picture);
+        }
+        catch
+        {
+            FPDF_ClosePage(page);
+            throw;
+        }
+
+        var matrix = new Matrix((float)bounds.Width, 0, 0, (float)bounds.Height, 0, 0);
+        FPDFPageObj_SetMatrix(image, ref matrix);
+        FPDFPage_InsertObjectAtIndex(page, image, 0);
+        FPDFPage_GenerateContent(page);
+        FPDF_ClosePage(page);
+    }
+
+    /// <summary>Đối tượng hình chưa đặt vào trang nào, rộng và cao một điểm.</summary>
+    internal static unsafe IntPtr NewImage(IntPtr document, PdfPicture picture)
+    {
         var image = FPDFPageObj_NewImageObj(document);
         fixed (byte* pixels = picture.Pixels)
         {
@@ -235,16 +256,11 @@ internal static class PdfiumItems
             if (ok == 0)
             {
                 FPDFPageObj_Destroy(image);
-                FPDF_ClosePage(page);
                 throw new InvalidOperationException("PDFium không nhận được hình.");
             }
         }
 
-        var matrix = new Matrix((float)bounds.Width, 0, 0, (float)bounds.Height, 0, 0);
-        FPDFPageObj_SetMatrix(image, ref matrix);
-        FPDFPage_InsertObjectAtIndex(page, image, 0);
-        FPDFPage_GenerateContent(page);
-        FPDF_ClosePage(page);
+        return image;
     }
 
     // Giữ nguyên ảnh nén JPEG, không thì một tấm ảnh chụp làm file nặng thêm hàng chục MB.

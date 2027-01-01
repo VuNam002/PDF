@@ -54,7 +54,7 @@ public partial class EditorPage : BaseView
         });
         viewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(EditorPageViewModel.Tool) or nameof(EditorPageViewModel.Editing) or nameof(EditorPageViewModel.Document) or nameof(EditorPageViewModel.Selection) or nameof(EditorPageViewModel.ToolHint))
+            if (e.PropertyName is nameof(EditorPageViewModel.Tool) or nameof(EditorPageViewModel.Editing) or nameof(EditorPageViewModel.Document) or nameof(EditorPageViewModel.Selection) or nameof(EditorPageViewModel.ToolHint) or nameof(EditorPageViewModel.CanMark))
             {
                 HighlightTool();
             }
@@ -261,7 +261,7 @@ public partial class EditorPage : BaseView
         QuickText.IsActive = AddTextTool.IsActive;
         QuickSign.IsActive = SignatureTool.IsActive;
         ShowQuickToggle();
-        QuickHighlight.IsEnabled = ViewModel.HasSelectedText && ViewModel.CanEdit;
+        QuickHighlight.IsEnabled = ViewModel.CanMark;
         var hint = ViewModel.ToolHint.Length > 0 && !ViewModel.IsEditingText;
         if (hint && !HintBar.IsVisible)
         {
@@ -273,9 +273,10 @@ public partial class EditorPage : BaseView
         // Phông chữ chỉ có tác dụng khi đang gõ, đang chọn chữ hoặc sắp gõ chữ mới.
         foreach (var group in new[] { FontGroup, ParagraphGroup })
         {
-            group.IsEnabled = ViewModel.CanFormat;
-            group.InputTransparent = !ViewModel.CanFormat;
-            group.Opacity = ViewModel.CanFormat ? 1 : 0.45;
+            var isOn = ViewModel.CanFormat && (group == FontGroup || ViewModel.Picked is null); // chữ trong ảnh scan thì vào ô gõ rồi mới căn lề được
+            group.IsEnabled = isOn;
+            group.InputTransparent = !isOn;
+            group.Opacity = isOn ? 1 : 0.45;
         }
     }
 

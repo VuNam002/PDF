@@ -13,10 +13,10 @@ public sealed partial class EditorPageViewModel
     private const double SideGap = 0.07; 
 
     /// <summary>Khung, cỡ và chân chữ theo đúng nét mực; <see cref="Spot.Ink"/> nằm gọn giữa các đường kẻ. Hình quá mờ thì chỉ sửa cỡ.</summary>
-    private static async Task<Spot> TightenAsync(IPdfDocument document, Spot spot)
+    private static async Task<Spot> TightenAsync(IPdfDocument document, IPdfDocument sheet, Spot spot)
     {
         var probe = new PdfTextStyle("Arial", 10, false, false, 0);
-        var typed = (await MeasureAsync(document, spot.Page, spot.Seen, probe) + await MeasureAsync(document, spot.Page, spot.Seen, probe with { Family = "Times New Roman" })) / 20;
+        var typed = (await MeasureAsync(sheet, 0, spot.Seen, probe) + await MeasureAsync(sheet, 0, spot.Seen, probe with { Family = "Times New Roman" })) / 20;
         if (typed <= 0)
         {
             return spot;
@@ -24,11 +24,11 @@ public sealed partial class EditorPageViewModel
 
         var size = Math.Clamp(spot.Box.Width / typed, spot.Size * 0.3, spot.Size * 1.5);
         var (baseline, page) = (spot.Baseline, document.Pages[spot.Page]);
-        var picture = await document.CaptureAsync(spot.Page, new PdfRect(spot.Box.X - size, baseline - 2 * size, Math.Max(spot.Room, spot.Box.Width) + 2 * size, 3.2 * size).FitInside(page), InkDpi);
+        var picture = await document.CaptureAsync(spot.Page, new PdfRect(spot.Box.X - size, baseline - 2 * size, Math.Max(spot.Tail is { } reach ? reach.Limit - spot.Box.X : spot.Room, spot.Box.Width) + 2 * size, 3.2 * size).FitInside(page), InkDpi);
         var ink = new InkMap(picture, spot.Box.X, spot.Box.Right);
         if (!ink.IsClear)
         {
-            return spot with { Box = new PdfRect(spot.Box.X, baseline - size * 0.95, spot.Box.Width, size * LineShare) };
+            return spot with { Tail = null, Room = spot.Tail is null ? spot.Room : spot.Box.Width, Box = new PdfRect(spot.Box.X, baseline - size * 0.95, spot.Box.Width, size * LineShare) };
         }
 
         var em = size * ink.Scale;
@@ -39,19 +39,34 @@ public sealed partial class EditorPageViewModel
         var (top, bottom) = ink.Heights(left, right, foot, Math.Max(em, ink.Body(left, right, foot, em) / 0.72), ceiling, floor); 
         if (right - left < 2 || bottom - top < 2)
         {
-            return spot with { Box = new PdfRect(spot.Box.X, baseline - size * 0.95, spot.Box.Width, size * LineShare) };
+            return spot with { Tail = null, Room = spot.Tail is null ? spot.Room : spot.Box.Width, Box = new PdfRect(spot.Box.X, baseline - size * 0.95, spot.Box.Width, size * LineShare) };
         }
 
         var (from, to) = (ink.X(left), ink.X(right));
         size = (to - from) / Math.Max(0.2, typed - 2 * SideGap);
         baseline = ink.Y(foot);
         var x = from - SideGap * size;
+        var room = Math.Min(spot.Room, Math.Max(to, ink.X(ink.Obstacle(right, foot, em)) - 0.25 * size) - x);
+        var rest = spot.Tail;
+        if (rest is { } tail)
+        {
+            if (ink.Wall(right, ink.Column(tail.End), foot, em) is { } wall)
+            {
+                rest = tail = tail with { End = ink.X(wall), Limit = ink.X(wall) }; // vạch bảng chen giữa: chỉ dời trong ô của nó
+            }
+
+            // Chữ phía sau dời đi được, nên chỗ trống là khoảng từ cuối dòng tới thứ kế tiếp, chia đều cho các chỗ thay trong dòng.
+            var free = Math.Min(tail.Limit, ink.X(ink.Obstacle(ink.Column(tail.End), foot, em)) - 0.5 * size) - tail.End;
+            room = to - x + SideGap * size + Math.Max(0, free) / tail.Share;
+        }
+
         const double halo = 0.6; 
         var (y1, y2) = (Math.Max(ink.Y(top) - halo, ink.Y(ceiling)), Math.Min(ink.Y(bottom) + halo, ink.Y(floor)));
         return spot with
         {
             Box = new PdfRect(x, baseline - size * 0.95, to - from + 2 * SideGap * size, size * LineShare),
-            Room = Math.Min(spot.Room, Math.Max(to, ink.X(ink.Obstacle(right, foot, em)) - 0.25 * size) - x),
+            Room = room,
+            Tail = rest,
             Ink = new PdfRect(from - halo, y1, to - from + 2 * halo, y2 - y1),
             Look = new Look(ink, left, right, top, bottom, foot, Math.Min(ink.Body(left, right, foot, em) / 0.72 / ink.Scale, spot.Size * 1.1)),
         };
@@ -113,6 +128,8 @@ public sealed partial class EditorPageViewModel
         }
 
         public bool IsClear { get; }
+
+        public PdfPicture Picture => _picture;
 
         public int Width => _picture.Width;
 
@@ -268,10 +285,10 @@ public sealed partial class EditorPageViewModel
         }
 
         /// <summary>Chân chữ: chỗ lượng mực giảm mạnh nhất quanh chỗ máy báo.</summary>
-        public int Foot(int left, int right, int foot, double em, int ceiling, int floor)
+        public int Foot(int left, int right, int foot, double em, int ceiling, int floor, double reach = 0.3)
         {
             var (best, most) = (foot, 0);
-            for (var y = Math.Max(ceiling + 3, (int)(foot - 0.3 * em)); y <= Math.Min(floor, foot + 0.3 * em); y++)
+            for (var y = Math.Max(ceiling + 3, (int)(foot - reach * em)); y <= Math.Min(floor, foot + reach * em); y++)
             {
                 var drop = Enumerable.Range(1, 3).Sum(i => InRow(y - i, left, right) - (y + i - 1 < floor ? InRow(y + i - 1, left, right) : 0));
                 if (drop > most)
@@ -353,6 +370,39 @@ public sealed partial class EditorPageViewModel
             }
 
             return (Math.Max(top, ceiling), Math.Min(bottom, floor));
+        }
+
+        /// <summary>Vạch đứng đầu tiên trong khoảng này, cao hơn hẳn nét chữ; trả về chỗ ngay trước nó.</summary>
+        public int? Wall(int left, int right, int foot, double em)
+        {
+            var (top, bottom) = (Math.Max(0, (int)(foot - 1.2 * em)), Math.Min(_picture.Height, (int)(foot + 0.4 * em)));
+            for (var x = left; x < right; x++)
+            {
+                if (InColumn(x, top, bottom) >= 0.95 * (bottom - top))
+                {
+                    return Math.Max(left, x - 2);
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Chỗ dòng chữ hết hẳn: khung máy đọc hay hụt mất nửa chữ cuối. Vạch bảng đứng sát thì không lấy.</summary>
+        public int End(int near, int foot, double em)
+        {
+            var (top, bottom, last, blank) = ((int)(foot - 1.1 * em), (int)(foot + 0.3 * em), near, 0);
+            for (var x = near; x < Math.Min(_picture.Width, near + 0.8 * em) && blank <= 0.15 * em; x++)
+            {
+                var dark = InColumn(x, top, bottom);
+                if (dark >= 0.9 * (bottom - top))
+                {
+                    return Math.Max(near, Math.Min(last, x - 1));
+                }
+
+                (last, blank) = dark > 0 ? (x + 2, 0) : (last, blank + 1);
+            }
+
+            return Math.Min(last, _picture.Width);
         }
 
         /// <summary>Cột đầu tiên bên phải có thứ khác: vạch bảng, chữ ký, chữ kế bên.</summary>

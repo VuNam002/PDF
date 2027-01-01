@@ -107,6 +107,9 @@ public interface IPdfDocument : IAsyncDisposable
     /// <summary>Các vùng đã bị che (F14) trên trang: chữ trong ảnh ở đó không còn nhìn thấy.</summary>
     Task<IReadOnlyList<PdfRect>> ReadCoversAsync(int pageIndex);
 
+    /// <summary>Chữ bôi được trên trang scan, đã bỏ chữ bị che; rỗng nếu trang không có lớp chữ ẩn. Không nhận dạng lại ảnh.</summary>
+    Task<PdfInk> ReadInkAsync(int pageIndex);
+
     /// <summary>Số riêng của từng trang, không đổi khi dời chỗ, để nhận ra trang cũ.</summary>
     IReadOnlyList<int> PageIds { get; }
 

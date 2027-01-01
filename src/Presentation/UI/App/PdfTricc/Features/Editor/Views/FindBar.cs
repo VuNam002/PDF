@@ -35,9 +35,11 @@ public sealed class FindBar : Border
         var replaceRow = new HorizontalStackLayout
         {
             Spacing = 4,
-            Children = { replace, Button("Thay", string.Empty, nameof(EditorPageViewModel.ReplaceOneCommand), "Thay chỗ đang đánh dấu", nameof(EditorPageViewModel.CanReplace)), Button("Thay tất cả", string.Empty, nameof(EditorPageViewModel.ReplaceAllCommand), "Thay trong cả file", nameof(EditorPageViewModel.CanReplaceAll)) },
+            Children = { replace, Button("Thay", string.Empty, nameof(EditorPageViewModel.ReplaceOneCommand), "Thay chỗ đang đánh dấu. Chữ trong ảnh scan thì che chữ cũ rồi gõ đè chữ mới", nameof(EditorPageViewModel.CanReplace)), Button("Thay tất cả", string.Empty, nameof(EditorPageViewModel.ReplaceAllCommand), "Thay trong cả file", nameof(EditorPageViewModel.CanReplaceAll)) },
         };
         replaceRow.SetBinding(IsVisibleProperty, nameof(EditorPageViewModel.IsReplacing));
+        var replacing = Option("Thay thế", nameof(EditorPageViewModel.IsReplacing), "Thay chữ tìm thấy bằng chữ mới, kể cả chữ trong ảnh scan (Ctrl+H)");
+        replacing.SetBinding(IsVisibleProperty, nameof(EditorPageViewModel.CanEdit));
         Content = new VerticalStackLayout
         {
             Spacing = 6,
@@ -63,6 +65,7 @@ public sealed class FindBar : Border
                         Option("Bỏ qua dấu", nameof(EditorPageViewModel.IgnoreAccents), "Gõ “hop dong” cũng tìm ra “Hợp đồng”"),
                         Option("Hoa/thường", nameof(EditorPageViewModel.MatchCase), "Phân biệt chữ hoa và chữ thường"),
                         Option("Cả từ", nameof(EditorPageViewModel.WholeWord), "Chỉ tìm từ nguyên vẹn"),
+                        replacing,
                     },
                 },
             },

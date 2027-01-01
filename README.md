@@ -89,7 +89,7 @@ Bên trái trang có bốn khung: các trang, mục lục, ghi chú, file đính
 | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A | Cắt, sao chép, dán, chọn tất cả trên trang |
 | Ctrl+D, Delete | Nhân đôi, xoá mục đang chọn; không chọn mục nào thì nhân đôi, xoá trang |
 | Mũi tên, Shift+mũi tên | Nhích mục đang chọn 1 điểm, 10 điểm |
-| Tab, Shift+Tab, F2 | Chọn mục kế tiếp, mục trước; sửa dòng chữ đang chọn |
+| Tab, Shift+Tab, F2 | Chọn mục kế tiếp, mục trước; sửa dòng chữ đang chọn, chữ đang bôi trên trang scan |
 | Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K | Đậm, nghiêng, gạch chân, gắn liên kết |
 | Ctrl+], Ctrl+[ | Tăng, giảm cỡ chữ |
 | Ctrl+Shift+A, Ctrl+Shift+H | Đổi hoa/thường, tô sáng |
@@ -136,7 +136,7 @@ Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa c
 - Word, Excel, PowerPoint sang PDF (`OfficeToPdf`) gọi Office đã cài trên máy qua COM, máy không có phần mềm nào thì trang chủ ẩn ô đó. Không dùng Word để mở PDF: nó đứng chờ ở cửa sổ ẩn.
 - Không có thanh bên chung: trang chủ mở bằng nút + ở hàng tab, Cài đặt là màn con mở từ thẻ Tệp hoặc trang chủ.
 - Dấu đã lưu nằm ở thư mục `con-dau` trong dữ liệu của app (`StampLibrary`): `con-dau.json` và mỗi dấu hình một file PNG, không mã hoá. Dấu chữ được vẽ lại lúc đóng (`StampRenderer`, Win2D) nên ngày giờ luôn là lúc đóng; lên trang là một hình trong suốt.
-- Ctrl+F tìm cả lớp chữ ẩn của PDF scan “đọc được” và cụm từ xuống dòng, có chỗ nào hiện chỗ đó. Những chỗ này chỉ tìm được, không thay được. Trang scan chưa có lớp chữ thì chưa tìm được.
+- Ctrl+F tìm cả lớp chữ ẩn của PDF scan “đọc được” và cụm từ xuống dòng, có chỗ nào hiện chỗ đó. Thay thế (Ctrl+H) ở lớp chữ ẩn là che chữ cũ bằng màu giấy rồi gõ đè, phần còn lại của dòng dời theo (dời nguyên hình) nên chữ mới giữ đúng cỡ, hết chỗ mới thu nhỏ; vị trí lấy từ lớp chữ ẩn chứ không nhận dạng lại ảnh; chữ cũ vẫn còn trong file, đừng dùng để giấu thông tin mật. Trang scan chưa có lớp chữ thì chưa tìm được.
 - File gần đây lưu ở `gan-day.json` trong dữ liệu của app, chỉ có đường dẫn và giờ mở. Trang chủ hiện mỗi trang 10 file.
 
 Phần đọc PDF: interface `IPdfEngine` ở Application, cài đặt bằng PDFium ở `Infrastructure/Pdf`. Màn hình ở `Features/Editor`. PDFium không an toàn đa luồng nên mọi lời gọi phải giữ `PdfiumEngine.Gate`.
@@ -165,6 +165,8 @@ Sửa chữ (`PdfiumTextEditor`): PDF không có khái niệm dòng, `PdfiumPage
 Chọn, cắt, dán (`PdfiumItems`):
 
 - Một mục là một dòng chữ hoặc một hình. Hình phủ gần hết trang (trang scan) không chọn được, để khỏi bấm nhầm nền. Nét vẽ (đường kẻ, khung, vệt tô sáng) chọn được bằng cách bấm đúng vào nét; trang bản vẽ có quá nhiều nét thì chỉ chọn được 2000 nét trên cùng.
+- Trang scan có lớp chữ ẩn thì bôi chữ được như trong trình duyệt (`PdfInk`, `PickOverlay`): kéo chuột theo từng ký tự, bấm đúp lấy một từ, bấm ba lần lấy cả dòng, Ctrl+A lấy cả trang; rồi chép, tô sáng, gạch chân, gạch ngang. Vị trí lấy từ lớp chữ ẩn, không nhận dạng lại ảnh. Mỗi lần bôi trong một trang. Trang scan chưa có lớp chữ thì kéo chuột vẫn là kéo khung.
+- Chuột phải vào chữ trong ảnh scan (đang bôi, đã tô sáng, hoặc một từ) có “Sửa chữ” (`EditorPageViewModel.PickEdit.cs`): che chữ cũ rồi gõ đè tại chỗ, điền sẵn chữ cũ, phông và cỡ dò theo nét trên ảnh, đổi được như Word. Sửa giữa dòng thì phần sau dời theo; bôi nhiều dòng của một đoạn thì gõ như đoạn văn (`PdfTextFrame`). Không đổi gì thì không che. Chữ cũ vẫn còn trong file.
 - Dán chữ là dựng lại chữ thật, sửa tiếp được. Hình, và chữ không dựng lại được, dán ra thành khối (form XObject) nên giữ nguyên chất lượng, dán nhiều trang chỉ tốn chỗ một lần. Hình dán ra kéo được, xoá được.
 - Nội dung đã sao chép chỉ dán được trong cùng file. Riêng chữ ký, dấu dán được sang file ở tab khác (`SharedClip`); chữ thì sang file khác thành chữ thường.
 - `PdfPageItem.Objects` là số thứ tự trên trang, chỉ đúng tới lần sửa kế tiếp. Mọi thao tác đều chạy thử trên bản sao trước (`PdfiumTrial`).

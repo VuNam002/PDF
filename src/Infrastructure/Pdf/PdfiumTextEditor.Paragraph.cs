@@ -164,6 +164,11 @@ internal sealed partial class PdfiumTextEditor
     {
         const double padding = 5.4; // điểm, lề trong ô bảng của Word
         var at = block.Lines[0].First;
+        if (block.Frame is { } frame)
+        {
+            return (Math.Min(frame.Left, at.Start), frame.Right);
+        }
+
         if (block.Cover is { } area)
         {
             var (x1, y1) = PdfiumPageText.FromDisplay(page, size, area.X, area.Y);

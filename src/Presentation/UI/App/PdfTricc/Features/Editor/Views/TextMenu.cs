@@ -70,7 +70,13 @@ internal static class TextMenu
             _textColor = color ?? _textColor;
             viewModel.TextStyle = viewModel.TextStyle with { Color = color ?? 0 };
         }, opened));
-        return new VerticalStackLayout { Spacing = 3, BindingContext = viewModel, Children = { top, bottom, Paragraph(viewModel) } };
+        var bar = new VerticalStackLayout { Spacing = 3, BindingContext = viewModel, Children = { top, bottom } };
+        if (viewModel.Picked is null) // chữ trong ảnh scan: vào ô gõ rồi mới căn lề được
+        {
+            bar.Children.Add(Paragraph(viewModel));
+        }
+
+        return bar;
     }
 
     private static HorizontalStackLayout Paragraph(EditorPageViewModel viewModel)

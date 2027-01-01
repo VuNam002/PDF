@@ -157,8 +157,31 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
             var edits = new List<PdfiumEdit>();
             try
             {
-                foreach (var cover in covers)
+                for (var i = 0; i < covers.Count; i++)
                 {
+                    var cover = covers[i];
+                    if (cover.Patch is not null)
+                    {
+                        // Các dòng cùng trang ghi một lượt: mỗi lượt phải chạy thử trên bản sao của cả trang.
+                        var patches = covers.Skip(i).TakeWhile(c => c.Page == cover.Page && c.Patch is not null).Select(c => c.Patch!).ToList();
+                        var (status, patch) = Patch(cover.Page, patches);
+                        if (patch is null && patches.Count > 1)
+                        {
+                            (status, patch) = Patch(cover.Page, patches = [cover.Patch]); // một dòng không ghi được thì các dòng kia vẫn ghi
+                        }
+
+                        results.AddRange(patches.Select(_ => status));
+                        i += patches.Count - 1;
+                        if (patch is not null)
+                        {
+                            patch.Apply(handle);
+                            edits.Add(patch);
+                            _losses.Remove(_order[cover.Page]);
+                        }
+
+                        continue;
+                    }
+
                     var (_, physical, page, size, lossy) = KeepOpen(cover.Page);
                     var editor = new PdfiumTextEditor(handle, physical, page, size, _fonts, lossy, () => NearbyPages(cover.Page));
                     results.Add(editor.Add(cover.X, cover.Y, cover.Text, cover.Style, PdfTextFit.Shrink, cover.Area, out var edit));
@@ -181,6 +204,20 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         return results;
     }
 
+    private (PdfTextResult, ChangeObjects?) Patch(int pageIndex, IReadOnlyList<PdfPatch> patches)
+    {
+        var context = KeepOpen(pageIndex);
+        try
+        {
+            var edit = PdfiumPatch.Create(context, _fonts, new PdfiumTextEditor(handle, context.PhysicalPage, context.Page, context.Size, _fonts, context.Loss, () => NearbyPages(pageIndex)), patches);
+            return (new PdfTextResult(edit is null ? PdfTextStatus.Unsafe : PdfTextStatus.Success), edit);
+        }
+        catch (MissingGlyphException ex)
+        {
+            return (new PdfTextResult(PdfTextStatus.MissingGlyph, ex.Message), null);
+        }
+    }
+
     public Task<IReadOnlyList<PdfRect>> ReadCoversAsync(int pageIndex) => ReadAsync<IReadOnlyList<PdfRect>>(() =>
     {
         if (pageIndex >= _order.Length || OpenPage(_order[pageIndex]) is not (not 0 and var page))
@@ -191,6 +228,23 @@ internal sealed partial class PdfiumDocument(IntPtr handle, GCHandle data, strin
         try
         {
             return PdfiumMarks.Covers(page, Pages[pageIndex]);
+        }
+        finally
+        {
+            ClosePage(_order[pageIndex], page);
+        }
+    });
+
+    public Task<PdfInk> ReadInkAsync(int pageIndex) => ReadAsync(() =>
+    {
+        if (pageIndex >= _order.Length || OpenPage(_order[pageIndex]) is not (not 0 and var page))
+        {
+            return PdfInk.Empty;
+        }
+
+        try
+        {
+            return PdfiumPageText.Ink(page, Pages[pageIndex]);
         }
         finally
         {

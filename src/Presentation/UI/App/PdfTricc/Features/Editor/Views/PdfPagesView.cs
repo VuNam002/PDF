@@ -486,13 +486,30 @@ public sealed class PdfPagesView : ContentView
         }
     }
 
+    /// <summary>Con trỏ đang ở trên chữ bôi được: hiện hình chữ I như trong trình duyệt.</summary>
+    public bool IsOverText
+    {
+        get => _isOverText;
+        set
+        {
+            if (_isOverText != value)
+            {
+                _isOverText = value;
+                ApplyCursor();
+            }
+        }
+    }
+
+    private bool _isOverText;
+
     private void ApplyCursor()
     {
 #if WINDOWS
         if (_canvas.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement element)
         {
             typeof(Microsoft.UI.Xaml.UIElement).GetProperty("ProtectedCursor", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?
-                .SetValue(element, IsPanning ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand) : null);
+                .SetValue(element, IsPanning ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand)
+                    : IsOverText ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.IBeam) : null);
         }
 #endif
     }

@@ -49,14 +49,16 @@ public sealed partial class EditorPageViewModel
 
     public bool HasMatches => Matches.Count > 0;
 
-    public bool CanReplace => CanEdit && Matches.Any(IsReplaceable);
+    public bool CanReplace => CanEdit && HasMatches;
 
     public bool CanReplaceAll => CanReplace && !IsSearching;
 
-    // Chữ trong ảnh scan và cụm từ nằm trên nhiều dòng thì tìm được nhưng không thay được.
-    private static bool IsReplaceable(PdfTextMatch match) => !match.IsHidden && !match.IsWrapped;
+    /// <summary>Đang thay tới đâu; rỗng là không thay.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FindStatus))]
+    private string _replaceStatus = string.Empty;
 
-    public string FindStatus => FindText.Length == 0 ? string.Empty : HasMatches ? $"{MatchIndex + 1}/{Matches.Count}{(IsSearching ? "+" : string.Empty)}" : IsSearching ? "Đang tìm…" : "Không thấy";
+    public string FindStatus => ReplaceStatus.Length > 0 ? ReplaceStatus : FindText.Length == 0 ? string.Empty : HasMatches ? $"{MatchIndex + 1}/{Matches.Count}{(IsSearching ? "+" : string.Empty)}" : IsSearching ? "Đang tìm…" : "Không thấy";
 
     private PdfFind Query => new(FindText, MatchCase, WholeWord, IgnoreAccents);
 
@@ -84,6 +86,7 @@ public sealed partial class EditorPageViewModel
     {
         _finding?.Cancel();
         IsFinding = IsSearching = false;
+        _typedFor = (string.Empty, []);
         MatchIndex = -1;
         Matches = [];
     }
@@ -194,58 +197,80 @@ public sealed partial class EditorPageViewModel
     }
 
     [RelayCommand]
-    private Task ReplaceOneAsync()
-    {
-        if (!CanReplace || MatchIndex < 0 || MatchIndex >= Matches.Count)
-        {
-            return Task.CompletedTask;
-        }
-
-        var (match, query, by) = (Matches[MatchIndex], Query, ReplaceText);
-        if (!IsReplaceable(match))
-        {
-            Toast.Info("Không thay được chỗ này", match.IsHidden ? "Chữ này nằm trong ảnh scan. Hãy dùng “Che và gõ đè”." : "Cụm từ nằm trên hai dòng. Hãy tìm và thay chữ của từng dòng.");
-            return Task.CompletedTask;
-        }
-
-        return ReplaceAsync([match.Page], (_, l) => l.Id == match.LineId ? new PdfTextRewrite(query.Replace(l.Text, by, match.Start), PdfTextChange.None) : null,
-            (match.Page, match.LineId, match.Start + by.Length), all: false);
-    }
+    private Task ReplaceOneAsync() => CanReplace && MatchIndex >= 0 && MatchIndex < Matches.Count ? ReplaceAsync([Matches[MatchIndex]]) : Task.CompletedTask;
 
     [RelayCommand]
-    private Task ReplaceAllAsync()
-    {
-        if (!CanReplaceAll)
-        {
-            return Task.CompletedTask;
-        }
+    private Task ReplaceAllAsync() => CanReplaceAll ? ReplaceAsync(Matches) : Task.CompletedTask;
 
-        var (query, by) = (Query, ReplaceText);
-        return ReplaceAsync([.. Matches.Where(IsReplaceable).Select(m => m.Page).Distinct()], (_, l) => query.In(l.Text).Any() ? new PdfTextRewrite(query.Replace(l.Text, by), PdfTextChange.None) : null, null, all: true);
-    }
-
-    private Task ReplaceAsync(IReadOnlyList<int> pages, Func<int, PdfTextLine, PdfTextRewrite?> rewrite, (int, int, int)? then, bool all) => RunBusyAsync(async () =>
+    /// <summary>Chữ thật thì sửa thẳng; chữ nằm trong ảnh thì che rồi gõ đè.</summary>
+    private Task ReplaceAsync(IReadOnlyList<PdfTextMatch> matches) => RunBusyAsync(async () =>
     {
         if (Document is not { } document)
         {
             return;
         }
 
-        var count = Matches.Count(IsReplaceable);
-        var result = await document.RewriteTextAsync(pages, null, rewrite, PdfTextFit.Shrink);
-        ExplainFailed(result);
-        if (result.Changed > 0)
+        var (query, by, isOne) = (Query, ReplaceText, matches.Count == 1);
+        var (hidden, real) = (matches.Where(m => m.IsHidden).ToList(), matches.Where(m => !m.IsHidden).ToList());
+        var (done, missed, changed) = (0, 0, false);
+        string? problem = null;
+        if (hidden.Count > 0)
         {
-            _findFrom = then;
-            AfterEdit(document, null); // nội dung đổi thì tự tìm lại
-            if (all && result.Failed == 0)
+            _finding?.Cancel();
+            var cancel = _finding = new CancellationTokenSource(); // đóng khung tìm là thôi, chưa đổi gì
+            try
             {
-                Toast.Success($"Đã thay {count} chỗ", "Bấm Ctrl+Z để bỏ tất cả.");
+                var plan = await PlanHiddenCoversAsync(document, hidden, query, by.Trim(), isOne ? null : n => ReplaceStatus = $"Thay {n}/{hidden.Count}", cancel.Token);
+                if (!ReferenceEquals(Document, document))
+                {
+                    return;
+                }
+
+                ReplaceStatus = isOne ? string.Empty : "Đang ghi…";
+                var results = plan.Count == 0 ? [] : await document.CoverAsync([.. plan.Select(p => p.Cover)]); // mọi chỗ là một bước hoàn tác
+                done = plan.Zip(results).SelectMany(p => p.First.Matches.Select(m => (Match: m, Result: p.Second))).GroupBy(p => p.Match).Count(g => g.All(p => Problem(p.Result) is null));
+                changed = results.Any(r => r.Status == PdfTextStatus.Success);
+                problem = results.Select(Problem).FirstOrDefault(p => p is not null);
+                missed = hidden.Count - done;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            finally
+            {
+                ReplaceStatus = string.Empty;
             }
         }
-        else if (result.Failed == 0)
+
+        if (real.Count > 0)
+        {
+            var (texts, broken) = await RewordAsync(document, real, query, by);
+            var result = await document.RewriteTextAsync([.. real.Select(m => m.Page).Distinct()], null, (p, l) => texts.TryGetValue((p, l.Id), out var text) ? new PdfTextRewrite(text, PdfTextChange.None) : null, PdfTextFit.Shrink);
+            ExplainFailed(result);
+            changed |= result.Changed > 0;
+            done += result.Changed > 0 ? Math.Max(1, real.Count - broken - result.Failed) : 0;
+            missed += broken;
+        }
+
+        if (changed)
+        {
+            _findFrom = isOne ? (matches[0].Page, matches[0].LineId, matches[0].Start + (matches[0].IsHidden ? 1 : by.Length)) : null;
+            AfterEdit(document, null); // nội dung đổi thì tự tìm lại
+            if (!isOne || hidden.Count > 0)
+            {
+                Toast.Success(isOne ? $"Đã thay ở trang {matches[0].Page + 1}" : $"Đã thay {done} chỗ",
+                    hidden.Count > 0 ? "Chữ cũ trong ảnh được che bằng màu giấy rồi gõ đè. Xem lại trang, bấm Ctrl+Z để bỏ." : "Bấm Ctrl+Z để bỏ tất cả.");
+            }
+        }
+        else if (missed == 0)
         {
             Step(1);
+        }
+
+        if (missed > 0)
+        {
+            Toast.Warning($"{missed} chỗ chưa thay được", (problem ?? "Chữ chạy dọc, quá mờ hoặc không rõ nằm tới đâu") + ". Hãy dùng “Che và gõ đè” ở thẻ Trang chủ cho các chỗ này.");
         }
     }, "Không thay được");
 }

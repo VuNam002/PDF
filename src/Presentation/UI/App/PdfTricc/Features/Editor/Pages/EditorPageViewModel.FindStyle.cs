@@ -10,6 +10,8 @@ public sealed partial class EditorPageViewModel
     /// <summary>Phông để so. Hai phông đầu gặp nhiều nhất, các phông sau phải giống hơn hẳn mới được chọn.</summary>
     private static readonly (string Family, double Handicap)[] Known = [("Arial", 0), ("Times New Roman", 0), ("Arial Narrow", 0.01), ("Calibri", 0.05), ("Tahoma", 0.05), ("Courier New", 0.2)];
 
+    private const int Finalists = 6;
+
     private const double Sure = 0.35; 
 
     /// <summary>Nét chữ cũ trên hình, tính bằng điểm ảnh.</summary>
@@ -27,9 +29,23 @@ public sealed partial class EditorPageViewModel
 
     /// <summary>Che chữ trong ảnh scan rồi gõ chữ mới đúng kiểu, đúng chỗ. Cùng một chữ ở nhiều trang thì dùng chung một kiểu.</summary>
     /// <returns>Theo thứ tự của <paramref name="spots"/>; null là không chắc chữ cũ nằm tới đâu nên không che.</returns>
-    private async Task<IReadOnlyList<PdfCover?>> PlanCoversAsync(IPdfDocument document, IReadOnlyList<Spot> spots, string by, JsonElement a, Action<double>? progress, CancellationToken cancel)
+    private async Task<IReadOnlyList<PdfCover?>> PlanCoversAsync(IPdfDocument document, IReadOnlyList<Spot> spots, string by, JsonElement a, Action<double>? progress, CancellationToken cancel) =>
+        [.. (await LayCoversAsync(document, spots, by, a, progress, cancel, [])).Select(l => l?.Cover)];
+
+    /// <param name="Spot">Chỗ đã đo lại theo nét mực.</param>
+    /// <param name="Shift">Chữ đứng ngay sau phải dời sang phải bấy nhiêu để nối tiếp chữ mới.</param>
+    private sealed record Laid(Spot Spot, PdfCover Cover, double Shift)
     {
-        var (typed, fits, tight) = (new Dictionary<(string, Face), Typed?>(), new List<Dictionary<Face, Fit>>(), new List<Spot>());
+        /// <summary>Chữ mới có nhiều kiểu thì mỗi kiểu một cụm; null là lấy theo <see cref="Cover"/>.</summary>
+        public IReadOnlyList<PdfPatchText>? Texts { get; init; }
+    }
+
+    /// <summary>Như <see cref="PlanCoversAsync"/>, kèm số đo để dời phần còn lại của dòng.</summary>
+    /// <param name="typed">Các chữ đã gõ thử, để dùng lại cho lần sau.</param>
+    private async Task<IReadOnlyList<Laid?>> LayCoversAsync(IPdfDocument document, IReadOnlyList<Spot> spots, string by, JsonElement a, Action<double>? progress, CancellationToken cancel, Dictionary<(string, Face), Typed?> typed)
+    {
+        await using var sheet = await engine.CreateAsync("nhap.pdf"); // gõ thử trên giấy trắng: gõ trên trang scan thì lần nào cũng phải vẽ lại cả tấm ảnh
+        var (fits, tight) = (new List<Dictionary<Face, Fit>>(), new List<Spot>());
         var faces = Known.Select(k => k.Family).Append(_newTextStyle.Family).Distinct().Where(f => engine.FontFamilies.Contains(f));
         faces = Str(a, "font").Length > 0 ? [StyleOf(a, 12).Family] : faces;
         var choices = (from family in faces from bold in new[] { false, true } from italic in new[] { false, true }
@@ -38,7 +54,7 @@ public sealed partial class EditorPageViewModel
         {
             cancel.ThrowIfCancellationRequested();
             var bare = WithoutBorders(given);
-            var spot = await TightenAsync(document, bare with { Seen = Corrected(bare, bare.Old ?? Str(a, "find").Trim()) });
+            var spot = await TightenAsync(document, sheet, bare with { Seen = Corrected(bare, bare.Old ?? Str(a, "find").Trim()) });
             tight.Add(spot);
             var found = new Dictionary<Face, Fit>();
             if (spot.Look is { } look)
@@ -47,11 +63,17 @@ public sealed partial class EditorPageViewModel
                 {
                     if (!typed.TryGetValue((spot.Seen, face), out var sample))
                     {
-                        typed[(spot.Seen, face)] = sample = await TypeAsync(document, spot, face);
+                        typed[(spot.Seen, face)] = sample = await TypeAsync(sheet, spot, face);
                     }
                 }
 
                 var samples = choices.Select(face => (Face: face, Typed: typed[(spot.Seen, face)])).Where(s => s.Typed is not null).ToList();
+                // So nhanh để loại các kiểu không giống, rồi mới so kỹ vài kiểu còn lại.
+                if (samples.Count > Finalists)
+                {
+                    samples = await Task.Run(() => samples.AsParallel().Select(s => (Sample: s, Score: Handicapped(s.Face, Compare(look, s.Typed!, isRough: true).Score))).ToList().OrderByDescending(s => s.Score).Take(Finalists).Select(s => s.Sample).ToList(), cancel);
+                }
+
                 foreach (var (face, fit) in await Task.Run(() => samples.AsParallel().Select(s => (s.Face, Compare(look, s.Typed!))).ToList(), cancel))
                 {
                     if (face.Family == "Courier New" && fit.Stretch is < 0.85 or > 1.15 && choices.Exists(c => c.Family != face.Family))
@@ -59,7 +81,7 @@ public sealed partial class EditorPageViewModel
                         continue; 
                     }
 
-                    found[face] = fit with { Score = fit.Score - Known.FirstOrDefault(k => k.Family == face.Family, (face.Family, 0.03)).Item2 - (face.Italic ? 0.02 : 0) - (face.Bold ? 0.03 : 0) };
+                    found[face] = fit with { Score = Handicapped(face, fit.Score) };
                 }
             }
 
@@ -67,7 +89,7 @@ public sealed partial class EditorPageViewModel
             progress?.Invoke((double)tight.Count / spots.Count);
         }
 
-        var covers = new List<PdfCover?>();
+        var covers = new List<Laid?>();
         for (var i = 0; i < tight.Count; i++)
         {
             Face? face = null;
@@ -78,7 +100,7 @@ public sealed partial class EditorPageViewModel
 
                 bool Suits(int at, int other) => fits[at].TryGetValue(fits[other].MaxBy(f => f.Value.Score).Key, out var its) && its.Score > fits[at].Values.Max(f => f.Score) - 0.08;
                 bool IsMate(int at) => tight[at].Group is { } group && group == tight[i].Group; 
-                alike = Enumerable.Range(0, tight.Count).Where(k => fits[k].Count > 0 && (k == i || tight[k].Page != tight[i].Page || Suits(k, i) || IsMate(k)) && (tight[k].Seen == tight[i].Seen || IsMate(k)) && Math.Abs(Height(k) / Height(i) - 1) < 0.15).ToList();
+                alike = Enumerable.Range(0, tight.Count).Where(k => fits[k].Count > 0 && (k == i || Suits(k, i) || IsMate(k)) && (tight[k].Seen == tight[i].Seen || IsMate(k)) && Math.Abs(Height(k) / Height(i) - 1) < 0.15).ToList();
                 face = fits[i].Keys.MaxBy(f => alike.Sum(k => fits[k].TryGetValue(f, out var fit) ? fit.Score : 0));
             }
 
@@ -89,7 +111,7 @@ public sealed partial class EditorPageViewModel
                 fit = usual[usual.Count / 2] is var stretch && Math.Abs(fit.Stretch / stretch - 1) < 0.1 ? fit with { Size = fit.Size * fit.Stretch / stretch, Stretch = stretch } : fit;
             }
 
-            if (face is { } sure && fit.Score < Sure && tight[i] is { Look: { } look } spot && await MeasureAsync(document, spot.Page, spot.Seen, new PdfTextStyle(sure.Family, look.Size, sure.Bold, sure.Italic, 0)) is > 0 and var natural)
+            if (face is { } sure && fit.Score < Sure && tight[i] is { Look: { } look } spot && await MeasureAsync(sheet, 0, spot.Seen, new PdfTextStyle(sure.Family, look.Size, sure.Bold, sure.Italic, 0)) is > 0 and var natural)
             {
                 fit = new Fit(fit.Score, look.Size, Math.Clamp(spot.Box.Width / natural, 0.65, 1.1), spot.Baseline, spot.Box.X);
                 if (spot.Box.Width > 1.5 * natural)
@@ -99,11 +121,13 @@ public sealed partial class EditorPageViewModel
                 }
             }
 
-            covers.Add(await PlanCoverAsync(document, tight[i], by, a, face, fit));
+            covers.Add(await PlanCoverAsync(document, sheet, tight[i], by, a, face, fit));
         }
 
         return covers;
     }
+
+    private static double Handicapped(Face face, double score) => score - Known.FirstOrDefault(k => k.Family == face.Family, (face.Family, 0.03)).Item2 - (face.Italic ? 0.02 : 0) - (face.Bold ? 0.03 : 0);
 
     /// <summary>Vạch bảng sát chữ hay bị đọc thành "I", "[", "|" dính vào đầu hoặc cuối: bỏ đi, không thì gõ cả vạch đó ra trang.</summary>
     private static Spot WithoutBorders(Spot spot)
@@ -133,7 +157,7 @@ public sealed partial class EditorPageViewModel
         return spot.Seen[..spot.At] + right + spot.Seen[end..];
     }
 
-    private async Task<PdfCover> PlanCoverAsync(IPdfDocument document, Spot spot, string by, JsonElement a, Face? face, Fit fit)
+    private async Task<Laid> PlanCoverAsync(IPdfDocument document, IPdfDocument sheet, Spot spot, string by, JsonElement a, Face? face, Fit fit)
     {
         var end = Math.Min(spot.Seen.Length, spot.At + spot.Length);
         var text = spot.Seen[..spot.At] + SameCase(spot.Seen[spot.At..end], spot.Old ?? Str(a, "find").Trim(), spot.New ?? by) + spot.Seen[end..];
@@ -145,20 +169,21 @@ public sealed partial class EditorPageViewModel
             (x, baseline) = (fit.X, fit.Baseline);
         }
 
-        var (area, centered, room) = (spot.Area, spot.Centered, spot.Room);
+        var (area, centered, room, after) = (spot.Area, spot.Centered, spot.Room, spot.Box.Right - (spot.Tail is null ? 0 : (SideGap - 0.01) * spot.Size)); // chữ gõ ra gần như không chừa mép, tính dư thì chữ sau dính vào
         if (spot.Seen[..spot.At].Any(char.IsLetterOrDigit) || spot.Seen[end..].Any(char.IsLetterOrDigit))
         {
-            var before = spot.At == 0 ? 0 : await MeasureAsync(document, spot.Page, spot.Seen[..spot.At], style);
-            var old = await MeasureAsync(document, spot.Page, spot.Seen[spot.At..end], style);
+            var before = spot.At == 0 ? 0 : await MeasureAsync(sheet, 0, spot.Seen[..spot.At], style);
+            var old = await MeasureAsync(sheet, 0, spot.Seen[spot.At..end], style);
             text = text[spot.At..^(spot.Seen.Length - end)];
             var left = spot.At == 0 ? area.X : x + before;
             var right = end == spot.Seen.Length ? area.Right : Math.Min(area.Right, x + before + old);
             (x, centered) = (x + before, false);
-            room = end == spot.Seen.Length ? spot.Box.X + spot.Room - x : right - x;
+            after = end == spot.Seen.Length ? after : right;
+            room = end == spot.Seen.Length || spot.Tail is not null ? spot.Box.X + spot.Room - spot.Box.Right + after - x : right - x;
             area = new PdfRect(left, area.Y, Math.Max(1, right - left), area.Height);
         }
 
-        var width = await MeasureAsync(document, spot.Page, text, style);
+        var width = await MeasureAsync(sheet, 0, text, style);
         centered = Str(a, "align") is { Length: > 0 } align ? align == "center" : centered;
         room = centered ? 2 * Math.Min(spot.Box.X + spot.Box.Width / 2 - 14, spot.Room - spot.Box.Width / 2) : room;
         if (width > room && room > 0)
@@ -170,18 +195,19 @@ public sealed partial class EditorPageViewModel
 
         style = style with { Size = Math.Round(style.Size, 1) };
         x = centered && width > 0 ? spot.Box.X + (spot.Box.Width - width) / 2 : x;
-        return new PdfCover(spot.Page, area.FitInside(document.Pages[spot.Page]), x, baseline, text, style);
+        var gap = text.Length == 0 ? 0.25 * style.Size : 0; // xoá hẳn chữ thì bỏ luôn một dấu cách
+        return new Laid(spot, new PdfCover(spot.Page, area.FitInside(document.Pages[spot.Page]), x, baseline, text, style), x + width - after - gap);
     }
 
     /// <summary>Gõ thử chữ cũ bằng một kiểu, chỉ để xem, file không đổi. null là phông không gõ được chữ này.</summary>
-    private static async Task<Typed?> TypeAsync(IPdfDocument document, Spot spot, Face face)
+    private static async Task<Typed?> TypeAsync(IPdfDocument sheet, Spot spot, Face face)
     {
-        var page = document.Pages[spot.Page];
+        var page = sheet.Pages[0];
         var size = Math.Min(24, (page.Width - 60) / (0.9 * spot.Seen.Length + 1));
         var (x, baseline, scale) = (30.0, page.Height / 2, TypedEm / size);
         var area = new PdfRect(10, baseline - 1.5 * size, page.Width - 20, 2.1 * size);
         var place = new PdfTextPlace([], x, baseline, new PdfTextStyle(face.Family, size, face.Bold, face.Italic, 0), area);
-        if (await document.PreviewTextAsync(spot.Page, place, spot.Seen, [], (int)(page.Width * scale)) is not { Carets: { Count: > 1 } carets } drawn || carets[^1].Line != carets[0].Line)
+        if (await sheet.PreviewTextAsync(0, place, spot.Seen, [], (int)(page.Width * scale)) is not { Carets: { Count: > 1 } carets } drawn || carets[^1].Line != carets[0].Line)
         {
             return null;
         }
@@ -211,7 +237,8 @@ public sealed partial class EditorPageViewModel
     }
 
     /// <summary>Tìm cỡ chữ và chân chữ để chữ gõ thử trùng khít hình nhất, hai mép ngang luôn khớp.</summary>
-    private static Fit Compare(Look look, Typed typed)
+    /// <param name="isRough">Chỉ thử vài độ co giãn, đủ để biết kiểu nào không giống.</param>
+    private static Fit Compare(Look look, Typed typed, bool isRough = false)
     {
         var (map, columns) = (look.Map, look.Right - look.Left);
         var margin = Math.Max(2, (look.Bottom - look.Top) / 5);
@@ -243,7 +270,10 @@ public sealed partial class EditorPageViewModel
             }
 
             Score(sharp, stretch, shift, down);
-            Score(Blurred(sharp), stretch, shift, down);
+            if (!isRough)
+            {
+                Score(Blurred(sharp), stretch, shift, down);
+            }
         }
 
         void Score(double[] drawn, double stretch, double shift, double down)
@@ -271,9 +301,14 @@ public sealed partial class EditorPageViewModel
             }
         }
 
-        for (var stretch = 0.5; stretch < 1.45; stretch *= 1.04)
+        for (var stretch = 0.5; stretch < 1.45; stretch *= isRough ? 1.1 : 1.04)
         {
             Try(stretch, 0);
+        }
+
+        if (isRough)
+        {
+            return best;
         }
 
         var near = best.Stretch;

@@ -78,6 +78,12 @@ public sealed partial class EditorPageViewModel
     /// <summary>Mở ô gõ ngay tại dòng chữ đang chọn.</summary>
     public async Task EditSelectedAsync()
     {
+        if (Picked is not null)
+        {
+            await EditPickedAsync();
+            return;
+        }
+
         if (IsBusy || !CanEdit || Selection is not { Page: var page } || SelectedTexts is not { Count: > 0 } texts)
         {
             return;
