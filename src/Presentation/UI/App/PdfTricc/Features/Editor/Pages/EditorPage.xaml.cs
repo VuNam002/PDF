@@ -243,7 +243,7 @@ public partial class EditorPage : BaseView
         SelectTool.IsActive = ViewModel.Tool == EditorTool.Select && ViewModel.HasDocument;
         EditTextTool.IsActive = ViewModel.Tool == EditorTool.EditText;
         AddTextTool.IsActive = ViewModel.Tool == EditorTool.AddText;
-        SignatureTool.IsActive = ViewModel.Tool == EditorTool.Signature;
+        SignatureTool.IsActive = ViewModel.Tool is EditorTool.Signature or EditorTool.Stamp;
         CoverTool.IsActive = ViewModel.Tool == EditorTool.Cover;
         RectangleTool.IsActive = ViewModel.Tool == EditorTool.Rectangle;
         EllipseTool.IsActive = ViewModel.Tool == EditorTool.Ellipse;
@@ -350,6 +350,8 @@ public partial class EditorPage : BaseView
         entry.Clicked += (_, _) => ViewModel.SpaceLinesCommand.Execute(s);
         return entry;
     }).ToList(), new OverlayOptions { Anchor = (View)sender!, Placement = OverlayPlacement.Bottom, Offset = 4 }, 120);
+
+    private void OnStamp(object? sender, EventArgs e) => StampMenu.Show((View)sender!, ViewModel);
 
     private void OnDate(object? sender, EventArgs e) => OpenMenu(sender, [.. DateFormats.Select(f => (DateTime.Now.ToString(f, Vietnamese), (Action)(() => ViewModel.InsertDateCommand.Execute(f))))]);
 

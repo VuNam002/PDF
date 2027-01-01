@@ -13,17 +13,18 @@ internal static class ImageFiles
     private const int PhotoPixels = 100_000;
     private const int LargePixels = 1_000_000;
 
-    public static async Task<PdfPicture> LoadAsync(string path)
+    /// <param name="maxSide">Ảnh lớn hơn thì thu lại; cỡ trên giấy vẫn giữ nguyên.</param>
+    public static async Task<PdfPicture> LoadAsync(string path, int maxSide = MaxSide)
     {
         using var file = File.OpenRead(path);
         using var stream = file.AsRandomAccessStream();
-        return await LoadAsync(stream);
+        return await LoadAsync(stream, maxSide);
     }
 
-    public static async Task<PdfPicture> LoadAsync(IRandomAccessStream stream)
+    public static async Task<PdfPicture> LoadAsync(IRandomAccessStream stream, int maxSide = MaxSide)
     {
         var decoder = await BitmapDecoder.CreateAsync(stream);
-        return await LoadAsync(decoder, decoder.DecoderInformation.CodecId == BitmapDecoder.JpegDecoderId);
+        return await LoadAsync(decoder, decoder.DecoderInformation.CodecId == BitmapDecoder.JpegDecoderId, maxSide);
     }
 
     /// <summary>Mỗi ảnh trong file thành một trang PDF (TIFF từ máy scan có nhiều trang). <see cref="PdfPicture.Bounds"/> là cỡ trang.</summary>
@@ -81,9 +82,9 @@ internal static class ImageFiles
         }
     }
 
-    private static async Task<PdfPicture> LoadAsync(IBitmapFrame decoder, bool isJpeg)
+    private static async Task<PdfPicture> LoadAsync(IBitmapFrame decoder, bool isJpeg, int maxSide = MaxSide)
     {
-        var scale = Math.Min(1, (double)MaxSide / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
+        var scale = Math.Min(1, (double)maxSide / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
         var (width, height) = ((uint)Math.Max(1, decoder.PixelWidth * scale), (uint)Math.Max(1, decoder.PixelHeight * scale));
         var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
             new BitmapTransform { ScaledWidth = width, ScaledHeight = height, InterpolationMode = BitmapInterpolationMode.Fant },

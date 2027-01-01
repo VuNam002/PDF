@@ -48,22 +48,27 @@ public sealed partial class EditorPageViewModel
             return;
         }
 
-        var types = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>> { [DevicePlatform.WinUI] = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"] });
-        if (await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Chọn hình ảnh", FileTypes = types }) is { } file)
+        if (await PickPictureFileAsync("Chọn hình ảnh") is { } file)
         {
             await RunBusyAsync(async () => await PlacePictureAsync(await ImageFiles.LoadAsync(file.FullPath)), "Không chèn được hình");
         }
     }
 
+    private static Task<FileResult?> PickPictureFileAsync(string title) => FilePicker.Default.PickAsync(new PickOptions
+    {
+        PickerTitle = title,
+        FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>> { [DevicePlatform.WinUI] = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp"] }),
+    });
+
     // Đặt giữa chỗ vừa bấm trên trang, hoặc giữa trang; to quá thì thu lại còn 7/10 trang.
-    private async Task PlacePictureAsync(PdfPicture picture)
+    private async Task PlacePictureAsync(PdfPicture picture, int? onPage = null)
     {
         if (Document is not { } document)
         {
             return;
         }
 
-        var page = CurrentPage;
+        var page = onPage ?? CurrentPage;
         var size = document.Pages[page];
         var scale = Math.Min(1, Math.Min(size.Width * 0.7 / picture.Bounds.Width, size.Height * 0.7 / picture.Bounds.Height));
         var (width, height) = (picture.Bounds.Width * scale, picture.Bounds.Height * scale);
