@@ -229,7 +229,7 @@ public sealed class AiSettingsDialog(IMcpHost mcpHost, ExternalTools external)
         var externalRow = new SettingRow
         {
             Title = "Cho ứng dụng khác dùng",
-            Description = "Claude Desktop, Claude Code… mở và đổi loại file bằng phần mềm này. Luôn hỏi bạn trước.",
+            Description = "Claude Desktop, Claude Code… đọc được file ở tab đang xem. Đổi file thì vẫn hỏi bạn.",
             Trailing = new HorizontalStackLayout { Spacing = 10, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center, Children = { copy, allow } },
         };
 

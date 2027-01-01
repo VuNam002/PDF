@@ -9,6 +9,7 @@
                xmlns:views="clr-namespace:PdfTricc.Features.Editor.Views"
                x:Class="PdfTricc.Features.Editor.Pages.EditorPage"
                x:DataType="vm:EditorPageViewModel">
+    <Grid ColumnDefinitions="*,Auto">
     <Grid RowDefinitions="Auto,Auto,*,Auto" BackgroundColor="Transparent">
         <Grid.GestureRecognizers>
             <DropGestureRecognizer AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" />
@@ -342,6 +343,27 @@
                 <Label Text="{Binding ToolHint}" FontSize="13" />
             </Border>
             <views:FindBar x:Name="Finder" Grid.Column="2" HorizontalOptions="End" VerticalOptions="Start" Margin="0,8,20,0" IsVisible="{Binding IsFinding}" />
+
+            <!-- Nút tròn mở chat (trạng thái thu gọn), nổi trên trang, kéo đi được -->
+            <Border Grid.Column="2" x:Name="ChatRing" ZIndex="3" InputTransparent="True" Opacity="0" HorizontalOptions="Start" VerticalOptions="Start"
+                    WidthRequest="54" HeightRequest="54" Padding="0" StrokeThickness="3" StrokeShape="RoundRectangle 27" Stroke="{x:Static themes:ShadcnColors.AccentPurple}" BackgroundColor="Transparent" />
+            <Border Grid.Column="2" x:Name="ChatBubble" ZIndex="3" HorizontalOptions="Start" VerticalOptions="Start"
+                    WidthRequest="54" HeightRequest="54" Padding="0" StrokeThickness="0" StrokeShape="RoundRectangle 27"
+                    ToolTipProperties.Text="Trợ lý AI. Giữ và kéo để chuyển chỗ">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="{x:Static themes:ShadcnColors.AccentIndigo}" Offset="0" />
+                        <GradientStop Color="{x:Static themes:ShadcnColors.AccentPurple}" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.Shadow>
+                    <Shadow Brush="{x:Static themes:ShadcnColors.AccentPurple}" Opacity="0.4" Radius="12" Offset="0,3" />
+                </Border.Shadow>
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnOpenChat" />
+                </Border.GestureRecognizers>
+                <Label Text="{x:Static themes:LucideIcons.Sparkles}" FontFamily="{x:Static themes:ShadTheme.FontIcon}" FontSize="24" TextColor="White" HorizontalOptions="Center" VerticalOptions="Center" />
+            </Border>
         </Grid>
 
         <Grid x:Name="OrganizeHost" Grid.Row="2" IsVisible="False" />
@@ -380,6 +402,17 @@
                 <controls:ShadButton Text="{Binding ZoomText}" FontSize="12" Variant="Ghost" WidthRequest="56" HeightRequest="28" MinimumHeightRequest="28" Padding="0"
                                      Clicked="OnZoomMenu" ToolTipProperties.Text="Chọn mức thu phóng" />
             </HorizontalStackLayout>
+        </Grid>
+    </Grid>
+
+        <Grid Grid.Column="1" IsVisible="{Binding HasDocument}">
+            <!-- Khung chat chiếm cột riêng, cao hết màn như bên màn Word: cả thanh công cụ và trang co lại nhường chỗ -->
+            <Grid x:Name="ChatDock" IsVisible="False" ColumnDefinitions="Auto,340"
+                  BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}">
+                <BoxView WidthRequest="{x:Static themes:ShadTheme.Hairline}" Color="{AppThemeBinding Light={x:Static themes:ShadcnColors.Border}, Dark={x:Static themes:ShadcnColors.DarkBorder}}" />
+                <Border Grid.Column="1" x:Name="ChatFloat" VerticalOptions="Fill" Padding="0" StrokeThickness="0"
+                        BackgroundColor="{AppThemeBinding Light={x:Static themes:ShadcnColors.Card}, Dark={x:Static themes:ShadcnColors.DarkCard}}" />
+            </Grid>
         </Grid>
     </Grid>
 </core:BaseView>

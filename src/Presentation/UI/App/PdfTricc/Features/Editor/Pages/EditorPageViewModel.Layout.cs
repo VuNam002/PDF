@@ -167,8 +167,13 @@ public sealed partial class EditorPageViewModel
         }
 
         var (stroke, line) = (colors[color.SelectedIndex], widths[width.SelectedIndex]);
-        PdfShape Frame(PdfPageSize size, double at) => PdfShape.Box(PdfShapeKind.Rectangle, new PdfRect(at, at, size.Width - 2 * at, size.Height - 2 * at)) with { Stroke = stroke, Width = line };
-        await MarkAsync(PdfMarkKind.Border, pages, (_, s) => new PdfPageMark([], twice.IsChecked ? [Frame(s, margins[margin.SelectedIndex]), Frame(s, margins[margin.SelectedIndex] + 3 + 2 * line)] : [Frame(s, margins[margin.SelectedIndex])]), "Đã đặt viền trang");
+        await MarkAsync(PdfMarkKind.Border, pages, (_, s) => Frame(s, margins[margin.SelectedIndex], stroke, line, twice.IsChecked), "Đã đặt viền trang");
+    }
+
+    private static PdfPageMark Frame(PdfPageSize size, double margin, int stroke, double line, bool twice)
+    {
+        PdfShape At(double at) => PdfShape.Box(PdfShapeKind.Rectangle, new PdfRect(at, at, size.Width - 2 * at, size.Height - 2 * at)) with { Stroke = stroke, Width = line };
+        return new PdfPageMark([], twice ? [At(margin), At(margin + 3 + 2 * line)] : [At(margin)]);
     }
 
     // ---- Trang ----

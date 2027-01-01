@@ -1,3 +1,4 @@
+using PdfTricc.Application.Common.Ai;
 using PdfTricc.Application.Common.Interfaces;
 using PdfTricc.Application.Common.Models;
 using PdfTricc.Features.Editor.Services;
@@ -7,7 +8,7 @@ using PdfTricc.Features.Home.Services;
 namespace PdfTricc.Features.Editor.Pages;
 
 public sealed partial class EditorPageViewModel(
-    IAppNavigator appNavigator, IPdfEngine engine, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, AppTabs tabs, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog) : BaseViewModel(appNavigator)
+    IAppNavigator appNavigator, IPdfEngine engine, IOcrEngine ocr, RecoveryStore recovery, PdfOpener opener, PdfExporter exporter, RecentFiles recent, AppTabs tabs, SettingsDialog settings, ILicenseService license, LicenseDialog licenseDialog, IChatModelFactory chatModels, IMcpHost mcpHost, IServiceProvider services) : BaseViewModel(appNavigator)
 {
     private static readonly double[] ZoomSteps = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
@@ -298,6 +299,11 @@ public sealed partial class EditorPageViewModel(
 
     private void AfterEdit(IPdfDocument document, IReadOnlyList<int>? select)
     {
+        if (select is not null)
+        {
+            _scans = null; // xoay, xoá, thêm trang: chữ trợ lý AI đã đọc từ ảnh có thể không còn đúng chỗ
+        }
+
         ContentVersion++; // vùng xem phải biết số trang mới trước khi chuyển trang
         SelectedPages = select ?? [Math.Min(CurrentPage, document.Pages.Count - 1)];
         if (!SelectedPages.Contains(CurrentPage))

@@ -1,4 +1,3 @@
-using PdfTricc.Features.AiChat.Services;
 using PdfTricc.Features.AiChat.Views;
 using PdfTricc.Features.Editor.Services;
 
@@ -76,7 +75,7 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
         var view = (View)services.GetRequiredService(type);
         if (!_docks.TryGetValue(route, out var dock))
         {
-            _docks[route] = dock = new ChatDock(view, () => services.GetRequiredService<Assistant>().FileChat()); // trợ lý làm việc với file trên máy
+            _docks[route] = dock = new ChatDock(view, () => services.GetRequiredService<EditorPageViewModel>().Chat); // chưa mở file nào: trợ lý làm việc với file trên máy
         }
 
         var tab = new AppTab(route, title, view, host: dock);
@@ -214,7 +213,7 @@ public sealed class AppTabs(IServiceProvider services, NavigationRoutes routes)
     public void Show(WordPageViewModel word)
     {
         var page = new WordPage(word);
-        Add(new AppTab(RouteNames.Word, string.Empty, page, word: word, host: new ChatDock(page, () => services.GetRequiredService<Assistant>().WordChat(word), WordPage.StatusHeight)));
+        Add(new AppTab(RouteNames.Word, string.Empty, page, word: word, host: new ChatDock(page, () => services.GetRequiredService<EditorPageViewModel>().WordChat(word), WordPage.StatusHeight)));
     }
 
     private void Add(AppTab tab)

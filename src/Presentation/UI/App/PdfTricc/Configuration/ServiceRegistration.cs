@@ -20,7 +20,6 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<AppTabs>();
         builder.Services.AddSingleton<PdfTricc.Features.AiChat.Services.ExternalTools>();
         builder.Services.AddSingleton<PdfTricc.Features.AiChat.Services.ChatFiles>();
-        builder.Services.AddTransient<PdfTricc.Features.AiChat.Services.Assistant>(); // mỗi khung chat một bộ
         builder.Services.AddSingleton(_ => new PdfTricc.Features.AiChat.Services.ChatStore(Path.Combine(FileSystem.AppDataDirectory, "tro-chuyen")));
         builder.Services.AddSingleton<AppNavigator>();
         builder.Services.AddSingleton<IAppNavigator>(sp => sp.GetRequiredService<AppNavigator>());

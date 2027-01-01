@@ -87,6 +87,7 @@ public partial class EditorPage : BaseView
         QuickBar.HeightRequest = _isQuickBarFolded ? QuickCircle : -1;
         Viewer.SizeChanged += (_, _) => PlaceQuickBar();
         HookQuickDrag();
+        HookChatBubble();
         ShowSide();
         ShowPageNumber();
     }
@@ -198,6 +199,11 @@ public partial class EditorPage : BaseView
 
         Motion.SlideAsync(Viewer, Viewer.TranslationX - change / 2).FireAndForget(); // trang nằm giữa vùng xem nên chỉ lệch một nửa
         Motion.SlideAsync(QuickBar, QuickBar.TranslationX - change * (1 - Math.Max(0, _quickSpot.X))).FireAndForget();
+        if (_bubbleSpot.X >= 0) // chưa kéo thì nút bám góc phải, không bị xê dịch
+        {
+            Motion.SlideAsync(ChatBubble, ChatBubble.TranslationX - change * (1 - _bubbleSpot.X)).FireAndForget();
+        }
+
         if (await Motion.SlideAsync(SideHost, SideHost.TranslationX, next is null ? change : 0) && next is null && _shownSide is null)
         {
             Thumbnails.IsVisible = _panel.IsVisible = false;

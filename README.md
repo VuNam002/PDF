@@ -124,7 +124,7 @@ Soạn Word (`Features/WordDocs`): ô Word ở trang chủ, hoặc thả file .d
 - Gửi thư: danh sách là file CSV (UTF-8), ô ghi «Tên cột», kết quả là mỗi người một file .docx (`DocxFile.Fill`).
 - Chưa có so với Word: theo dõi thay đổi (chỉ xem), macro, trích dẫn và tài liệu tham khảo, chỉ mục, thước kẻ, kiểm tra chính tả, dịch, so sánh hai bản, tạo kiểu riêng, chữ chạy quanh hình, bản nháp và đại cương, phần bổ trợ, file .doc.
 
-Trợ lý AI có ở màn Word, trang chủ và màn chuyển đổi, không có ở màn PDF: `ChatDock` bọc màn lại khi tạo tab (`AppTab.Host`), công cụ nằm ở `Features/AiChat/Services/Assistant.cs`. Trong Word thì gọi hàm `assistant` trong editor.js; ở mọi nơi thì xem, mở và đổi loại file trên máy.
+Trợ lý AI có ở mọi màn: màn PDF gắn sẵn trong `EditorPage`, các màn khác được `ChatDock` bọc lại khi tạo tab (`AppTab.Host`). Công cụ nằm ở các file `EditorPageViewModel.Chat*.cs`; cho Word ở `EditorPageViewModel.ChatWord.cs`, gọi hàm `assistant` trong editor.js; ở trang chủ và màn chuyển đổi trợ lý chỉ làm việc với file trên máy. Trợ lý đọc ảnh scan mỗi lần tối đa 4 trang và dừng khi `MemoryGuard` báo thiếu chỗ.
 
 Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa chỉ hiện khi mở một file (`EditorPageViewModel.ShowAsync` tự chuyển sang). Sửa PDF luôn mở hộp chọn file; về trang chủ mà file còn mở thì có nút Quay lại file đang mở. Đóng file thì về trang chủ.
 
@@ -135,7 +135,7 @@ Trang chủ (`Features/Home`) hiện khi mở phần mềm; màn chỉnh sửa c
 - PDF sang Excel (`ExcelExport`): cột đoán từ các ô thẳng nhau, mỗi trang một sheet. Số không chắc cách đọc, như "1.234", để nguyên thành chữ.
 - Word, Excel, PowerPoint sang PDF (`OfficeToPdf`) gọi Office đã cài trên máy qua COM, máy không có phần mềm nào thì trang chủ ẩn ô đó. Không dùng Word để mở PDF: nó đứng chờ ở cửa sổ ẩn.
 - Không có thanh bên chung: trang chủ mở bằng nút + ở hàng tab, Cài đặt là màn con mở từ thẻ Tệp hoặc trang chủ.
-- File gần đây lưu ở `gan-day.json` trong dữ liệu của app, chỉ có đường dẫn và giờ mở.
+- File gần đây lưu ở `gan-day.json` trong dữ liệu của app, chỉ có đường dẫn và giờ mở. Trang chủ hiện mỗi trang 10 file.
 
 Phần đọc PDF: interface `IPdfEngine` ở Application, cài đặt bằng PDFium ở `Infrastructure/Pdf`. Màn hình ở `Features/Editor`. PDFium không an toàn đa luồng nên mọi lời gọi phải giữ `PdfiumEngine.Gate`.
 
