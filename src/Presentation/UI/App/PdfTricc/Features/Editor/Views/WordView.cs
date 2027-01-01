@@ -185,7 +185,7 @@ internal sealed class WordView : ContentView
 #endif
         side.Add(scroll, 0, 1);
         side.Add(_convert, 0, 2);
-        var line = new BoxView { WidthRequest = ShadTheme.Hairline, HorizontalOptions = LayoutOptions.Start, InputTransparent = true };
+        var line = new BoxView { WidthRequest = 1, HorizontalOptions = LayoutOptions.Start, InputTransparent = true };
         line.SetToken(BoxView.ColorProperty, ShadToken.Border);
         side.Add(line, 0, 0);
         Grid.SetRowSpan(line, 3);
@@ -469,7 +469,7 @@ internal sealed class WordView : ContentView
         foreach (var (card, layout) in new[] { (_flow, WordLayout.Flow), (_exact, WordLayout.Exact) })
         {
             var chosen = (draft?.Options.Layout ?? WordLayout.Flow) == layout;
-            card.StrokeThickness = chosen ? 2 : ShadTheme.Hairline;
+            card.StrokeThickness = chosen ? 2 : 1;
             card.SetTokenBrush(Border.StrokeProperty, chosen ? ShadToken.Primary : ShadToken.Border);
         }
 

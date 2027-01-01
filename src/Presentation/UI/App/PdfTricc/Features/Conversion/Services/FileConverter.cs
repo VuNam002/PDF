@@ -165,7 +165,7 @@ public sealed class FileConverter(IPdfEngine engine, IOcrEngine ocr)
 
         if (texts.All(t => t.Lines.Count == 0))
         {
-            throw new ConvertException("Không có chữ để lấy, có thể là file scan. Mở file rồi bấm Nhận dạng chữ ở thẻ Trang chủ");
+            throw new ConvertException("Không có chữ để lấy, có thể là file scan. Hãy dùng “Làm PDF đọc được” trước");
         }
 
         return await Task.Run(() => PdfExporter.TextFile(texts, extension.TrimStart('.'), first + 1), cancel);

@@ -40,7 +40,7 @@ public sealed partial class ChatTurn(ChatTurnKind kind, string text) : Observabl
     public void Append(string piece) => Text += piece;
 }
 
-/// <summary>Một công cụ PDF mà AI gọi được. <see cref="Mutates"/> là có đổi file hay không (phải xác nhận).</summary>
+/// <summary>Một công cụ mà AI gọi được. <see cref="Mutates"/> là có đổi file hay không (phải xác nhận).</summary>
 public sealed record ChatToolDef
 {
     public required ChatTool Spec { get; init; }
@@ -59,7 +59,7 @@ public sealed record ChatToolDef
 /// <summary>Một file PDF đang mở ở tab khác. <paramref name="Document"/> trả về null khi tab đã đóng.</summary>
 public sealed record OpenFile(string Name, string? Path, Func<IPdfDocument?> Document);
 
-/// <summary>Khung chat AI: hỏi đáp và nhờ AI thao tác file PDF đang mở (có xác nhận khi đổi file).</summary>
+/// <summary>Khung chat AI: hỏi đáp và nhờ AI làm việc với tài liệu Word đang mở, file trên máy (có xác nhận khi đổi file).</summary>
 public sealed partial class ChatViewModel : ObservableObject
 {
     private const int MaxRounds = 25;
@@ -110,11 +110,11 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <summary>File PDF đang mở ở các tab khác, và cách đọc nó.</summary>
     public Func<IReadOnlyList<OpenFile>> OtherFiles { get; init; } = () => [];
 
-    /// <summary>Đang ngồi ở màn soạn Word, không phải màn PDF.</summary>
+    /// <summary>Đang ngồi ở màn soạn Word, không phải trang chủ hay màn chuyển đổi.</summary>
     public bool IsWord { get; init; }
 
     /// <summary>Chữ mờ trong ô nhập.</summary>
-    public string Placeholder { get; init; } = "Hỏi về file PDF…";
+    public string Placeholder { get; init; } = "Hỏi trợ lý AI…";
 
     /// <summary>Mở một file trợ lý đã xuất ra.</summary>
     public Func<string, Task> OpenOutputAsync { get; init; } = _ => Task.CompletedTask;
@@ -367,7 +367,7 @@ public sealed partial class ChatViewModel : ObservableObject
             var model = _models.Create(config);
             var tools = await _tools(_cancel.Token);
             var specs = Specs(tools);
-            var system = (IsWord ? BuildWordSystem : (Func<string?, string>)BuildSystem)(await _describeDocument(_cancel.Token));
+            var system = IsWord ? BuildWordSystem(await _describeDocument(_cancel.Token)) : BuildFileSystem();
             await ConverseAsync(model, tools, specs, system, _cancel.Token);
             _historyModel = chosen;
         }
@@ -581,19 +581,17 @@ public sealed partial class ChatViewModel : ObservableObject
         return builder.ToString();
     }
 
-    private static string BuildSystem(string? document)
+    private static string BuildFileSystem()
     {
         var builder = new StringBuilder();
         builder.AppendLine("Bạn là trợ lý AI nằm trong phần mềm đọc và sửa PDF tên N_PDF. Trả lời ngắn gọn, rõ ràng bằng tiếng Việt.");
         builder.AppendLine($"Hôm nay là {DateTime.Now.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN"))}.");
         builder.AppendLine("Viết chữ thường, không dùng ký hiệu Markdown như ** hay #, vì khung chat hiện nguyên các ký hiệu đó.");
-        builder.AppendLine("Bạn có các công cụ để xem và thao tác file PDF đang mở. Hãy dùng công cụ để đọc nội dung thay vì đoán.");
-        builder.AppendLine("Bạn sửa được file: thay chữ, che và gõ đè trên trang scan, thêm chữ, tô sáng, ghi chú, xoay, xoá, chuyển trang, số trang, hình mờ, viền, hình, bảng, liên kết, căn lề, hoàn tác, lưu… Bạn cũng ghép, tách, trích trang, giảm dung lượng, xuất file, mở file khác và đổi Word, Excel, PowerPoint, ảnh sang PDF và ngược lại được. Chưa biết tên file thì xem bằng list_files. Người dùng bảo làm gì thì gọi công cụ làm luôn việc đó, đừng chỉ hướng dẫn; phần mềm tự hỏi xác nhận trước khi đổi file, nên đừng hỏi lại lần nữa.");
-        builder.AppendLine("Đổi chữ trên trang scan thì dùng replace_text; công cụ tự tìm trong mọi trang scan. Chỉ làm đúng chỗ người dùng nói; nếu họ không nói rõ chỗ nào mà có nhiều chỗ giống nhau thì hỏi lại. Nếu trong hội thoại trước đó bạn từng nói không sửa được thì lời đó không còn đúng: hãy xem lại các công cụ đang có.");
-        builder.AppendLine("File người dùng đính kèm thì đọc nội dung ngay trong tin nhắn. Muốn ghép, chèn, mở hay chuyển đổi file đính kèm thì đưa đúng tên file đó cho công cụ, không cần đường dẫn.");
+        builder.AppendLine("Bạn có công cụ để xem tên file trong thư mục, mở file, và đổi Word, Excel, PowerPoint, ảnh sang PDF hoặc PDF sang loại khác. Chưa biết tên file thì xem bằng list_files. Người dùng bảo làm gì thì gọi công cụ làm luôn việc đó, đừng chỉ hướng dẫn; phần mềm tự hỏi xác nhận, nên đừng hỏi lại lần nữa.");
+        builder.AppendLine("Bạn không sửa được nội dung file PDF: việc đó người dùng tự làm ở màn Sửa PDF. Muốn hỏi về nội dung một file thì người dùng đính kèm file đó.");
+        builder.AppendLine("File người dùng đính kèm thì đọc nội dung ngay trong tin nhắn. Muốn mở hay chuyển đổi file đính kèm thì đưa đúng tên file đó cho công cụ, không cần đường dẫn.");
         builder.AppendLine("File xuất ra tự hiện thành thẻ bấm được trong khung chat, nên chỉ cần nói tên file, đừng viết cả đường dẫn.");
         builder.AppendLine("Chỉ nói đã làm xong khi công cụ báo xong; công cụ báo lỗi thì nói rõ lý do.");
-        builder.AppendLine(string.IsNullOrWhiteSpace(document) ? "Hiện chưa có file PDF nào mở." : "Thông tin file đang mở: " + document);
         return builder.ToString();
     }
 }

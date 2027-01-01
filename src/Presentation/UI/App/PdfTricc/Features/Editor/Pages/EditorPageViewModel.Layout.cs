@@ -167,13 +167,8 @@ public sealed partial class EditorPageViewModel
         }
 
         var (stroke, line) = (colors[color.SelectedIndex], widths[width.SelectedIndex]);
-        await MarkAsync(PdfMarkKind.Border, pages, (_, s) => Frame(s, margins[margin.SelectedIndex], stroke, line, twice.IsChecked), "Đã đặt viền trang");
-    }
-
-    private static PdfPageMark Frame(PdfPageSize size, double margin, int stroke, double line, bool twice)
-    {
-        PdfShape At(double at) => PdfShape.Box(PdfShapeKind.Rectangle, new PdfRect(at, at, size.Width - 2 * at, size.Height - 2 * at)) with { Stroke = stroke, Width = line };
-        return new PdfPageMark([], twice ? [At(margin), At(margin + 3 + 2 * line)] : [At(margin)]);
+        PdfShape Frame(PdfPageSize size, double at) => PdfShape.Box(PdfShapeKind.Rectangle, new PdfRect(at, at, size.Width - 2 * at, size.Height - 2 * at)) with { Stroke = stroke, Width = line };
+        await MarkAsync(PdfMarkKind.Border, pages, (_, s) => new PdfPageMark([], twice.IsChecked ? [Frame(s, margins[margin.SelectedIndex]), Frame(s, margins[margin.SelectedIndex] + 3 + 2 * line)] : [Frame(s, margins[margin.SelectedIndex])]), "Đã đặt viền trang");
     }
 
     // ---- Trang ----
@@ -260,7 +255,7 @@ public sealed partial class EditorPageViewModel
             [
                 ("Tên file", FileName),
                 ("Thư mục", file.DirectoryName ?? string.Empty),
-                ("Dung lượng", !file.Exists ? "Không còn trên đĩa" : SizeText(file.Length)),
+                ("Dung lượng", !file.Exists ? "Không còn trên đĩa" : file.Length < 1_000_000 ? (file.Length / 1000.0).ToString("0.# KB", Vietnamese) : (file.Length / 1_000_000.0).ToString("0.## MB", Vietnamese)),
                 ("Số trang", $"{document.Pages.Count}"),
                 ("Khổ trang đang xem", string.Create(Vietnamese, $"{size.Width / 72 * 2.54:0.#} × {size.Height / 72 * 2.54:0.#} cm")),
                 ("Số từ", words.ToString("N0", Vietnamese)),

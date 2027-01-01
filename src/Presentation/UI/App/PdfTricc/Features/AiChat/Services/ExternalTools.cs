@@ -3,12 +3,12 @@ using PdfTricc.Infrastructure.Ai.Bridge;
 
 namespace PdfTricc.Features.AiChat.Services;
 
-/// <summary>Cho ứng dụng AI khác trên máy (Claude Desktop, Claude Code…) dùng công cụ PDF trên tab đang xem. Mặc định tắt.</summary>
-public sealed class ExternalTools(ToolBridge bridge, AppTabs tabs, IServiceProvider services)
+/// <summary>Cho ứng dụng AI khác trên máy (Claude Desktop, Claude Code…) xem, mở và đổi loại file bằng phần mềm này. Mặc định tắt.</summary>
+public sealed class ExternalTools(ToolBridge bridge, IServiceProvider services)
 {
     private const string AllowKey = "ai.external.allow";
 
-    private EditorPageViewModel? _empty;
+    private Assistant? _assistant;
 
     public bool IsAllowed
     {
@@ -42,7 +42,6 @@ public sealed class ExternalTools(ToolBridge bridge, AppTabs tabs, IServiceProvi
         }
     }
 
-    // Chưa mở file nào thì vẫn đưa ra đủ công cụ; chúng tự trả lời là chưa có file.
     private ToolSet? Find() => !IsAllowed ? null
-        : (tabs.Active?.Editor ?? (_empty ??= services.GetRequiredService<EditorPageViewModel>())).ExternalToolSet();
+        : (_assistant ??= services.GetRequiredService<Assistant>()).ExternalToolSet();
 }

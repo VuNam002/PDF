@@ -3,7 +3,6 @@ using PdfTricc.Features.Conversion.Services;
 using PdfTricc.Features.Editor.Services;
 using PdfTricc.Features.Home.Services;
 using PdfTricc.Infrastructure.Licensing;
-using PdfTricc.Infrastructure.Stamps;
 using PdfTricc.UI.Controls;
 
 namespace PdfTricc;
@@ -21,12 +20,12 @@ public static class ServiceRegistration
         builder.Services.AddSingleton<AppTabs>();
         builder.Services.AddSingleton<PdfTricc.Features.AiChat.Services.ExternalTools>();
         builder.Services.AddSingleton<PdfTricc.Features.AiChat.Services.ChatFiles>();
+        builder.Services.AddTransient<PdfTricc.Features.AiChat.Services.Assistant>(); // mỗi khung chat một bộ
         builder.Services.AddSingleton(_ => new PdfTricc.Features.AiChat.Services.ChatStore(Path.Combine(FileSystem.AppDataDirectory, "tro-chuyen")));
         builder.Services.AddSingleton<AppNavigator>();
         builder.Services.AddSingleton<IAppNavigator>(sp => sp.GetRequiredService<AppNavigator>());
         builder.Services.AddTransient(_ => new RecoveryStore(Path.Combine(FileSystem.AppDataDirectory, "khoi-phuc")));
         builder.Services.AddSingleton(_ => new RecentFiles(Path.Combine(FileSystem.AppDataDirectory, "gan-day.json")));
-        builder.Services.AddSingleton(_ => new StampLibrary(Path.Combine(FileSystem.AppDataDirectory, "con-dau")));
         builder.Services.AddSingleton<PdfOpener>();
         builder.Services.AddSingleton<PdfExporter>();
         builder.Services.AddSingleton<FileConverter>();

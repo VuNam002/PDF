@@ -53,10 +53,17 @@ public static class ShadcnBuilderExtensions
 
         // MAUI vẽ viền Border xong mới dịch cả hình đi nửa độ dày nét, nên viền một điểm ảnh nhoè thành hai điểm nhạt màu.
         // Đặt nét đúng chỗ ngay từ lúc vẽ rồi bỏ bước dịch: mọi khung sắc nét như viền trong menu chuột phải của màn Word.
+        // Khung không khai báo StrokeShape thì được tạo ở đây một hình riêng, bo góc 6. Đừng đưa hình này vào kiểu mặc định trong ShadcnTheme.xaml:
+        // mọi khung sẽ dùng chung MỘT hình, khung không viền đặt độ dày về 0, khung có viền đặt lại, hai bên sửa qua sửa lại mãi nên treo app và đầy bộ nhớ.
         foreach (var key in new[] { nameof(Border.StrokeShape), nameof(Border.StrokeThickness) })
         {
             Microsoft.Maui.Handlers.BorderHandler.Mapper.PrependToMapping(key, (handler, view) =>
             {
+                if (view is Border plain && !plain.IsSet(Border.StrokeShapeProperty))
+                {
+                    plain.StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 6 };
+                }
+
                 if (view is Border { StrokeShape: Microsoft.Maui.Controls.Shapes.Shape shape } border && shape.StrokeThickness != border.StrokeThickness)
                 {
                     shape.StrokeThickness = border.StrokeThickness;
