@@ -378,7 +378,6 @@
 
     <Style TargetType="Switch" ApplyToDerivedTypes="True">
         <Setter Property="OnColor" Value="{AppThemeBinding Light={x:Static t:ShadcnColors.Primary}, Dark={x:Static t:ShadcnColors.DarkPrimary}}" />
-        <!-- Không đặt ThumbColor: nó đè màu knob riêng từng trạng thái (Bật/Tắt) và làm knob trắng biến mất trên nền trong suốt khi Tắt -->
     </Style>
 
     <Style TargetType="ActivityIndicator" ApplyToDerivedTypes="True">
